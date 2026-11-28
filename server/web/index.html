@@ -15,7 +15,9 @@
 <link rel="stylesheet" href="style/reduced-motion.css">
 <link rel="stylesheet" href="style/narrow.css">
 </head>
-<body>
+<!-- guest 是默认态：未校准会话前按访客渲染（公开的喷头状态可见，管理面不可见，
+     由 app.js 校准会话后切换）。 -->
+<body class="guest">
 
 <!--
   顶栏：导航 + 设备选择 + 连接状态 + 设备信息入口。

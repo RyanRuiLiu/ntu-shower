@@ -89,7 +89,9 @@ let active = null
 // ── 路由与视图切换 ─────────────────────────────────────────
 
 function showView(id) {
-  const view = VIEWS.find((item) => item.id === id) || VIEWS[0]
+  let view = VIEWS.find((item) => item.id === id) || VIEWS[0]
+  // 访客只进公开视图：深链到管理页（如 #audit）一律落回概览。
+  if (!sessionActive() && !view.public) view = VIEWS[0]
   if (active === view) return
   if (active) active.unmount?.()
 
@@ -120,6 +122,8 @@ function initNav() {
     const items = group
       .map((id) => byId.get(id))
       .filter((view) => view !== undefined)
+      // 访客态只渲染公开视图（喷头状态）；管理页在导航里不可见，深链由 showView 落回概览
+      .filter((view) => sessionActive() || view.public)
       .map((view) => `<button type="button" class="bar-nav-item" data-view="${esc(view.id)}">${esc(view.title)}</button>`)
       .join('')
     return `<div class="bar-nav-group">${items}</div>`
@@ -376,8 +380,6 @@ function bindTopbar() {
   listen($('btnIdentity'), 'click', onIdentityButton)
   listen($('loginForm'), 'submit', submitLogin)
   listen($('btnLoginCancel'), 'click', () => $('loginDialog').close())
-  // 返回访客可能还持有有效会话 Cookie：开页先向服务端校准登录态
-  refreshSession().catch(() => {})
 
   // 顶部显示服务端时间，便于与设备日志对齐；顺带刷新登录按钮文案
   setInterval(() => {
@@ -473,6 +475,9 @@ function onIdentityButton() {
     logout().finally(() => {
       $('btnIdentity').textContent = '登录'
       toast('已退出登录')
+      // 回到访客形态：挂回 guest 类，导航收缩为公开视图并落回概览
+      document.body.classList.add('guest')
+      initNav()
       refreshDevicesSafely()
       refreshDoors()
     })
@@ -495,6 +500,9 @@ function submitLogin(event) {
       $('loginDialog').close()
       form.reset()
       toast('已登录')
+      // 摘掉访客态：导航展开管理视图，新装载的档案驱动管理面板显形
+      document.body.classList.remove('guest')
+      initNav()
       refreshDevicesSafely()
       refreshRuntimeSafely().then(refreshWaterIfAdmin)
       refreshDoors()
@@ -570,18 +578,26 @@ async function refreshDevicesSafely() {
 }
 
 async function main() {
-  initNav()
   bindTopbar()
+
+  // 先校准登录态再渲染导航：回头客可能还持有有效会话 Cookie，导航按校准
+  // 结果决定形态（访客只有概览，登录后全量）；body 默认 guest，已登录摘类。
+  await refreshSession().catch(() => {})
+  initNav()
   connect()
 
-  // 公开数据（设备精简清单、喷头现态）无需身份，始终加载；
-  // 运维档案仅在已填管理身份时加载，缺失不打扰。
+  // 公开数据（设备精简清单、喷头现态）对访客同样装载——地址公开，小程序与
+  // flash-app 消费同一批只读端点，控制台的访客视图与它们同源；
+  // 运维档案与水控状态仅在已登录时装载。
   // 持续更新全部由推送完成（door.update 数据承载、device.update 在场变化、
   // 重连即重拉），不再有定期轮询。
   await refreshDevicesSafely()
   await refreshDoors()
-  await refreshRuntimeSafely()
-  refreshWaterIfAdmin()
+  if (sessionActive()) {
+    document.body.classList.remove('guest')
+    await refreshRuntimeSafely()
+    refreshWaterIfAdmin()
+  }
 }
 
 main()

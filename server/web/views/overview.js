@@ -6,8 +6,12 @@
  * 时长按当前时刻实时算——只显示一个状态词判断不出喷头是否卡住。
  *
  * 数据取 GET /doors，管理面写操作同域。
+ *
+ * 唯一的公开视图（`public`）：地址公开，未登录的访客与小程序、flash-app 消费
+ * 同一批只读端点，喷头状态对访客可见；管理操作（拍照、分配/结算、后台任务、
+ * 水控直控）带 `admin-only` 类，访客态由样式整体隐藏。
  */
-import { api } from '../core/api.js'
+import { api, sessionActive } from '../core/api.js'
 import { deviceCell } from '../core/cells.js'
 import { elapsedSince, fmtDateTime, fmtDuration, fmtFullDateTime, fmtTime, serverNowMs } from '../core/clock.js'
 import { HOLD_COPY, NEED_DEVICE } from '../core/copy.js'
@@ -482,6 +486,8 @@ function renderTaskBoard(data) {
 }
 
 async function refreshTaskBoard() {
+  // 看板是管理面（jobs:read）：访客态不请求，不在隐藏面板里积累 401 噪音
+  if (!sessionActive()) return
   try {
     const data = await api.jobsStatus()
     $('taskBoard').innerHTML = renderTaskBoard(data)
@@ -543,6 +549,8 @@ let dispose = disposer()
 export const overviewView = {
   id: 'overview',
   title: '概览',
+  /** 访客可见：喷头状态的公开展示面（管理面板随 admin-only 隐藏，见模块注释）。 */
+  public: true,
 
   mount(root) {
     root.innerHTML = `
@@ -550,7 +558,7 @@ export const overviewView = {
 
       <div class="doors" id="doors"><div class="empty">等待设备上报喷头数据…</div></div>
 
-      <div class="actions">
+      <div class="actions admin-only">
         <div class="act-card">
           <div class="act-title">拍照</div>
           <button type="button" class="btn" id="btnPhoto">拍照</button>
@@ -583,7 +591,7 @@ export const overviewView = {
         </div>
       </div>
 
-      <div class="act-card task-board">
+      <div class="act-card task-board admin-only">
         <div class="act-title">后台任务</div>
         <div id="taskBoard"><div class="empty">正在加载…</div></div>
       </div>`
