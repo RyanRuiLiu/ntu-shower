@@ -74,8 +74,8 @@ def test_identity_call_records_raw_actor(client: TestClient, admin_headers: dict
 
 
 def test_anonymous_call_recorded_without_identity(client: TestClient, admin_headers: dict[str, str]) -> None:
-    """未带标识记 anonymous：actor 为空串（OWASP：匿名访问同样留痕）。"""
-    assert client.get("/api/v1/ota/releases").status_code == 200
+    """未带标识记 anonymous：actor 为空串（OWASP：匿名访问同样留痕；401 也照记）。"""
+    assert client.get("/api/v1/ota/releases").status_code == 401
 
     row = _calls(client, admin_headers)[0]
     assert row["actor_kind"] == "anonymous"

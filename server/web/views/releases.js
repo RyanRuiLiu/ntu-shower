@@ -7,7 +7,9 @@
  * ## 开关的语义
  *
  * `force`：无视版本号，调试期反复推同一版本用。正式升级不要勾——它会让所有
- *   目标设备重新装一遍，即使版本号没变
+ *   目标设备重新装一遍，即使版本号没变。「清除安装确认」只在强制发布的行上出现：
+ *   清掉后该发布对那台设备重新生效；普通发布没有这个动作（它靠版本号判定，
+ *   清确认不改变任何行为）
  *
  * 下架是紧急止损：发出去才发现有问题时，用它终止后续设备继续安装。
  */
@@ -36,7 +38,7 @@ function render(list) {
         <td class="mono">${esc(fmtFullDateTime(item.created_at))}</td>
         <td class="col-actions">
           <div class="btn-row">
-            <button type="button" class="btn btn-ghost btn-sm" data-act="rearm">重新推送</button>
+            ${item.force ? '<button type="button" class="btn btn-ghost btn-sm" data-act="rearm">清除安装确认</button>' : ''}
             <button type="button" class="btn btn-danger btn-sm" data-act="delete">下架</button>
           </div>
         </td>
@@ -149,7 +151,11 @@ export const releasesView = {
               return
             }
             const result = await api.rearmRelease(version, store.deviceId)
-            report('releaseResult', result.rearmed ? '已清除该设备的安装确认' : '该设备无安装确认记录', 'info')
+            report(
+              'releaseResult',
+              result.rearmed ? '已清除该设备的安装确认，该强制发布将对其重新生效' : '该设备无安装确认记录',
+              'info',
+            )
           } else {
             if (!window.confirm(`下架 ${version}？安装途中的设备将不再接收该版本。`)) return
             await api.deleteRelease(version)

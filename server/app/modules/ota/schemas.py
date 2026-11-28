@@ -5,10 +5,24 @@
 把这些字段声明为可选，客户端才知道必须先判断 `up_to_date` 再取它们。
 """
 
+from enum import StrEnum
+
 from pydantic import BaseModel, Field
 from typing_extensions import TypedDict
 
 from app.contracts import ReleaseRecord as ReleaseRecord
+
+
+class InstallKind(StrEnum):
+    """一行安装确认的种类：安装事实与抑制标记同表不同义，靠它区分。
+
+    `INSTALLED` 是安装事实——设备以该版本上线自报（全链路终点，无时机问题）；
+    `SUPPRESSED` 是 force 发布的抑制标记——它不是"装过"，是"别再推"：force
+    发布 ≤ 设备已装版本时若不标记会永远重推（防无限重装循环，2026-10-24）。
+    """
+
+    INSTALLED = "installed"
+    SUPPRESSED = "suppressed"
 
 
 class OtaManifest(TypedDict, total=False):
@@ -65,8 +79,13 @@ class ReleaseRemoved(TypedDict):
 
 
 class OtaInstallRow(TypedDict):
-    """一行安装记录：哪台设备在何时装上了哪个版本（applied_at RFC 3339）。"""
+    """一行安装确认：哪台设备在何时装上/抑制了哪个版本（applied_at RFC 3339）。
+
+    `kind` 见 [InstallKind]：`installed` 是安装事实，`suppressed` 只是抑制标记，
+    展示方不得把后者当"装过"呈现。
+    """
 
     device_id: str
     version: str
     applied_at: str
+    kind: str

@@ -76,6 +76,20 @@ def test_install_history_records_only_the_reported_version(session: Session) -> 
     assert ota.is_installed(session, "dev-a", "0.6.3") is False
 
 
+def test_install_kinds_distinguish_fact_from_suppression(session: Session) -> None:
+    """上报版本记安装事实（installed）；更早的 force 记抑制标记（suppressed）——同表不同义。"""
+    _device(session)
+    ota.insert_release(session, "0.6.3", 603, "b" * 64, True, ["*"])
+    ota.insert_release(session, "0.6.5", 605, "a" * 64, False, ["*"])
+
+    ota.mark_installed_upto(session, "dev-a", 605)
+
+    kinds = {row["version"]: row["kind"] for row in ota.list_installs(session)}
+    assert kinds == {"0.6.5": "installed", "0.6.3": "suppressed"}
+    # 抑制标记同样支撑重推抑制：is_installed 不区分种类
+    assert ota.is_installed(session, "dev-a", "0.6.3") is True
+
+
 def test_target_whitelist(session: Session) -> None:
     _device(session, "dev-a")
     _device(session, "dev-b")

@@ -243,6 +243,7 @@ def test_upload_publishes_and_notifies_target_devices(
     """上传登记发布并向在线目标设备即时推送；离线设备不补推。"""
     from app.core.connections import manager
 
+    device_link.register_device_raw("dev-target-1")
     monkeypatch.setattr(
         manager,
         "_connections",
@@ -279,7 +280,7 @@ def test_upload_rejects_apk_whose_content_version_differs(
 
     assert r.status_code == 422
     assert r.json()["type"].endswith("/problems/ota-apk-mismatch")
-    assert client.get("/api/v1/ota/releases").json() == []
+    assert client.get("/api/v1/ota/releases", headers=admin_headers).json() == []
 
 
 def test_upload_rejects_unreadable_apk(client: TestClient, admin_headers: dict[str, str], ota_dir: Path) -> None:
@@ -341,9 +342,9 @@ def test_delete_release_removes_row_and_file(client: TestClient, admin_headers: 
 
 
 def test_rearm_endpoint_clears_install_confirmation(client: TestClient, admin_headers: dict[str, str]) -> None:
-    """有安装确认时 rearm 清掉它（返回 True），没有时幂等返回 False。"""
+    """force 发布有安装确认时 rearm 清掉它（返回 True），没有时幂等返回 False。"""
     device_link.register_device_raw("dev-rearm-1")
-    _publish("0.3.1", 8)
+    _publish("0.3.1", 8, force=True)
     _repo("mark_installed_upto", "dev-rearm-1", 8)
 
     armed = client.post("/api/v1/ota/releases/0.3.1/rearm", headers=admin_headers, json={"device_id": "dev-rearm-1"})
@@ -354,10 +355,70 @@ def test_rearm_endpoint_clears_install_confirmation(client: TestClient, admin_he
     assert again.json()["rearmed"] is False
 
 
-def test_release_list_is_public(client: TestClient, ota_dir: Path) -> None:
-    """/api/v1/ota/releases 面向设备轮询，无需身份。"""
+def test_rearm_rejects_non_force_release(client: TestClient, admin_headers: dict[str, str]) -> None:
+    """rearm 只对 force 发布有意义：普通发布靠 version_code 判定，删确认行是假操作，显式 422。"""
+    device_link.register_device_raw("dev-rearm-2")
+    _publish("0.3.2", 9)
+    _repo("mark_installed_upto", "dev-rearm-2", 9)
+
+    r = client.post("/api/v1/ota/releases/0.3.2/rearm", headers=admin_headers, json={"device_id": "dev-rearm-2"})
+
+    assert r.status_code == 422
+    assert r.json()["type"].endswith("/problems/release-not-force")
+
+
+def test_upload_rejects_non_increasing_version_code(
+    client: TestClient, admin_headers: dict[str, str], ota_dir: Path
+) -> None:
+    """非 force 发布的 version_code 必须大于当前最大：更小的永远不会被拉取，是死发布。
+    force 豁免——调试重发同一版本正是它的用途。
+    """
+    _publish("0.5.0", 50)
+
+    stale = client.post(
+        "/api/v1/ota/releases",
+        headers=admin_headers,
+        data={"version": "0.4.9", "version_code": 49},
+        files={"file": ("old.apk", io.BytesIO(apk.build_apk("0.4.9", 49)), "application/octet-stream")},
+    )
+    assert stale.status_code == 422
+    assert stale.json()["type"].endswith("/problems/release-version-not-increasing")
+
+    forced = client.post(
+        "/api/v1/ota/releases",
+        headers=admin_headers,
+        data={"version": "0.4.9", "version_code": 49, "force": "true"},
+        files={"file": ("old.apk", io.BytesIO(apk.build_apk("0.4.9", 49)), "application/octet-stream")},
+    )
+    assert forced.status_code == 200
+
+
+def test_upload_rejects_unknown_or_retired_target(
+    client: TestClient, admin_headers: dict[str, str], ota_dir: Path
+) -> None:
+    """target 指向不存在或已停用的设备 = 发布静默永不生效，在闸门里拒掉并列出无效 id。"""
+    device_link.register_device_raw("dev-gone-1")
+    assert client.patch("/api/v1/devices/dev-gone-1", headers=admin_headers, json={"retired": True}).status_code == 200
+
+    apk_bytes = io.BytesIO(apk.build_apk("0.6.0", 60))
+    ghost = client.post(
+        "/api/v1/ota/releases",
+        headers=admin_headers,
+        data={"version": "0.6.0", "version_code": 60, "target": "dev-ghost-1,dev-gone-1"},
+        files={"file": ("x.apk", apk_bytes, "application/octet-stream")},
+    )
+
+    assert ghost.status_code == 422
+    body = ghost.json()
+    assert body["type"].endswith("/problems/release-target-invalid")
+    assert "dev-ghost-1" in body["detail"]
+    assert "dev-gone-1" in body["detail"]
+
+
+def test_release_list_requires_ota_read(client: TestClient, admin_headers: dict[str, str], ota_dir: Path) -> None:
+    """清单不是设备的消费面（设备走 manifest），收回管理面：无身份 401。"""
     _publish("0.2.0", 2)
 
-    releases = client.get("/api/v1/ota/releases").json()
-
+    assert client.get("/api/v1/ota/releases").status_code == 401
+    releases = client.get("/api/v1/ota/releases", headers=admin_headers).json()
     assert any(rel["version"] == "0.2.0" for rel in releases)

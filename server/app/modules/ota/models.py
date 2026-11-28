@@ -30,7 +30,11 @@ class OtaRelease(TimestampMixin, Base):
 
 
 class OtaReleaseInstall(Base):
-    """某台设备已经应用了某个版本。
+    """某台设备对某个版本的安装确认。
+
+    行有两种语义（`kind` 区分，词汇见 schemas.InstallKind）：`installed` 是安装
+    事实——设备以该版本上线自报；`suppressed` 是 force 发布的抑制标记——不是
+    "装过"，是"别再推"。两类行必须可区分，否则审计页把抑制标成安装。
 
     时间豁免：`applied_at` 即创建时刻（事件行），无 created_at。
     """
@@ -40,6 +44,7 @@ class OtaReleaseInstall(Base):
     release_id: Mapped[int] = mapped_column(ForeignKey("ota_releases.id", ondelete="CASCADE"), primary_key=True)
     device_id: Mapped[str] = mapped_column(ForeignKey("devices.id", ondelete="RESTRICT"), primary_key=True, index=True)
     applied_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
 
 
 __all__: list[str] = ["OtaRelease", "OtaReleaseInstall"]

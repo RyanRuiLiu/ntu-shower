@@ -308,6 +308,7 @@ def test_handshake_carries_upgrade_for_targeted_release(
 ) -> None:
     """发布新版本后设备重连：握手直接携带 upgrade 元数据。"""
     device_id = "dev-ota-1"
+    device_link.register_device_raw(device_id)
     client.post(
         "/api/v1/ota/releases",
         headers=admin_headers,
@@ -331,6 +332,7 @@ def test_force_release_not_repushed_after_install_confirmation(
 ) -> None:
     """设备已在目标版本时 force 发布不得再次下发（防无限重装循环）。"""
     device_id = "dev-loop-guard"
+    device_link.register_device_raw(device_id)
     client.post(
         "/api/v1/ota/releases",
         headers=admin_headers,

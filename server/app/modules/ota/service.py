@@ -1,21 +1,54 @@
-"""OTA 领域服务：APK 存储与发布通知。
+"""OTA 领域服务：发布闸门链、APK 存储与安装确认的语义。
 
-发布通知：release 注册后向在线的目标设备即时推送 ota.update_available；
+发布是一条**有序闸门链**（`publish_release`，任何一道不过即整体失败，不存在
+部分发布）：
+
+1. 体积上限（`settings.max_ota_bytes`）；
+2. APK 内容版本可读且与发布声明一致——2026-10-24 无限循环的根因闸门：
+   登记 0.4.40、字节 0.4.39，六台设备 `pm install` Success 而版本不动，manifest
+   永远"有新版"。APK 的真实版本从二进制 manifest 解析（apk_manifest），
+   它是发布内容的唯一可信来源；发布端以 `-SkipBuild` 复用陈旧构建产物在此被拒；
+3. 非 force 发布的 `version_code` 必须大于当前最大——`latest_for` 只认 `>`，
+   更小的版本号永远不会被任何设备拉取，登记它就是把死发布写进注册表；
+4. target 设备必须存在且未停用——否则发布静默永不生效；
+5. 落盘 + 注册（同版本 upsert）+ 按保留个数裁剪。
+
+闸门全过之后才由路由在事件循环上向在线目标设备推送 `ota.update_available`；
 离线设备不补推——其下次轮询 `GET /ota/manifest` 时自然获取。
+
+同步重活（APK 解析、哈希、落盘、注册、裁剪）整体在线程池执行（路由
+`run_in_threadpool`），会话在线程函数内部开、内部关（铁律见 gateway._call
+的注释）；推送要 await 连接表，留在事件循环上。
+
+安装确认的两种行见 crud.mark_installed_upto：INSTALLED 是安装事实，SUPPRESSED
+是抑制标记——同表不同义，靠 kind 列区分（schemas.InstallKind）。
 """
 
 import hashlib
 import re
 from pathlib import Path
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import protocol
 from app.core.config import settings
 from app.core.connections import manager
+from app.core.logging import log_event
 from app.core.message_types import OTA_UPDATE_AVAILABLE
-
-from . import crud
+from app.core.problems import (
+    OTA_APK_MISMATCH,
+    RELEASE_NOT_FORCE,
+    RELEASE_NOT_FOUND,
+    RELEASE_NOT_INCREASING,
+    RELEASE_TARGET_INVALID,
+    RELEASE_TOO_LARGE,
+    ApiProblemError,
+)
+from app.db.session import session_scope
+from app.modules.devices.models import Device
+from app.modules.ota import apk_manifest, crud
+from app.modules.ota.models import OtaRelease
 
 # 发布版本号格式：SemVer 三段数字的严格子集。
 # 该约束同时承担安全职责——版本号最终拼入文件路径，字符集必须排除
@@ -60,6 +93,85 @@ def remove_release_file(version: str) -> bool:
     return True
 
 
+def _reject_oversize(version: str, data: bytes) -> None:
+    """闸门 1：单文件体积上限。"""
+    if len(data) <= settings.max_ota_bytes:
+        return
+    log_event("WARNING", "ota.release-too-large", "发布被拒：超出单文件上限", version=version, size=len(data))
+    raise ApiProblemError(RELEASE_TOO_LARGE, f"上限 {settings.max_ota_bytes} 字节")
+
+
+def _reject_version_mismatch(version: str, version_code: int, data: bytes) -> None:
+    """闸门 2：APK 内容声明的版本必须与发布声明一致（根因闸门，见模块注释）。"""
+    try:
+        declared = apk_manifest.extract_versions(data)
+    except apk_manifest.ApkManifestError as exc:
+        log_event("WARNING", "ota.release-invalid-apk", "发布被拒：APK 版本读取失败", version=version, error=str(exc))
+        raise ApiProblemError(OTA_APK_MISMATCH, str(exc)) from exc
+    if declared.version_code == version_code and declared.version_name == version:
+        return
+    detail = f"APK 内容声明 {declared.version_name}({declared.version_code})，与发布的 {version}({version_code}) 不一致"
+    log_event(
+        "WARNING",
+        "ota.release-version-mismatch",
+        "发布被拒：APK 内容版本与声明不一致",
+        version=version,
+        version_code=version_code,
+        apk_version=declared.version_name,
+        apk_version_code=declared.version_code,
+    )
+    raise ApiProblemError(OTA_APK_MISMATCH, detail)
+
+
+def _reject_stale_targets(session: Session, targets: list[str]) -> None:
+    """闸门 4：target 里每个 device_id 必须存在且未停用，无效 id 原样列进 detail。"""
+    asked = [target for target in targets if target != "*"]
+    if not asked:
+        return
+    rows = {device.id: device.retired_at for device in session.scalars(select(Device).where(Device.id.in_(asked)))}
+    invalid = [target for target in asked if target not in rows or rows[target] is not None]
+    if invalid:
+        raise ApiProblemError(RELEASE_TARGET_INVALID, "，".join(invalid))
+
+
+def _reject_stale_version_code(session: Session, version_code: int, force: bool) -> None:
+    """闸门 3：非 force 发布的 version_code 必须大于当前最大（死发布闸门，见模块注释）。"""
+    if force:
+        return
+    highest = session.scalar(select(func.max(OtaRelease.version_code)))
+    if highest is None or version_code > int(highest):
+        return
+    raise ApiProblemError(
+        RELEASE_NOT_INCREASING,
+        f"当前最大 version_code 为 {int(highest)}，发布 {version_code} 不会被任何设备拉取；调试重发请勾选强制",
+    )
+
+
+def publish_release(version: str, version_code: int, data: bytes, force: bool, targets: list[str]) -> str:
+    """跑完闸门链 1–5，登记发布，返回 sha256。
+
+    会话在本函数内部开、内部关（整体在线程池上跑）；推送与终局日志由路由在
+    事件循环上执行——推送要 await 连接表。
+    """
+    _reject_oversize(version, data)
+    _reject_version_mismatch(version, version_code, data)
+    with session_scope() as session:
+        _reject_stale_targets(session, targets)
+        _reject_stale_version_code(session, version_code, force)
+        sha256 = store_release(version, data)
+        crud.insert_release(session, version, version_code, sha256, force, targets)
+        pruned = prune_releases(session, settings.ota_release_keep)
+    if pruned:
+        log_event(
+            "INFO",
+            "ota.release-pruned",
+            "旧发布已按保留个数裁剪",
+            pruned=",".join(pruned),
+            keep=settings.ota_release_keep,
+        )
+    return sha256
+
+
 def prune_releases(session: Session, keep: int) -> list[str]:
     """只留最近 keep 个发布（version_code 优先），其余连注册行带文件一起删。
 
@@ -102,3 +214,30 @@ async def notify_target_devices(version: str, version_code: int, target: list[st
         if await manager.send_to(device_id, envelope):
             notified.append(device_id)
     return notified
+
+
+def rearm_release(session: Session, version: str, device_id: str) -> bool:
+    """清除安装确认：force 发布对该设备重新生效（调试重推）。
+
+    仅对 force 发布有意义——普通发布靠 version_code 判定"要不要推"，删它的
+    确认行不改变任何行为；给假期望不如显式拒绝。
+    """
+    release = session.scalars(select(OtaRelease).where(OtaRelease.version == version)).one_or_none()
+    if release is None:
+        raise ApiProblemError(RELEASE_NOT_FOUND, f"版本 {version}")
+    if not release.force:
+        raise ApiProblemError(RELEASE_NOT_FORCE, f"版本 {version} 不是强制发布")
+    return crud.rearm(session, device_id, version)
+
+
+__all__: list[str] = [
+    "VERSION_PATTERN",
+    "InvalidVersionError",
+    "notify_target_devices",
+    "prune_releases",
+    "publish_release",
+    "rearm_release",
+    "release_path",
+    "remove_release_file",
+    "store_release",
+]

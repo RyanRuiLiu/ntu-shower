@@ -10,10 +10,10 @@ from __future__ import annotations
 from app.auth.permissions import ALL_SCOPES, SCOPE_ACTIONS, SCOPE_LABELS, Scope, allowed_actions, scopes_satisfied
 
 #: 已知公开面（无 security 要求）：设备硬编码契约与 security.md 既定的查看类。
+#: 清单不在其中——它不是设备的消费面（设备走 manifest），已收回管理面（ota:read）。
 PUBLIC_OPERATIONS: tuple[tuple[str, str], ...] = (
     ("/api/v1/devices", "get"),
     ("/api/v1/doors", "get"),
-    ("/api/v1/ota/releases", "get"),
     ("/ota/manifest", "get"),
     ("/api/v1/auth/login", "post"),
     ("/api/v1/auth/logout", "post"),

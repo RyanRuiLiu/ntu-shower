@@ -16,7 +16,7 @@ from app.core.protocol import JsonObject
 from app.db.base import utcnow
 from app.modules.devices.models import Device
 from app.modules.ota.models import OtaRelease, OtaReleaseInstall
-from app.modules.ota.schemas import OtaInstallRow
+from app.modules.ota.schemas import InstallKind, OtaInstallRow
 
 
 def _device(session: Session, device_id: str) -> Device | None:
@@ -82,12 +82,13 @@ def latest_for(session: Session, device_id: str, current_version_code: int) -> J
 
 
 def mark_installed_upto(session: Session, device_id: str, version_code: int) -> None:
-    """设备上报了某版本：记录该版本的安装确认；更早的 force 发布补抑制标记。
+    """设备上报了某版本：该版本记安装事实；更早的 force 发布记抑制标记。
 
-    历史只含设备真实确认过的版本——不把更早的发布伪造成本设备的安装记录
+    历史只含设备真实上报过的版本——不把更早的发布伪造成本设备的安装记录
     （2026-11-23 业主裁定，此前 ≤ 上报版本的未确认发布全部补记、时刻失实）。
     force 例外：它们 ≤ 已装版本时若不标记会永远重推（is_installed 抑制重推），
-    补的是抑制标记而非安装事实。
+    写的是抑制标记而非安装事实。两类行同表不同义，kind 区分
+    （schemas.InstallKind），审计页按 kind 如实呈现。
     """
     device = _device(session, device_id)
     if device is None:
@@ -101,9 +102,10 @@ def mark_installed_upto(session: Session, device_id: str, version_code: int) -> 
     older_force = session.scalars(
         select(OtaRelease).where(OtaRelease.version_code < version_code, OtaRelease.force.is_(True))
     ).all()
-    for release in (*reported, *older_force):
-        if release.id not in existing:
-            session.add(OtaReleaseInstall(release_id=release.id, device_id=device.id, applied_at=applied_at))
+    new = [(release, InstallKind.INSTALLED) for release in reported if release.id not in existing]
+    new += [(release, InstallKind.SUPPRESSED) for release in older_force if release.id not in existing]
+    for release, kind in new:
+        session.add(OtaReleaseInstall(release_id=release.id, device_id=device.id, applied_at=applied_at, kind=kind))
     session.commit()
 
 
@@ -153,9 +155,10 @@ def list_releases(session: Session) -> list[ReleaseRecord]:
 
 
 def list_installs(session: Session, device_id: str | None = None, limit: int = 100) -> list[OtaInstallRow]:
-    """逐设备的安装记录，按时间倒序：哪台设备在何时装上了哪个版本。
+    """逐设备的安装确认，按时间倒序：哪台设备在何时装上/抑制了哪个版本。
 
-    设备以文本键返回（与安装事实同行的原始记录），发布按外键取版本号。
+    设备以文本键返回（与确认同行的原始记录），发布按外键取版本号；`kind` 由
+    展示方区分安装事实与抑制标记（schemas.InstallKind）。
     """
     statement = (
         select(OtaReleaseInstall, OtaRelease.version)
@@ -166,7 +169,12 @@ def list_installs(session: Session, device_id: str | None = None, limit: int = 1
     if device_id:
         statement = statement.where(OtaReleaseInstall.device_id == device_id)
     return [
-        {"device_id": install.device_id, "version": version, "applied_at": format_rfc3339(install.applied_at)}
+        {
+            "device_id": install.device_id,
+            "version": version,
+            "applied_at": format_rfc3339(install.applied_at),
+            "kind": str(install.kind),
+        }
         for install, version in session.execute(statement).all()
     ]
 

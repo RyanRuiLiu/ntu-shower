@@ -142,11 +142,11 @@ const TABS = {
   },
   install: {
     label: '安装记录',
-    title: '逐设备的版本安装确认：哪台设备在何时装上了哪个版本',
+    title: '逐设备的版本安装确认：安装 = 设备真实上报的事实；抑制 = 强制发布的「别再推」标记，不是安装',
     source: 'installs',
     time: (row) => row.applied_at,
-    headers: ['设备', '版本'],
-    cells: (row) => [deviceCell(row.device_id), mono(row.version)],
+    headers: ['设备', '版本', '种类'],
+    cells: (row) => [deviceCell(row.device_id), mono(row.version), row.kind === 'installed' ? '安装' : muted('抑制')],
   },
   link: {
     label: '链路历史',

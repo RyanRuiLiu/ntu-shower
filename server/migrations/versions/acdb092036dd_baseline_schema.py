@@ -288,6 +288,7 @@ def upgrade() -> None:
     sa.Column('release_id', sa.Integer(), nullable=False),
     sa.Column('device_id', sa.String(length=64), nullable=False),
     sa.Column('applied_at', UtcDateTime(), nullable=False),
+    sa.Column('kind', sa.String(length=16), nullable=False),
     sa.ForeignKeyConstraint(['device_id'], ['devices.id'], name=op.f('fk_ota_release_installs_device_id_devices'), ondelete='RESTRICT'),
     sa.ForeignKeyConstraint(['release_id'], ['ota_releases.id'], name=op.f('fk_ota_release_installs_release_id_ota_releases'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('release_id', 'device_id', name=op.f('pk_ota_release_installs'))
