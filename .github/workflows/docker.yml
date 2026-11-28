@@ -24,7 +24,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: RyanRuiLiu/.github/.github/workflows/docker.yml@52617eaa392db38edad582cf088998fc7e63fdf2
+    uses: RyanRuiLiu/.github/.github/workflows/docker.yml@d323561f4e81810819c2bead813b660253a31e55
     # registry/namespace 是部署侧私有值（同 compose 的 NTU_SHOWER_IMAGE）：经
     # secrets 块传入（workflow_call 的 with: 不支持 secrets 上下文），公开文件里
     # 只剩表达式，值由仓库 secrets 持有。共享仓对空值回退合法 local 名——fork PR
