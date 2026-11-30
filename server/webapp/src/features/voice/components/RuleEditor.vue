@@ -16,6 +16,7 @@ import { useToastStore } from '@/stores/toast'
 import { api } from '@/api'
 import DeviceScopeEditor from '@/shared/DeviceScopeEditor.vue'
 import { fmtMs } from '../format'
+import { buildVoiceRulePayload, readCertLines } from '../ruleForm'
 import { playResolved, stopPreview } from '../preview'
 
 /**
@@ -103,20 +104,6 @@ const certHint = computed(() =>
     : '一行一个学号；这些学号都会播这条规则。',
 )
 
-/** 学号框按空白与常见分隔符切分（「一行一个」是主形状，贴进逗号分隔也能认）。 */
-function readCertLines(): string[] {
-  const seen = new Set<string>()
-  const lines: string[] = []
-  for (const raw of certText.value.split(/[\s,，;；、]+/)) {
-    const item = raw.trim()
-    if (item && !seen.has(item)) {
-      seen.add(item)
-      lines.push(item)
-    }
-  }
-  return lines
-}
-
 // ── 生效时段 ──
 
 function addTimeWindow() {
@@ -130,17 +117,6 @@ function addTimeWindow() {
 
 function removeTimeWindow(index: number) {
   timeWindows.value = timeWindows.value.filter((_, i) => i !== index)
-}
-
-function readTimeWindows(): TimeWindow[] {
-  if (timeUnlimited.value) return []
-  if (timeWindows.value.length === 0) throw new Error('请至少添加一个时段，或勾选不限时段')
-  for (const window of timeWindows.value) {
-    if (window.days.length === 0) throw new Error('每个时段至少选择一天')
-    if (!window.start || !window.end) throw new Error('每个时段都要填写开始和结束时刻')
-    if (window.start === window.end) throw new Error('时段的开始和结束时刻不能相同')
-  }
-  return timeWindows.value
 }
 
 // ── 分段 ──
@@ -183,44 +159,22 @@ function onSegmentChange(index: number, patch: Partial<VoiceSegment>) {
 // ── 校验与提交 ──
 
 function buildPayload() {
-  const deviceIds = scope.value.filter((item) => item !== '*')
-  const wildcard = scope.value.includes('*')
-  const certs = certWildcard.value ? ['*'] : readCertLines()
-  const exempt = certWildcard.value ? readCertLines() : []
-  if (!wildcard && deviceIds.length === 0) {
-    toast.show('失败 · 请选择设备（或勾选全部设备）', 'error')
-    return null
-  }
-  if (certs.length === 0) {
-    toast.show('失败 · 请填写学号（或勾选全部学号）', 'error')
-    return null
-  }
-  const selected = selectedEvents.value
-  if (selected.length === 0) {
-    toast.show('失败 · 请勾选至少一个事件', 'error')
-    return null
-  }
-  let timeWindowsPayload: TimeWindow[]
-  try {
-    timeWindowsPayload = readTimeWindows()
-  } catch (error) {
-    toast.show(`失败 · ${(error as Error).message}`, 'error')
-    return null
-  }
-  if (segments.value.length === 0) {
-    toast.show('失败 · 请至少添加一个分段', 'error')
-    return null
-  }
-  return {
-    devices: wildcard ? ['*'] : deviceIds,
-    certs,
-    events: selected,
-    time_windows: timeWindowsPayload,
-    segments: segments.value.map((item) => ({ ...item })),
-    volume: Number(volume.value),
+  const result = buildVoiceRulePayload({
+    scope: scope.value,
+    certWildcard: certWildcard.value,
+    certText: certText.value,
+    selectedEvents: selectedEvents.value,
+    timeUnlimited: timeUnlimited.value,
+    timeWindows: timeWindows.value,
+    segments: segments.value,
+    volume: volume.value,
     enabled: enabled.value,
-    exempt_cert_nos: exempt,
+  })
+  if (result.error) {
+    toast.show(`失败 · ${result.error}`, 'error')
+    return null
   }
+  return result.payload
 }
 
 const saving = ref(false)
@@ -253,7 +207,7 @@ function cancel() {
 // ── 预览 ──
 
 function sampleCert(): string {
-  const certs = certWildcard.value ? ['*'] : readCertLines()
+  const certs = certWildcard.value ? ['*'] : readCertLines(certText.value)
   if (!props.spec) return ''
   return certs.includes('*') ? (props.spec.sample_cert_no ?? '') : (certs[0] ?? '')
 }
