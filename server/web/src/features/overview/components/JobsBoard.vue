@@ -95,8 +95,7 @@ function holdFlags(hold: JobsStatus['holds'][number]): string {
 </script>
 
 <template>
-  <!-- 看板的动态单元格是受控 HTML：deviceCell/holdFlags 内部统一经 esc() 转义 -->
-  <!-- eslint-disable vue/no-v-html -->
+  <!-- eslint-disable vue/no-v-html -- 看板的动态单元格是受控 HTML：deviceCell/holdFlags 内部统一经 esc() 转义 -->
   <section class="panel">
     <div class="panel-head">
       <span class="panel-title">后台任务</span>

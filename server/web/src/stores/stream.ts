@@ -1,3 +1,4 @@
+/** 实时推送：一条单向 WS，断线重连并重拉权威数据。 */
 import { defineStore } from 'pinia'
 import type { DoorView } from '@/api/types'
 import { useDevicesStore } from './devices'

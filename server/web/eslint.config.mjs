@@ -1,11 +1,21 @@
 import pluginVue from 'eslint-plugin-vue'
+import eslintComments from '@eslint-community/eslint-plugin-eslint-comments'
 import boundaries from 'eslint-plugin-boundaries'
 import importX from 'eslint-plugin-import-x'
+import jsdoc from 'eslint-plugin-jsdoc'
+import tsdoc from 'eslint-plugin-tsdoc'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
   { ignores: ['dist/**', 'node_modules/**', 'src/api/schema.d.ts'] },
+  {
+    linterOptions: {
+      // 失效的禁用指令与不改变配置的行内配置一律报错：留着它们会掩盖后续回归。
+      reportUnusedDisableDirectives: 'error',
+      reportUnusedInlineConfigs: 'error',
+    },
+  },
   ...tseslint.configs.recommended,
   ...pluginVue.configs['flat/recommended'],
   {
@@ -32,6 +42,44 @@ export default tseslint.config(
       ],
       // 模板中的组件名与 SFC 文件名一致，避免同一组件出现两种写法。
       'vue/component-name-in-template-casing': ['error', 'PascalCase', { registeredComponentsOnly: true }],
+    },
+  },
+  {
+    files: ['**/*.ts', '**/*.vue'],
+    plugins: {
+      jsdoc,
+      tsdoc,
+      '@eslint-community/eslint-comments': eslintComments,
+    },
+    rules: {
+      // 待办词出现在注释里即视为未完成工作，不留在主分支。
+      'no-warning-comments': ['error', { terms: ['todo', 'fixme', 'xxx'], location: 'anywhere' }],
+      // 顶层导出必须有文档；非导出符号不强制，避免为显而易见的内部函数补空话。
+      // 纯类型别名由 api/types.ts 的文件头与分组注释覆盖：唯一来源是生成的 schema，不逐条重复。
+      'jsdoc/require-jsdoc': [
+        'error',
+        {
+          publicOnly: true,
+          require: { FunctionDeclaration: true, ClassDeclaration: true },
+          contexts: [
+            'ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > ArrowFunctionExpression',
+            'ExportNamedDeclaration > TSInterfaceDeclaration',
+            'ExportNamedDeclaration > TSEnumDeclaration',
+          ],
+        },
+      ],
+      // TypeScript 已表达类型，JSDoc 不再重复；参数与返回说明只在补充信息时出现。
+      'jsdoc/no-types': 'error',
+      'jsdoc/check-param-names': 'error',
+      'jsdoc/check-alignment': 'error',
+      'jsdoc/require-description': 'error',
+      'jsdoc/require-param-description': 'error',
+      'jsdoc/require-returns-description': 'error',
+      // TSDoc 语法由官方解析器校验，标签名不与 jsdoc 默认表混用。
+      'tsdoc/syntax': 'error',
+      // 禁用指令必须写明理由；禁止不带规则名的整段禁用。
+      '@eslint-community/eslint-comments/require-description': 'error',
+      '@eslint-community/eslint-comments/no-unlimited-disable': 'error',
     },
   },
   {

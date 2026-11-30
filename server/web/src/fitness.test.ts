@@ -43,6 +43,34 @@ function* allSources(exts: string[]): Generator<{ file: string; text: string }> 
   }
 }
 
+/** 生产源码：测试与被测模块同名，生成物由生成器负责，不适用手写注释契约。 */
+function* productionSources(exts: string[]): Generator<{ file: string; text: string }> {
+  for (const source of allSources(exts)) {
+    if (source.file.endsWith('.test.ts') || source.file === 'api/schema.d.ts') continue
+    yield source
+  }
+}
+
+/** 跳过空行与导入后的首个语句行号；模块头必须出现在它之前。 */
+function firstStatementIndex(lines: string[]): number {
+  let index = 0
+  let inImport = false
+  for (; index < lines.length; index += 1) {
+    const line = lines[index].trim()
+    if (!line) continue
+    if (inImport) {
+      if (line.includes("from '") || line.includes('from "')) inImport = false
+      continue
+    }
+    if (line.startsWith('import ')) {
+      if (!line.includes(" from '") && !line.includes(' from "')) inImport = true
+      continue
+    }
+    break
+  }
+  return index
+}
+
 describe('内联样式契约', () => {
   it('模板不得写静态 style 属性', () => {
     const offenders: string[] = []
@@ -184,5 +212,75 @@ describe('跨面钉子', () => {
     const board = readFileSync(join(SRC, 'features/overview/components/JobsBoard.vue'), 'utf-8')
     expect(board).toContain('row.job')
     expect(board).not.toContain('row.task')
+  })
+})
+
+describe('注释契约', () => {
+  it('手写模块在首个非导入语句前必须有 JSDoc', () => {
+    const offenders: string[] = []
+    for (const { file, text } of productionSources(['.ts', '.vue'])) {
+      const script = file.endsWith('.vue') ? /<script setup[^>]*>([\s\S]*?)<\/script>/.exec(text) : null
+      if (file.endsWith('.vue') && !script) {
+        offenders.push(`${file}: 缺少 <script setup>`)
+        continue
+      }
+      const lines = (file.endsWith('.vue') ? script![1] : text).split(/\r?\n/)
+      const index = firstStatementIndex(lines)
+      if (index >= lines.length) continue
+      const before = lines.slice(0, index).join('\n')
+      if (!before.includes('/**') && !lines[index].trim().startsWith('/**')) offenders.push(file)
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('eslint-disable 指令必须带 -- 理由', () => {
+    const offenders: string[] = []
+    for (const { file, text } of productionSources(['.ts', '.vue'])) {
+      for (const [index, line] of text.split(/\r?\n/).entries()) {
+        const match = /eslint-disable(?:-next-line|-line)?\b(.*)$/.exec(line)
+        if (!match) continue
+        const tail = match[1].replace(/-->\s*$/, '').replace(/\*\/\s*$/, '')
+        if (!/--\s*\S/.test(tail)) offenders.push(`${file}:${index + 1}`)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('注释不得画字符框', () => {
+    const offenders: string[] = []
+    for (const { file, text } of productionSources(['.ts', '.vue', '.css'])) {
+      for (const [index, line] of text.split(/\r?\n/).entries()) {
+        if (/^\s*(?:\/\/|\/\*)\s*[*=#~_-]{3,}/.test(line)) offenders.push(`${file}:${index + 1}`)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('不得保留注释掉的代码', () => {
+    const statement = /^\s*\/\/\s*(?:import|export|const|let|var|function|class|if|for|while|return|throw|try|catch|switch|case|break|continue)\b/
+    const tag = /^\s*\/\/\s*<\/?[a-zA-Z][^>]*>/
+    const offenders: string[] = []
+    for (const { file, text } of productionSources(['.ts', '.vue'])) {
+      for (const [index, line] of text.split(/\r?\n/).entries()) {
+        if (statement.test(line) || tag.test(line)) offenders.push(`${file}:${index + 1}`)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('注释不得包含 TODO、FIXME、XXX', () => {
+    const terms = /\b(todo|fixme|xxx)\b/i
+    const offenders: string[] = []
+    for (const { file, text } of productionSources(['.vue'])) {
+      for (const match of text.matchAll(/<!--[\s\S]*?-->/g)) {
+        if (terms.test(match[0])) offenders.push(file)
+      }
+    }
+    for (const { file, text } of productionSources(['.css'])) {
+      for (const match of text.matchAll(/\/\*[\s\S]*?\*\//g)) {
+        if (terms.test(match[0])) offenders.push(file)
+      }
+    }
+    expect(offenders).toEqual([])
   })
 })

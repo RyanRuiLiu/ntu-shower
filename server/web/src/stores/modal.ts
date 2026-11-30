@@ -56,6 +56,7 @@ export const useModalStore = defineStore('modal', {
   },
 })
 
+/** 弹出确认框；确认返回 true，取消返回 false。 */
 export function confirmModal(req: {
   title: string
   message: string
@@ -65,6 +66,7 @@ export function confirmModal(req: {
   return useModalStore().confirm(req)
 }
 
+/** 弹出输入框；确认返回输入值，取消返回 null。 */
 export function promptModal(req: {
   title: string
   message: string
@@ -74,6 +76,7 @@ export function promptModal(req: {
   return useModalStore().prompt(req)
 }
 
+/** 由弹窗组件回填结果并关闭。 */
 export function resolveModal(value: string | boolean | null): void {
   useModalStore().resolve(value)
 }

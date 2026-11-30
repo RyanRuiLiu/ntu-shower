@@ -307,8 +307,7 @@ function detailEntries(row: Row): [string, unknown][] {
               v-if="currentRows.length === 0"
               text="暂无匹配记录"
             />
-            <!-- 单元格是受控 HTML：动态内容在 cells 内统一经 esc() 转义，此处关闭 v-html 告警 -->
-            <!-- eslint-disable vue/no-v-html -->
+            <!-- eslint-disable vue/no-v-html -- 单元格是受控 HTML：动态内容在 cells 内统一经 esc() 转义 -->
             <table
               v-else
               class="table audit-table"

@@ -12,6 +12,7 @@ import type { paths } from './schema'
 
 let skewMs = 0
 
+/** 服务端当前时刻（毫秒）；已扣除本机与服务端的时钟偏差。 */
 export function serverNowMs(): number {
   return Date.now() - skewMs
 }
@@ -23,6 +24,7 @@ function syncClock(response: Response): void {
   if (!Number.isNaN(serverTime)) skewMs = Date.now() - serverTime
 }
 
+/** 带 HTTP 状态码的接口错误；`message` 已可直接展示。 */
 export class ApiError extends Error {
   readonly status: number
 
@@ -39,9 +41,10 @@ export function statusOf(error: unknown): number | undefined {
   return typeof status === 'number' ? status : undefined
 }
 
-/** 会话过期的广播口：session store 注册回调，客户端不反向依赖任何 store。 */
+/** 401 回调槽位：session store 注册回调，客户端不反向依赖任何 store。 */
 let unauthorizedHandler: (() => void) | null = null
 
+/** 注册会话过期回调；后注册的覆盖先注册的。 */
 export function onUnauthorized(handler: () => void): void {
   unauthorizedHandler = handler
 }

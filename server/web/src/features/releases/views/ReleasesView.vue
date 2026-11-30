@@ -1,4 +1,9 @@
 <script setup lang="ts">
+/**
+ * 发布：OTA 的登记与下架。上传是 multipart，Content-Type 由浏览器按 boundary
+ * 生成，不能预设。下架是紧急止损；「清除安装确认」只在强制发布的行上出现——
+ * 普通发布靠版本号判定，清确认不改变任何行为。
+ */
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import type { ReleaseRecord } from '@/api/types'
 import { api } from '@/api'
@@ -13,12 +18,6 @@ import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toast'
 
 const devices = useDevicesStore()
-
-/**
- * 发布：OTA 的登记与下架。上传是 multipart，Content-Type 由浏览器按 boundary
- * 生成，不能预设。下架是紧急止损；「清除安装确认」只在强制发布的行上出现——
- * 普通发布靠版本号判定，清确认不改变任何行为。
- */
 const toast = useToastStore()
 
 const releases = ref<ReleaseRecord[]>([])

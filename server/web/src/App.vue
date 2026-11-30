@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 应用外壳：登录、顶栏、路由页面与全局模态、通知的装配点。 */
 import { nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppModal from '@/components/AppModal.vue'

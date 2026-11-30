@@ -5,6 +5,7 @@
  * 与服务端 ui-touch 的约定相同（不使用遍历序号定位）。
  */
 
+/** 摊平后的 uiautomator 节点；`index` 是数组下标，`parent` 是父节点下标（根为 -1）。 */
 export interface UiNode {
   index: number
   depth: number
@@ -22,6 +23,7 @@ export interface UiNode {
   editable: boolean
 }
 
+/** 节点屏幕几何；`cx`、`cy` 是中心点。 */
 export interface NodeBounds {
   left: number
   top: number
@@ -79,6 +81,7 @@ export function childMapOf(nodes: UiNode[]): Map<number, number[]> {
   return map
 }
 
+/** 解析 `[left,top][right,bottom]`；格式不符返回 null。 */
 export function boundsOf(node: UiNode): NodeBounds | null {
   const match = BOUNDS.exec(node.bounds)
   if (!match) return null
@@ -116,6 +119,7 @@ export function parseSearch(raw: string): TreeSearch {
   return { field: 'any', term: text.toLowerCase() }
 }
 
+/** 按解析后的字段匹配；空搜索词匹配全部。 */
 export function matchesSearch(node: UiNode, search: TreeSearch): boolean {
   if (!search.term) return true
   const haystack =

@@ -1,3 +1,4 @@
+/** 全局通知：瞬时结果的展示、自动消失与手动关闭。 */
 import { defineStore } from 'pinia'
 import { problemText } from '@/shared/outcome'
 

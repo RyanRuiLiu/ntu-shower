@@ -8,6 +8,7 @@ export const OUTCOME_BADGE: Record<string, string> = {
   timeout: 'badge-amber',
 }
 
+/** 命令状态的中文名；未知状态原样返回，空值显示「未完成」。 */
 export function statusLabel(status: string | null | undefined): string {
   const labels: Record<string, string> = { ok: '成功', failed: '失败', timeout: '超时', rejected: '被拒' }
   return (status && labels[status]) || status || '未完成'

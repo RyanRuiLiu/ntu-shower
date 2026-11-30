@@ -23,6 +23,7 @@ function stop() {
   timer = undefined
 }
 
+/** 订阅共享的服务端时钟；组件卸载时自动退订，最后一个订阅者退出后定时器停止。 */
 export function useServerNow(): Readonly<Ref<number>> {
   subscribers += 1
   now.value = serverNowMs()

@@ -1,3 +1,4 @@
+/** 登录会话：登录态、用户信息、初始校准与过期广播。 */
 import { defineStore } from 'pinia'
 import { api } from '@/api'
 import { onUnauthorized } from '@/api/client'

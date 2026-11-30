@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 顶栏：设备选择、连接状态、会话与导航入口。 */
 import { useEventListener } from '@vueuse/core'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import DeviceInfoPanel from '@/components/DeviceInfoPanel.vue'

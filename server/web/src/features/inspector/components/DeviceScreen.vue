@@ -21,6 +21,7 @@ const props = defineProps<{
   capturing: boolean
 }>()
 
+/** 手势上报的形状：点击、长按与滑动共用一套坐标与时长字段。 */
 export interface ScreenGesture {
   kind: 'tap' | 'long' | 'swipe'
   x: number

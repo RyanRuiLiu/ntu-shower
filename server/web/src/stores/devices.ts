@@ -1,3 +1,4 @@
+/** 设备目录与运维档案：两份清单、当前选中设备与推送合并。 */
 import { defineStore } from 'pinia'
 import { api } from '@/api'
 import { statusOf } from '@/api/client'
