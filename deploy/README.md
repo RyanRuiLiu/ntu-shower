@@ -2,13 +2,15 @@
 
 服务器运行配置的唯一事实来源。**改这里，再同步到服务器**，不要直接改服务器。
 
+> 新服务器的入口由 `infra` 仓库的 Caddy 管理，不使用本目录的 nginx。以下 nginx 内容仅用于旧服务器；新旧服务器切换完成后删除。
+
 ## 文件
 
 | 文件 | 服务器位置 | 生效方式 |
 |---|---|---|
 | 根目录 `compose.yaml` | `/opt/ntu-shower/compose.yaml` | `NTU_SHOWER_TAG=<tag> docker compose -f /opt/ntu-shower/compose.yaml up -d` |
 | `litestream.yml` | `/etc/ntu-shower/litestream.yml` | `docker compose restart litestream` |
-| `nginx/ntu-shower.conf` | `/etc/nginx/sites-enabled/<public-domain>.conf`（**独立文件，非软链**：sites-available 与 enabled 是两份拷贝，只写 enabled 才生效） | 见下方「nginx 同步程序」（reload 在本机曾静默失效，以 restart 恢复） |
+| `nginx/ntu-shower.conf` | 仅旧服务器：`/etc/nginx/sites-enabled/<public-domain>.conf`（**独立文件，非软链**：sites-available 与 enabled 是两份拷贝，只写 enabled 才生效） | 见下方「nginx 同步程序」（reload 在本机曾静默失效，以 restart 恢复） |
 | `publish_apk.ps1` | **不上服务器**：本地工具 | `.\deploy\publish_apk.ps1 -Token <admin 的 API Bearer 凭据>` |
 
 ## 部署（自动为主，手动恢复）
@@ -27,7 +29,7 @@ ssh <deploy-user>@<deploy-host> "cd /opt/ntu-shower && NTU_SHOWER_TAG=sha-<短�
 ssh <deploy-user>@<deploy-host> "curl -s http://127.0.0.1:8110/healthz"
 ```
 
-## nginx 同步程序（2026-11-17 实测修订）
+## nginx 同步程序（仅旧服务器；2026-11-17 实测修订）
 
 ```bash
 # 1. 仓库事实源 → 真实值（占位符 <public-domain>/<deploy-host> 填服务器实值），scp 到 /tmp
