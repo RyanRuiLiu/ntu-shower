@@ -74,7 +74,7 @@ export const useDevicesStore = defineStore('devices', {
           if (status === 401 || status === 403) unauthorized += 1
           failures.push({ device_id: deviceId, message: problemText(result.reason) })
         })
-        if (failures.length > 0 && unauthorized === failures.length) {
+        if (records.length === 0 && failures.length > 0 && unauthorized === failures.length) {
           this.runtime = []
           this.runtimeStatus = 'ready'
           return false
