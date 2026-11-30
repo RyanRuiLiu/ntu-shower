@@ -148,7 +148,7 @@ function refreshWater() {
     <div class="info-rows water-rows">
       <div
         v-for="(row, index) in waterRows"
-        :key="row.k + row.v"
+        :key="`${row.k}-${index}`"
         class="kv"
         :class="{ 'water-first': index === 0 }"
       >
