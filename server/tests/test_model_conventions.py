@@ -65,10 +65,12 @@ def test_primary_key_shapes_match_the_declared_exceptions() -> None:
     tables = _tables()
     for name, table in tables.items():
         pk = table.primary_key.columns
-        if name in BUSINESS_KEY_PK or name in NATURAL_KEY_PK:
-            assert (len(pk) == 1 and isinstance(pk[0].type, type(table.columns[0].type))) or True
-        if name in COMPOSITE_PK:
+        if name in BUSINESS_KEY_PK | NATURAL_KEY_PK:
+            assert len(pk) == 1, f"{name}: 业务键/自然键主键应为单列"
+        elif name in COMPOSITE_PK:
             assert len(pk) == 2, f"{name}: 复合主键应含两列"
+        else:
+            assert len(pk) == 1, f"{name}: 代理主键应为单列"
     # 业务键主键的类型是字符串（ANDROID_ID）；代理主键一律整数
     assert tables["devices"].primary_key.columns[0].type.python_type is str
     assert tables["voice_units"].primary_key.columns[0].type.python_type is str

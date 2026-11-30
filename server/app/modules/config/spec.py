@@ -173,8 +173,9 @@ TIME_SYNC_ENABLED_KEY = "time_sync_enabled"
 def _condition_specs(prefix: str, group: str, subject: str) -> list[ConfigSpec]:
     """两族窗口（屏幕提示 / 楼层状态行）共用的显示条件键：时间窗与占用区间。
 
-    判定语义完全一致——同一套窗口模型、同一份占用口径（见 modules/status_line 与
-    modules/notice 的判定实现）——差异只在键前缀、分组与说明里的主语。表驱动生成，
+    判定语义完全一致——同一套窗口模型、同一份占用口径（服务端见 modules/status_line
+    的判定实现，屏幕提示的展示判定在设备端 features/notice）——差异只在键前缀、
+    分组与说明里的主语。表驱动生成，
     改口径只动这一处。
     """
     return [

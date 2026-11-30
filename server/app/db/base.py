@@ -12,8 +12,8 @@
   必备（TimestampMixin / CreatedAtMixin）；updated_at 仅业务现态表（UPSERT 行）
   必备（TimestampMixin）——只追加的流水/事件/凭据表行不可变，没有 updated_at。
 - **豁免清单**（无 created_at，各有一条注释声明）：`voice_units`（纯映射）、
-  `ota_release_installs`（applied_at 即创建时刻）、`app_settings`/`device_configs`
-  （单行 UPSERT，updated_at 即最新写入）。
+  `ota_release_installs`（applied_at 即创建时刻）、`app_settings`（单行 UPSERT，
+  updated_at 即最新写入）。
 - **枚举列**：一律经 enum_column（VARCHAR+CHECK，取值小写）。
 - **时长列**：一律 `*_s` 整数秒。
 - **约束命名**：必须走 NAMING_CONVENTION——Alembic 按它给索引、外键、唯一约束

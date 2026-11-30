@@ -107,9 +107,9 @@
 }
 
 /* ── 内容区 ──
- * #app 是列向 flex：普通页按内容自然生长，工具型页（路由 meta.flush）
+ * .app 是列向 flex：普通页按内容自然生长，工具型页（路由 meta.flush）
  * 靠 flex 链拿满顶栏之下的剩余高度。 */
-#app {
+.app {
   display: flex;
   flex-direction: column;
 }
