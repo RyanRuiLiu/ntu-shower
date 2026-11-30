@@ -151,19 +151,25 @@ const rows = ref<Record<string, Row[]>>({})
 const selected = ref<Record<string, number>>({})
 const scopeAll = ref(true)
 const limit = ref(50)
-const loading = ref(false)
-const errorText = ref('')
+const loaded = ref(new Set<TabKey>())
+const loadingKey = ref<TabKey | ''>('')
+const errorByTab = ref<Partial<Record<TabKey, string>>>({})
+/** 请求序号：切页签或刷新后，旧响应不得写回。 */
+let requestSeq = 0
 const detailRow = ref<Row | null>(null)
 
 const currentTab = computed(() => TABS[tab.value])
 const currentRows = computed(() => rows.value[tab.value] ?? [])
 const selectedIndex = computed(() => selected.value[tab.value] ?? -1)
+const currentLoading = computed(() => loadingKey.value === tab.value)
+const currentError = computed(() => errorByTab.value[tab.value] ?? '')
 
 function activate(key: TabKey) {
   if (tab.value === key) return
   tab.value = key
   selected.value = {}
   detailRow.value = null
+  ensureLoaded(key)
 }
 
 function selectRow(index: number) {
@@ -171,25 +177,47 @@ function selectRow(index: number) {
   detailRow.value = currentRows.value[index] ?? null
 }
 
-async function reload() {
-  loading.value = true
-  errorText.value = ''
+async function loadTab(key: TabKey) {
+  const def = TABS[key]
   const deviceId = scopeAll.value ? '' : devices.deviceId
+  const seq = ++requestSeq
+  loadingKey.value = key
+  const nextErrors = { ...errorByTab.value }
+  delete nextErrors[key]
+  errorByTab.value = nextErrors
   try {
-    const entries = await Promise.all(
-      Object.entries(TABS).map(async ([key, def]) => [key, await def.load(deviceId, limit.value)] as const),
-    )
-    rows.value = Object.fromEntries(entries)
-    selected.value = {}
-    detailRow.value = null
+    const data = await def.load(deviceId, limit.value)
+    if (seq !== requestSeq) return
+    rows.value = { ...rows.value, [key]: data }
+    loaded.value = new Set(loaded.value).add(key)
   } catch (error) {
-    errorText.value = problemText(error)
+    if (seq !== requestSeq) return
+    const failed = new Set(loaded.value)
+    failed.delete(key)
+    loaded.value = failed
+    errorByTab.value = { ...errorByTab.value, [key]: problemText(error) }
   } finally {
-    loading.value = false
+    if (seq === requestSeq) loadingKey.value = ''
   }
 }
 
-onMounted(reload)
+function ensureLoaded(key: TabKey) {
+  if (!loaded.value.has(key)) void loadTab(key)
+}
+
+/** 刷新按钮、范围与条数变更：清空缓存后只重载当前页签。 */
+function reset() {
+  requestSeq += 1
+  rows.value = {}
+  selected.value = {}
+  loaded.value = new Set()
+  errorByTab.value = {}
+  loadingKey.value = ''
+  detailRow.value = null
+  void loadTab(tab.value)
+}
+
+onMounted(() => ensureLoaded(tab.value))
 
 function onTableKeydown(event: KeyboardEvent) {
   const target = event.target as HTMLElement
@@ -230,9 +258,9 @@ async function copyDetail(value: string) {
 <template>
   <div class="page audit">
     <StateViews
-      :status="loading ? 'loading' : errorText ? 'error' : 'ready'"
-      :error-text="errorText"
-      @retry="reload"
+      :status="currentLoading ? 'loading' : currentError ? 'error' : 'ready'"
+      :error-text="currentError"
+      @retry="reset"
     >
       <div class="audit-split">
         <section class="panel">
@@ -262,7 +290,7 @@ async function copyDetail(value: string) {
                 v-model="scopeAll"
                 aria-label="审计范围"
                 class="scope-select"
-                @change="reload"
+                @change="reset"
               >
                 <option :value="true">
                   全部设备
@@ -277,12 +305,12 @@ async function copyDetail(value: string) {
                 min="1"
                 max="500"
                 aria-label="审计条数上限"
-                @change="reload"
+                @change="reset"
               >
               <button
                 type="button"
                 class="btn btn-ghost btn-sm"
-                @click="reload"
+                @click="reset"
               >
                 刷新
               </button>
