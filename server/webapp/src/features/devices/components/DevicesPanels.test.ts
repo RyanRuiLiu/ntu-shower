@@ -2,6 +2,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDevicesStore } from '@/stores/devices'
+import { useSessionStore } from '@/stores/session'
 import DeviceBridgePanel from './DeviceBridgePanel.vue'
 import DeviceCommandPanel from './DeviceCommandPanel.vue'
 import DeviceLogPanel from './DeviceLogPanel.vue'
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   bridgeStatus: vi.fn(),
   bridgeOpen: vi.fn(),
   bridgeClose: vi.fn(),
+  holdStatus: vi.fn(),
 }))
 
 vi.mock('@/api', () => ({ api: mocks }))
@@ -86,5 +88,19 @@ describe('远程命令面板', () => {
     expect(wrapper.text()).toContain('今晚延长服务：未选择设备')
     const holdButton = wrapper.findAll('button').find((item) => item.text() === '今晚延长服务')
     expect(holdButton?.attributes('disabled')).toBeDefined()
+  })
+
+  it('登录状态下挂载只请求一次今晚延长服务状态', async () => {
+    mocks.holdStatus.mockResolvedValue(null)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useDevicesStore().deviceId = 'dev-1'
+    useSessionStore().active = true
+
+    const wrapper = mount(DeviceCommandPanel, { global: { plugins: [pinia] } })
+    await flushPromises()
+
+    expect(mocks.holdStatus).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
   })
 })
