@@ -6,6 +6,7 @@ import type { ResolvedSegment } from '@/api/types'
 
 let token = 0
 let audio: HTMLAudioElement | null = null
+let finishCurrent: (() => void) | null = null
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -18,18 +19,26 @@ function playUrl(url: string, my: number): Promise<void> {
     if (!url || my !== token) return resolve()
     const clip = new Audio(url)
     audio = clip
-    clip.onended = () => resolve()
-    clip.onerror = () => resolve()
-    clip.play().catch(() => resolve())
+    const done = () => {
+      if (finishCurrent === done) finishCurrent = null
+      resolve()
+    }
+    finishCurrent = done
+    clip.onended = done
+    clip.onerror = done
+    clip.play().catch(done)
   })
 }
 
 
-/** 播放前先 stopPreview：同刻只能有一段试听。 */
+/** 播放前先 stopPreview：同刻只能有一段试听；停止时结算正在等待的播放。 */
 export function stopPreview(): void {
   token += 1
   audio?.pause()
   audio = null
+  const done = finishCurrent
+  finishCurrent = null
+  done?.()
 }
 
 export async function playResolved(list: ResolvedSegment[]): Promise<void> {
