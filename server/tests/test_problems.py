@@ -56,7 +56,7 @@ def test_http_exception_is_rendered_as_problem_json(client: TestClient, fresh_db
 
 
 def test_unhandled_exception_returns_500_and_logs_the_trace(monkeypatch: pytest.MonkeyPatch) -> None:
-    """未登记异常的最后防线：500 统一形状，栈与路径进日志而非框架默认 detail。
+    """未登记异常的最后防线：500 统一为 problem+json，栈与路径进日志而非框架默认 detail。
 
     Starlette 的 ServerErrorMiddleware 发出响应后会把异常重新抛出（供服务器层记
     日志），共享 client 夹具因此拿到的是重抛；这里用独立小应用关掉重抛，直接
@@ -90,7 +90,12 @@ def test_unhandled_exception_returns_500_and_logs_the_trace(monkeypatch: pytest.
         response = probe_client.get("/boom")
 
     assert response.status_code == 500
-    assert response.json() == {"detail": "Internal Server Error"}
+    assert response.headers["content-type"].startswith("application/problem+json")
+    body = response.json()
+    assert body["type"].endswith("/problems/internal")
+    assert body["title"] == "服务器内部错误"
+    assert body["status"] == 500
+    assert body["detail"] == "服务器内部错误"
     logged = [event for event in events if event["event"] == "http.unhandled"]
     assert logged
     assert "RuntimeError('exploded')" in str(logged[0]["error"])

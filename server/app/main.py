@@ -23,6 +23,12 @@ URL 只表达资源，不表达权限——谁能调用由 scope 守卫决定（
 模块按领域划分（modules/<域>），URL 按资源组织：/devices/* 由 devices、
 sessions、bridge、config 各域按资源归属提供端点。网页端（webapp/dist）挂在根路径，
 API 路由先注册，不会被静态文件抢走。
+
+## 入口
+
+生产与完整界面：`python -m app.serve`，或 `uvicorn app.main:create_app --factory`；
+默认挂载 `webapp/dist`，缺构建产物即启动失败。只提供 API（测试、前端开发）：
+`uvicorn app.main:create_api_app --factory`，不挂载网页端。
 """
 
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -84,6 +90,9 @@ STATIC_SUFFIXES = (".html", ".js", ".css")
 #: 通用名（路径同为 /），会互相覆盖对方的 Cookie。
 SESSION_COOKIE_NAME = "ntu_session"
 
+#: 网页端构建产物目录：生产组合默认挂载；目录缺失时 StaticFiles 在装配期报错。
+DEFAULT_WEB_DIR = Path(__file__).resolve().parent.parent / "webapp" / "dist"
+
 
 def _cookie_secure() -> bool:
     """配了 https 对外基址才置 Secure；本地与测试走 http，Cookie 仍要能用。"""
@@ -127,7 +136,13 @@ def _abort_pending_commands() -> None:
         log_event("WARNING", "command.aborted-on-startup", "启动时收尾未完成命令", count=aborted)
 
 
-def create_app() -> FastAPI:
+def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
+    """装配完整应用。
+
+    `web_dir` 是要挂载的网页端构建产物目录；`None` 表示只提供 API（测试与前端
+    开发）。传目录时由 StaticFiles 在装配期校验其存在，缺产物即启动失败，不做
+    静默退化。
+    """
     # 先装配日志：此后的初始化失败才有痕迹可查
     configure_logging(settings.log_level)
     Path(settings.ota_dir).mkdir(parents=True, exist_ok=True)
@@ -257,13 +272,13 @@ def create_app() -> FastAPI:
                 return ProblemDoc(code=problem.code, title=problem.title, status=problem.status)
         raise StarletteHTTPException(status_code=404)
 
-    # 网页端挂在根路径：Vue3 单页的构建产物（webapp/dist，由镜像构建期 npm run
-    # build 生成；本地跑服务端前先在 webapp 里 build 一次）。挂在全部 API 路由
-    # 之后，未匹配路径才落到这里；StaticFiles 对不存在的文件抛 404，经统一错误
-    # 面回 problem+json——接口错误与未知路径都不伪装成 200 的 HTML。
-    web_dir = Path(__file__).resolve().parent.parent / "webapp" / "dist"
-
-    app.mount("/", StaticFiles(directory=str(web_dir), html=True), name="web")
+    # 网页端挂在根路径：Vue3 单页的构建产物（默认 webapp/dist，由镜像构建期
+    # npm run build 生成）。挂在全部 API 路由之后，未匹配路径才落到这里；
+    # StaticFiles 对不存在的文件抛 404，经统一错误面回 problem+json——接口错误
+    # 与未知路径都不伪装成 200 的 HTML。web_dir=None 是只提供 API 的组合
+    # （测试与前端开发）；传目录时仍是 Starlette 的装配期校验。
+    if web_dir is not None:
+        app.mount("/", StaticFiles(directory=str(web_dir), html=True), name="web")
 
     # 前端资源要求浏览器每次都回来验一遍：no-cache 不是"不缓存"，而是带 ETag
     # 协商，没变 304，变了才重新下载。实时状态 API 则一律 no-store：不带任何缓存
@@ -297,4 +312,10 @@ def create_app() -> FastAPI:
 
 background = Background()
 
-app = create_app()
+
+def create_api_app() -> FastAPI:
+    """只提供 API 的组合：不挂载网页端，用于服务端测试与前端开发。
+
+    生产与本地完整界面走 `create_app()`（默认挂载 webapp/dist）。
+    """
+    return create_app(web_dir=None)

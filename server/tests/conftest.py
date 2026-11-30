@@ -16,6 +16,7 @@ from pathlib import Path
 os.environ.setdefault("SESSION_SECRET", "test-session-secret")
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.core import config as config_module
@@ -127,10 +128,22 @@ def _schema_template(tmp_path_factory: pytest.TempPathFactory) -> str:
 
 
 @pytest.fixture(scope="session")
-def openapi_spec() -> dict:
-    """对外契约（/openapi.json）：test_permissions 以它对账字典与端点映射。"""
-    from app.main import app
+def app(tmp_path_factory: pytest.TempPathFactory) -> FastAPI:
+    """测试应用：挂载一个最小静态目录。
 
+    生产组合要求 `webapp/dist` 存在；测试不依赖前端构建，用临时目录提供挂载点，
+    其余路由与生产完全一致。
+    """
+    from app.main import create_app
+
+    web_dir = tmp_path_factory.mktemp("webapp-dist")
+    (web_dir / "index.html").write_text("<!doctype html><title>test</title>", encoding="utf-8")
+    return create_app(web_dir=web_dir)
+
+
+@pytest.fixture(scope="session")
+def openapi_spec(app: FastAPI) -> dict:
+    """对外契约（/openapi.json）：test_permissions 以它对账字典与端点映射。"""
     return app.openapi()
 
 
@@ -229,17 +242,15 @@ def ops_headers(fresh_db: str) -> dict[str, str]:
 
 
 @pytest.fixture
-def client(fresh_db: str) -> Iterator[TestClient]:
+def client(fresh_db: str, app: FastAPI) -> Iterator[TestClient]:
     """应用客户端：with 上下文持有常驻事件循环（portal）。
 
-    应用实例使用 `app.main` 导入时构建的那一个，全会话共享，不再逐用例重建：
-    应用对数据库路径无状态（连接在请求时按 settings 解析），逐用例换库文件
-    已提供隔离，重建实例纯属每个用例几十毫秒的白花开销。
+    应用实例由会话级 `app` 夹具构建一次、全会话共享：应用对数据库路径无状态
+    （连接在请求时按 settings 解析），逐用例换库文件已提供隔离，重建实例纯属
+    每个用例几十毫秒的白花开销。
 
     常驻 portal 是必须的：处理请求的循环上注册了需要跨请求存活的资源（如 ADB 桥
     的本地 TCP 监听器），每次请求自建临时 portal 会让它们随循环一起消失。
     """
-    from app.main import app
-
     with TestClient(app) as c:
         yield c

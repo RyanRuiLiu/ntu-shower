@@ -107,7 +107,7 @@ def test_web_stream_event_types_match_events_module() -> None:
         assert pattern.search(source), f"网页端未引用事件类型：{wire_type}"
 
 
-def test_committed_openapi_spec_matches_the_app() -> None:
+def test_committed_openapi_spec_matches_the_app(openapi_spec: dict) -> None:
     """网页端 schema.d.ts 的源头是 protocol/openapi.json（tools.export_openapi 导出）。
 
     这条守链条的前半段：接口形状变了而没重新导出，就在这里红。schema.d.ts 的
@@ -115,10 +115,8 @@ def test_committed_openapi_spec_matches_the_app() -> None:
     """
     import json
 
-    from app.main import app
-
     committed = json.loads((REPO_ROOT / "protocol" / "openapi.json").read_text(encoding="utf-8"))
-    assert committed == app.openapi(), (
+    assert committed == openapi_spec, (
         "protocol/openapi.json 与应用不一致——跑 `python -m tools.export_openapi`，"
         "再在 server/webapp 跑 `npm run openapi`。"
     )

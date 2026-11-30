@@ -8,7 +8,8 @@
 
 改了接口形状后：`cd server && python -m tools.export_openapi`，再在
 `server/webapp` 跑 `npm run openapi`。规格内容与会话签名密钥无关，导入
-app 需要的非空值在此处注入一个仅存在于导出进程的占位。
+应用需要的非空值在此处注入一个仅存在于导出进程的占位；导出走只提供 API 的
+组合，不依赖网页端构建产物。
 """
 
 from __future__ import annotations
@@ -20,7 +21,9 @@ from pathlib import Path
 
 os.environ.setdefault("SESSION_SECRET", "openapi-export-only")
 
-from app.main import app
+from app.main import create_api_app
+
+app = create_api_app()
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TARGET = REPO_ROOT / "protocol" / "openapi.json"

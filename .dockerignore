@@ -24,7 +24,9 @@ data/
 server/data/
 server/ota_releases/
 server/tests/
-server/webapp/
+**/node_modules/
+server/webapp/dist/
+server/webapp/*.tsbuildinfo
 server/backups/
 server/.env
 .env

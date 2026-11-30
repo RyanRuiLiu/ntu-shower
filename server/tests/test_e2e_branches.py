@@ -9,15 +9,13 @@ Starlette 按注册顺序匹配。`mount("/")` 若排在路由之前，这些前
 它由结构断言覆盖——那条不依赖任何路径。
 """
 
-import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.main import app
 
-
-def _one_real_path_per_prefix() -> tuple[str, ...]:
+def _one_real_path_per_prefix(spec: dict) -> tuple[str, ...]:
     """每条对外前缀取一个真实存在的 HTTP 路径。"""
-    paths = app.openapi()["paths"]
+    paths = spec["paths"]
     picked = []
     for prefix in ("/api/v1/", "/ota/"):
         match = sorted(path for path in paths if path.startswith(prefix))
@@ -26,7 +24,16 @@ def _one_real_path_per_prefix() -> tuple[str, ...]:
     return tuple(picked)
 
 
-def test_web_mount_is_registered_last() -> None:
+def test_api_only_composition_has_no_web_mount() -> None:
+    """只提供 API 的组合不挂载网页端：测试与前端开发不依赖前端构建产物。"""
+    from app.main import create_api_app
+
+    api_app = create_api_app()
+
+    assert not [route for route in api_app.routes if getattr(route, "name", "") == "web"]
+
+
+def test_web_mount_is_registered_last(app: FastAPI) -> None:
     """根静态挂载必须是最后一条路由，否则排在它后面的路径永远匹配不到。"""
     web_at = [index for index, route in enumerate(app.routes) if getattr(route, "name", "") == "web"]
     assert web_at, "根静态挂载不存在"
@@ -34,8 +41,8 @@ def test_web_mount_is_registered_last() -> None:
     assert not trailing, f"根静态挂载之后还有路由 {trailing}，它们会被挡住"
 
 
-@pytest.mark.parametrize("path", _one_real_path_per_prefix())
-def test_prefix_reaches_its_router(client: TestClient, path: str) -> None:
+def test_prefixes_reach_their_routers(client: TestClient, app: FastAPI) -> None:
     """不是 404 即证明路由先于静态挂载匹配。"""
-    response = client.get(path)
-    assert response.status_code != 404, f"{path} 落进了静态文件查找"
+    for path in _one_real_path_per_prefix(app.openapi()):
+        response = client.get(path)
+        assert response.status_code != 404, f"{path} 落进了静态文件查找"

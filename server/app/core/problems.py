@@ -74,6 +74,9 @@ VOICE_ASSET_IN_USE = Problem("voice-asset-in-use", 409, "音频素材正在被�
 # ── 请求格式 ──
 VALIDATION_FAILED = Problem("validation-failed", 422, "提交的内容有误")
 
+# ── 服务端故障 ──
+INTERNAL = Problem("internal", 500, "服务器内部错误")
+
 #: 供测试与文档校验的完整清单。新增类型必须登记于此表，否则自查会漏。
 REGISTRY: tuple[Problem, ...] = (
     DEVICE_NOT_FOUND,
@@ -115,6 +118,7 @@ REGISTRY: tuple[Problem, ...] = (
     VOICE_ASSET_NOT_FOUND,
     VOICE_ASSET_IN_USE,
     VALIDATION_FAILED,
+    INTERNAL,
 )
 
 

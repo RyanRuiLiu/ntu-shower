@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import settings
-from .problems import VALIDATION_FAILED, ApiProblemError, Problem
+from .problems import INTERNAL, VALIDATION_FAILED, ApiProblemError, Problem
 
 PROBLEM_MEDIA_TYPE = "application/problem+json"
 PROBLEM_TYPE_PATH = "/problems/"
@@ -104,7 +104,7 @@ def install_error_handlers(app: FastAPI) -> None:
             path=_request.url.path,
             trace=traceback.format_exc(),
         )
-        return JSONResponse(status_code=500, content={"detail": "Internal Server Error"})
+        return _problem(INTERNAL, "服务器内部错误")
 
 
 def _unregistered(status: int) -> Problem:

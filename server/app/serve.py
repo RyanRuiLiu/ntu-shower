@@ -34,4 +34,4 @@ class Server(uvicorn.Server):
 
 
 if __name__ == "__main__":
-    Server(uvicorn.Config("app.main:app", host="0.0.0.0", port=8110)).run()
+    Server(uvicorn.Config("app.main:create_app", factory=True, host="0.0.0.0", port=8110)).run()

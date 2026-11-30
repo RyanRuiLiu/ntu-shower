@@ -45,11 +45,20 @@ cd server
 python -m venv .venv
 .venv/Scripts/pip install -r requirements-dev.txt
 cp .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(32))"   # 填入 .env 的 SESSION_SECRET
 .venv/Scripts/alembic upgrade head
-.venv/Scripts/uvicorn app.main:app --reload --port 8000
+npm --prefix webapp ci
+npm --prefix webapp run build
+.venv/Scripts/uvicorn app.main:create_app --factory --reload --port 8000
 ```
 
-`server/.env` 只保存本地配置；生产 `.env` 由 Compose 的 `env_file` 注入，不进入仓库。本地开发库可以删除重建（`alembic upgrade head` 建 schema，应用启动不做建表——跳过这一步启动即崩）；生产库不得删除重建，数据变更按 `docs/runbook.md` 的「表结构变更的落地」执行。
+只调 API、不做界面时用 `app.main:create_api_app`（不挂载 `webapp/dist`）：
+
+```bash
+.venv/Scripts/uvicorn app.main:create_api_app --factory --reload --port 8000
+```
+
+`server/.env` 只保存本地配置；生产 `.env` 由 Compose 的 `env_file` 注入，不进入仓库。`SESSION_SECRET` 留空即拒绝启动；前端未构建时完整界面组合同样拒绝启动（装配期校验，不静默退化）。本地开发库可以删除重建（`alembic upgrade head` 建 schema，应用启动不做建表——跳过这一步启动即崩）；生产库不得删除重建，数据变更按 `docs/runbook.md` 的「表结构变更的落地」执行。
 
 新增配置键的准入门槛：**只有「运维会在运行时改它」的键才进登记表**——答案为否的值一律钉成消费模块的常量（旋钮即负债：每个键都要测试、文档与界面三端的持续成本）。部署期才确定的事实（域名、镜像仓库、SSH 目标）走部署侧配置，不进配置面。
 
@@ -71,7 +80,7 @@ cp gradle.properties.example gradle.properties
 
 ## 网页端开发
 
-网页端是 `server/webapp/` 下的 Vue 3 + Vite + TypeScript 单页，构建产物（`dist/`）由服务端托管在根路径。本地开发：`npm run dev`（Vite dev server，`/api` 等前缀代理到服务端，可用 `WEBAPP_PROXY_TARGET` 指向本机后端）。接口类型唯一来源是 `src/api/schema.d.ts`，由 `protocol/openapi.json` 经 `npm run openapi` 生成——服务端接口变了，先 `python -m tools.export_openapi` 再 `npm run openapi`；视图不直接出网，网络访问只经 `src/api/index.ts`。
+网页端是 `server/webapp/` 下的 Vue 3 + Vite + TypeScript 单页，构建产物（`dist/`）由服务端托管在根路径。首次或依赖变更后先 `npm ci`；本地开发用 `npm run dev`（Vite dev server，`/api` 等前缀代理到服务端，可用 `WEBAPP_PROXY_TARGET` 指向本机后端）。要由服务端托管完整界面时先 `npm run build` 生成 `dist/`（服务端 `create_app` 默认挂载它）。接口类型唯一来源是 `src/api/schema.d.ts`，由 `protocol/openapi.json` 经 `npm run openapi` 生成——服务端接口变了，先 `python -m tools.export_openapi` 再 `npm run openapi`；视图不直接出网，网络访问只经 `src/api/index.ts`。
 
 - 组件用 `<script setup>`；共享状态进 Pinia store；组件卸载时解除订阅与定时器；异步失败必须落到界面上。
 - 交互必须可键盘完成、焦点可见；颜色不是唯一信息载体；尊重减少动态效果的系统设置。

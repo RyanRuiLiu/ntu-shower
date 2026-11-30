@@ -28,7 +28,7 @@ def test_shutdown_closes_devices_before_uvicorn_touches_connections(
     monkeypatch.setattr(serve, "_close_device_connections", fake_close)
     monkeypatch.setattr(uvicorn.Server, "shutdown", fake_super_shutdown)
 
-    asyncio.run(serve.Server(uvicorn.Config("app.main:app")).shutdown())
+    asyncio.run(serve.Server(uvicorn.Config("app.main:create_app", factory=True)).shutdown())
 
     assert order == ["1001", "uvicorn"]
 
