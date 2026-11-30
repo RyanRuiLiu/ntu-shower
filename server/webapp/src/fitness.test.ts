@@ -32,6 +32,17 @@ function* sources(ext: string): Generator<{ file: string; text: string }> {
   }
 }
 
+/** 全部源码（含测试与 api 目录），用于"谁在消费谁"的对账。 */
+function* allSources(exts: string[]): Generator<{ file: string; text: string }> {
+  for (const entry of readdirSync(SRC, { recursive: true, encoding: 'utf-8' })) {
+    const file = entry.replaceAll('\\', '/')
+    if (!exts.some((ext) => file.endsWith(ext))) continue
+    const full = join(SRC, entry)
+    if (!statSync(full).isFile()) continue
+    yield { file, text: readFileSync(full, 'utf-8') }
+  }
+}
+
 describe('内联样式契约', () => {
   it('模板不得写静态 style 属性', () => {
     const offenders: string[] = []
@@ -127,6 +138,29 @@ describe('组件体系契约', () => {
       if (file.replace(/\\/g, '/').includes('composables/useDeviceCells')) continue
       if (/\bfunction deviceCell\b|\bconst deviceCell\b|\bfunction deviceName\b|\bconst deviceName\b/.test(text)) {
         offenders.push(`${file}: 本地重定义设备单元格`)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+})
+
+describe('数据面契约', () => {
+  it('api 门面的每个方法都有消费方', () => {
+    const apiText = readFileSync(join(SRC, 'api/index.ts'), 'utf-8')
+    const defined = [...apiText.matchAll(/^  async (\w+)\(/gm)].map((match) => match[1])
+    const used = new Set<string>()
+    for (const { file, text } of allSources(['.ts', '.vue'])) {
+      if (file.startsWith('api/')) continue
+      for (const match of text.matchAll(/\bapi\.(\w+)\(/g)) used.add(match[1])
+    }
+    expect(defined.filter((name) => !used.has(name))).toEqual([])
+  })
+
+  it('视图不得绕过 api 门面直接出网', () => {
+    const offenders: string[] = []
+    for (const { file, text } of allSources(['.vue'])) {
+      if (/\bclient\.(GET|POST|PUT|PATCH|DELETE)\(/.test(text) || /\bfetch\(/.test(text)) {
+        offenders.push(file)
       }
     }
     expect(offenders).toEqual([])
