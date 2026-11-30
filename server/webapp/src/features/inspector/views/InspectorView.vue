@@ -297,11 +297,6 @@ watch(() => devices.deviceId, () => {
   margin-left: auto;
 }
 
-.tools-size {
-  color: var(--muted);
-  font-size: var(--fs-small);
-}
-
 .tools-toggle {
   display: inline-flex;
   align-items: center;

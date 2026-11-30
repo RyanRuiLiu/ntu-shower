@@ -252,7 +252,7 @@ onMounted(reload)
                 placeholder="留空表示全部设备"
               >
             </div>
-            <label class="check-line">
+            <label class="check-line release-force">
               <input
                 v-model="force"
                 type="checkbox"
@@ -280,23 +280,13 @@ onMounted(reload)
   overflow-x: auto;
 }
 
-/* 文件输入是复合控件：套用 32px 定高会把内部「选择文件」按钮压偏，恢复其自然高度 */
-input[type='file'] {
-  height: auto;
-  padding: 4px;
-  font-size: var(--fs-small);
-}
-
 .grid-3 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
   gap: var(--sp-3);
 }
 
-.check-line {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
+.check-line.release-force {
   margin-bottom: var(--sp-3);
 }
 </style>

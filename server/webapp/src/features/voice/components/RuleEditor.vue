@@ -561,14 +561,6 @@ onUnmounted(stopPreview)
 </template>
 
 <style scoped>
-.check-line {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  color: var(--text);
-  cursor: pointer;
-}
-
 .event-group {
   display: flex;
   flex-direction: column;

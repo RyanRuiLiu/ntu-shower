@@ -25,7 +25,7 @@ const emit = defineEmits<{ retry: [] }>()
     role="status"
   >
     <Loader2
-      class="state-spinner"
+      class="state-spinner spinner"
       :size="22"
       aria-hidden="true"
     />
@@ -97,13 +97,6 @@ const emit = defineEmits<{ retry: [] }>()
 
 .state-spinner {
   color: var(--accent);
-  animation: spin 0.8s linear infinite;
   margin-bottom: var(--sp-1);
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 </style>

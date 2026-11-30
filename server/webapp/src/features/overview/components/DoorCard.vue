@@ -55,6 +55,14 @@ const TONE: Record<string, string> = {
 
 const STATE_LABELS: Record<string, string> = DOOR_STATE_LABELS
 
+const STATE_BADGES: Record<string, string> = {
+  free: 'badge-green',
+  selected: 'badge-purple',
+  waiting: 'badge-blue',
+  bathing: 'badge-amber',
+  paused: 'badge-orange',
+}
+
 const session = useSessionStore()
 const water = useWaterStore()
 const toast = useToastStore()
@@ -65,6 +73,7 @@ const now = useServerNow()
 const occupied = computed(() => OCCUPIED.has(props.door.state))
 const fields = computed(() => FIELDS[props.door.state] ?? [])
 const stateLabel = computed(() => STATE_LABELS[props.door.state] ?? props.door.state)
+const stateBadge = computed(() => STATE_BADGES[props.door.state] ?? '')
 
 /** 水控行是管理面：登录后才渲染，访客不渲染，也不该看到控制按钮。 */
 const admin = computed(() => session.active)
@@ -148,7 +157,10 @@ watch(
   >
     <div class="door-head">
       <span class="door-no">#{{ door.door_no }}</span>
-      <span class="door-tag">{{ stateLabel }}</span>
+      <span
+        class="badge"
+        :class="stateBadge"
+      >{{ stateLabel }}</span>
       <span class="kv door-last-used">
         <span class="k">上次使用时间</span>
         <span class="v">{{ fmtDateTime(door.last_used_at) }}</span>

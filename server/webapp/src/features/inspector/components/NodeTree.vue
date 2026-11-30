@@ -597,9 +597,4 @@ watch(
   background: var(--accent-bg);
   outline: none;
 }
-
-.ctx-hint {
-  color: var(--muted);
-  font-size: var(--fs-micro);
-}
 </style>

@@ -141,6 +141,13 @@ textarea {
   line-height: var(--lh-body);
 }
 
+/* 文件输入是复合控件：定高会把内部按钮压偏，恢复其自然高度 */
+input[type='file'] {
+  height: auto;
+  padding: 4px;
+  font-size: var(--fs-small);
+}
+
 input:hover,
 select:hover,
 textarea:hover {
@@ -238,6 +245,16 @@ option {
   gap: var(--sp-2);
 }
 
+/* 勾选行：开关 + 说明同一行，各处一致 */
+.check-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--dim);
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+
 .field-row label {
   color: var(--text);
 }
@@ -285,12 +302,9 @@ option {
 }
 
 .panel-title {
-  white-space: nowrap;
-}
-
-.panel-title {
   font-size: var(--fs-body);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .panel-note {
@@ -312,12 +326,6 @@ option {
 .panel-body.flush {
   padding: 0;
   overflow-x: auto;
-}
-
-.panel-split-label {
-  font-size: var(--fs-small);
-  color: var(--muted);
-  margin: var(--sp-3) 0 var(--sp-2);
 }
 
 /* ── 表格 ── */
@@ -472,6 +480,17 @@ dialog .field:last-of-type {
 dialog .btn-row {
   justify-content: flex-end;
   margin-top: var(--sp-4);
+}
+
+/* ── 加载转圈：图标由组件传入，动画统一在这里 ── */
+.spinner {
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ── 通知 ──

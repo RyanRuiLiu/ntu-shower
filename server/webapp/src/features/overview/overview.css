@@ -102,44 +102,6 @@
   font-weight: 600;
 }
 
-.door-tag {
-  display: inline-flex;
-  align-items: center;
-  white-space: nowrap;
-  height: 22px;
-  padding: 0 var(--sp-2);
-  border-radius: var(--radius-pill);
-  font-size: var(--fs-small);
-  font-weight: 500;
-  background: var(--gray-bg);
-  color: var(--dim);
-}
-
-.door.free .door-tag {
-  color: var(--green);
-  background: var(--green-bg);
-}
-
-.door.selected .door-tag {
-  color: var(--purple);
-  background: var(--purple-bg);
-}
-
-.door.waiting .door-tag {
-  color: var(--blue);
-  background: var(--blue-bg);
-}
-
-.door.bathing .door-tag {
-  color: var(--amber);
-  background: var(--amber-bg);
-}
-
-.door.paused .door-tag {
-  color: var(--orange);
-  background: var(--orange-bg);
-}
-
 .door-last-used {
   margin-left: auto;
   text-align: right;

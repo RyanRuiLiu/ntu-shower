@@ -431,15 +431,6 @@ async function copyIssued() {
   gap: var(--sp-1) var(--sp-3);
 }
 
-.check-line {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  color: var(--dim);
-  font-size: var(--fs-small);
-  cursor: pointer;
-}
-
 .check-line input:disabled + span {
   color: var(--muted);
 }

@@ -349,10 +349,4 @@ async function remove(asset: VoiceAssetView) {
 .upload-form .btn-row {
   flex-wrap: wrap;
 }
-
-.upload-form input[type='file'] {
-  padding: 4px;
-  height: auto;
-  font-size: var(--fs-small);
-}
 </style>

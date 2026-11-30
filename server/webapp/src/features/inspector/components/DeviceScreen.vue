@@ -313,7 +313,7 @@ watch(
     >
       <Loader2
         v-if="capturing"
-        class="screen-spinner"
+        class="screen-spinner spinner"
         :size="22"
         aria-hidden="true"
       />
@@ -372,7 +372,7 @@ watch(
             />
           </svg>
           <div
-            class="press-label"
+            class="press-label overlay-tip"
             :class="{ 'is-held': pressProgress.held }"
             :style="pressStyle"
           >
@@ -402,7 +402,7 @@ watch(
         </svg>
         <div
           v-if="cross && tip"
-          class="coord-tip"
+          class="coord-tip overlay-tip"
           :style="{
             '--x': `${cross.flipX ? cross.cx - 94 : cross.cx + 16}px`,
             '--y': `${cross.flipY ? cross.cy + 14 : cross.cy - 28}px`,
@@ -437,13 +437,6 @@ watch(
 
 .screen-spinner {
   color: var(--accent);
-  animation: screen-spin 0.8s linear infinite;
-}
-
-@keyframes screen-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 .screen-frame {
@@ -521,19 +514,24 @@ watch(
   stroke: var(--orange);
 }
 
-.press-label {
+/* 覆盖层提示条：长按读数与坐标提示共用版式，位置由 --x/--y 传入 */
+.overlay-tip {
   position: absolute;
   left: var(--x);
   top: var(--y);
-  transform: translate(-50%, calc(-50% - 30px));
   padding: 1px 6px;
-  border-radius: var(--radius-pill);
-  background: var(--surface);
   border: 1px solid var(--border);
-  color: var(--dim);
+  background: var(--surface);
   font-size: var(--fs-micro);
   font-family: var(--font-mono);
   line-height: 1.4;
+  white-space: nowrap;
+}
+
+.press-label {
+  transform: translate(-50%, calc(-50% - 30px));
+  border-radius: var(--radius-pill);
+  color: var(--dim);
 }
 
 .press-label.is-held {
@@ -590,17 +588,9 @@ watch(
 }
 
 .coord-tip {
-  position: absolute;
-  left: var(--x);
-  top: var(--y);
   z-index: 8;
-  padding: 1px 6px;
   border-radius: var(--radius-xs);
-  background: var(--surface);
-  border: 1px solid var(--border);
   color: var(--text);
-  font-size: var(--fs-micro);
-  font-family: var(--font-mono);
   /* 画框是 line-height:0，提示条要显式恢复行高，否则背景塌成一条横线 */
   line-height: 1.4;
   white-space: nowrap;
