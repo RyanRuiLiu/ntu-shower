@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.com/schema/ota.update_available.json",
+  "$id": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/ota.update_available.json",
   "title": "OTA update available for an online device",
   "allOf": [
     {
-      "$ref": "https://example.com/schema/envelope.json"
+      "$ref": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/envelope.json"
     },
     {
       "type": "object",

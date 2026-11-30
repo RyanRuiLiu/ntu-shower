@@ -4,23 +4,23 @@ import type {
   CommandAuditRecord,
   ConfigSpecCatalog,
   ConfigValue,
-  DeviceConfigUpdateReport,
+  DeviceConfigUpdateResult,
   DeviceConfigView,
   DeviceListItem,
   DeviceRecord,
   DoorEventKind,
   DoorView,
-  GlobalConfigUpdateReport,
+  GlobalConfigUpdateResult,
   GlobalConfigView,
-  KeyIssued,
+  KeyIssueResult,
   KeyView,
   LinkEventRow,
   MeView,
   OtaInstallRow,
   ReleaseRecord,
   UiInputChannel,
-  UserCatalog,
-  UserKeys,
+  UserCatalogView,
+  UserKeysView,
   UserView,
   UiKey,
   UiTouchRequest,
@@ -242,7 +242,7 @@ export const api = {
     return unwrap(client.GET('/api/v1/config'))
   },
 
-  async saveGlobalConfig(config: Record<string, ConfigValue>): Promise<GlobalConfigUpdateReport> {
+  async saveGlobalConfig(config: Record<string, ConfigValue>): Promise<GlobalConfigUpdateResult> {
     return unwrap(client.PUT('/api/v1/config', { body: { config } }))
   },
 
@@ -250,7 +250,7 @@ export const api = {
     return unwrap(client.GET('/api/v1/devices/{device_id}/config', { params: { path: { device_id: deviceId } } }))
   },
 
-  async saveDeviceConfig(deviceId: string, config: Record<string, ConfigValue>): Promise<DeviceConfigUpdateReport> {
+  async saveDeviceConfig(deviceId: string, config: Record<string, ConfigValue>): Promise<DeviceConfigUpdateResult> {
     return unwrap(client.PUT('/api/v1/devices/{device_id}/config', {
       params: { path: { device_id: deviceId } },
       body: { config },
@@ -321,7 +321,7 @@ export const api = {
   },
 
   // ── 用户与密钥 ──
-  async users(): Promise<UserCatalog> {
+  async users(): Promise<UserCatalogView> {
     return unwrap(client.GET('/api/v1/users'))
   },
 
@@ -337,11 +337,11 @@ export const api = {
     return unwrap(client.DELETE('/api/v1/users/{username}', { params: { path: { username } } }))
   },
 
-  async userKeys(username: string): Promise<UserKeys> {
+  async userKeys(username: string): Promise<UserKeysView> {
     return unwrap(client.GET('/api/v1/users/{username}/keys', { params: { path: { username } } }))
   },
 
-  async createKey(username: string, body: { name: string; scopes: string[]; device_scope: string[] }): Promise<KeyIssued> {
+  async createKey(username: string, body: { name: string; scopes: string[]; device_scope: string[] }): Promise<KeyIssueResult> {
     return unwrap(client.POST('/api/v1/users/{username}/keys', { params: { path: { username } }, body }))
   },
 

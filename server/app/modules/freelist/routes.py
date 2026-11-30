@@ -24,7 +24,7 @@ from app.core.errors import problem_responses
 from app.db.deps import get_db
 from app.modules.auth.dependencies import caller, device_scope_guard
 from app.modules.device.dependencies import DEVICE_ACTION_TIMEOUT_S, device_action
-from app.modules.freelist.schemas import FreelistRead, FreelistRequest
+from app.modules.freelist.schemas import FreelistRequest, FreelistView
 from app.modules.freelist.service import parse, render
 
 router = APIRouter(
@@ -42,7 +42,7 @@ router = APIRouter(
     dependencies=[Security(caller, scopes=["freelist:read"])],
     summary="读免费名单",
 )
-async def read_freelist(device_id: str, session: Session = Depends(get_db)) -> FreelistRead:
+async def read_freelist(device_id: str, session: Session = Depends(get_db)) -> FreelistView:
     """读取设备上的免费名单。
 
     读不到（文件不在、读不出）时如实回报 status 与原因码，students 留空——**不以
@@ -50,7 +50,7 @@ async def read_freelist(device_id: str, session: Session = Depends(get_db)) -> F
     的方向完全不同。
     """
     outcome = await device_action(session, device_id, actions.FREELIST_READ, {}, DEVICE_ACTION_TIMEOUT_S)
-    # 读失败时 data 为 None，行留空；**不把它当"空名单"**——那两件事要分开看（见 FreelistRead）
+    # 读失败时 data 为 None，行留空；**不把它当"空名单"**——那两件事要分开看（见 FreelistView）
     data = outcome["data"]
     students = parse(str(data.get("content", ""))) if outcome["status"] == outcomes.OK.value and data else []
     return {

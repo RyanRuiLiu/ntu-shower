@@ -90,7 +90,7 @@ class DeviceLogLiveView(BaseModel):
     read_at: str
 
 
-class DeviceOrderResponse(BaseModel):
+class DeviceOrderResult(BaseModel):
     """重排后的完整设备顺序（device_id 列表，含未出现在请求里的设备）。"""
 
     order: list[str]

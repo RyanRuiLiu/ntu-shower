@@ -39,7 +39,7 @@ from app.modules.bridge.manager import (
     AdbBridge,
     registry,
 )
-from app.modules.bridge.schemas import BridgeClosed, BridgeOpened, BridgeStatus
+from app.modules.bridge.schemas import BridgeCloseResult, BridgeOpenResult, BridgeStatus
 from app.persistence import audit as command_audit
 
 router = APIRouter(tags=["bridge"])
@@ -215,7 +215,7 @@ async def _serve_client(bridge: AdbBridge, reader: asyncio.StreamReader, writer:
 
 
 @admin_router.post("/devices/{device_id}/bridge/open", summary="打开调试桥")
-async def adb_open(device_id: str, session: Session = Depends(get_db)) -> BridgeOpened:
+async def adb_open(device_id: str, session: Session = Depends(get_db)) -> BridgeOpenResult:
     """打开设备的 ADB 桥：下发 bridge.open 并绑定本机回环 TCP 监听。
 
     整个过程持锁：建立过程有 start_server 与退避重试两处让出事件循环的机会，
@@ -285,7 +285,7 @@ async def adb_open(device_id: str, session: Session = Depends(get_db)) -> Bridge
 
 
 @admin_router.post("/devices/{device_id}/bridge/close", summary="关闭调试桥")
-async def adb_close(device_id: str, session: Session = Depends(get_db)) -> BridgeClosed:
+async def adb_close(device_id: str, session: Session = Depends(get_db)) -> BridgeCloseResult:
     """关闭桥：回收监听与流，并让设备停掉 adbd。与开桥共用同一把锁，理由见 adb_open。"""
     async with registry.op_lock:
         bridge = registry.get(device_id)

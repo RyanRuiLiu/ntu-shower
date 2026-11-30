@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.com/schema/bridge.close.json",
+  "$id": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/bridge.close.json",
   "title": "Server request to close the device ADB bridge tunnel",
   "allOf": [
     {
-      "$ref": "https://example.com/schema/envelope.json"
+      "$ref": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/envelope.json"
     },
     {
       "type": "object",

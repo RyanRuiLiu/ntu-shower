@@ -103,7 +103,7 @@ async def create_asset(
     summary="重命名素材",
     responses=problem_responses(401, 403, 404, 422),
 )
-async def rename_asset(asset_id: str, req: schemas.VoiceAssetRename) -> schemas.VoiceAssetView:
+async def rename_asset(asset_id: str, req: schemas.VoiceAssetRenameRequest) -> schemas.VoiceAssetView:
     def _rename() -> schemas.VoiceAssetView:
         with session_scope() as session:
             return service.rename_asset(session, asset_id, req.name)
@@ -153,7 +153,7 @@ def list_rules(session: Session = Depends(get_db)) -> list[schemas.VoiceRuleView
     summary="新建播报规则",
     responses=_WRITE_RESPONSES,
 )
-async def create_rule(req: schemas.VoiceRuleBody) -> schemas.VoiceRuleView:
+async def create_rule(req: schemas.VoiceRuleRequest) -> schemas.VoiceRuleView:
     def _create() -> schemas.VoiceRuleView:
         with session_scope() as session:
             return service.create_rule(session, req)
@@ -175,7 +175,7 @@ async def create_rule(req: schemas.VoiceRuleBody) -> schemas.VoiceRuleView:
     summary="整份更新规则",
     responses=problem_responses(401, 403, 404, 422),
 )
-async def update_rule(rule_id: int, req: schemas.VoiceRuleBody) -> schemas.VoiceRuleView:
+async def update_rule(rule_id: int, req: schemas.VoiceRuleRequest) -> schemas.VoiceRuleView:
     def _update() -> schemas.VoiceRuleView:
         with session_scope() as session:
             return service.update_rule(session, rule_id, req)
@@ -195,7 +195,7 @@ async def update_rule(rule_id: int, req: schemas.VoiceRuleBody) -> schemas.Voice
     summary="启用/停用规则",
     responses=problem_responses(401, 403, 404, 422),
 )
-async def patch_rule(rule_id: int, req: schemas.VoiceRuleEnabledPatch) -> schemas.VoiceRuleView:
+async def patch_rule(rule_id: int, req: schemas.VoiceRuleEnabledRequest) -> schemas.VoiceRuleView:
     def _patch() -> schemas.VoiceRuleView:
         with session_scope() as session:
             return service.set_enabled(session, rule_id, req.enabled)

@@ -28,11 +28,11 @@ from app.modules.ota import crud, service
 from app.modules.ota.schemas import (
     OtaInstallRow,
     OtaManifest,
-    ReleasePublished,
-    ReleaseRearmed,
+    ReleasePublishResult,
     ReleaseRearmRequest,
+    ReleaseRearmResult,
     ReleaseRecord,
-    ReleaseRemoved,
+    ReleaseRemovalResult,
 )
 from app.modules.ota.service import VERSION_PATTERN
 
@@ -123,7 +123,7 @@ def rearm_release(
     req: ReleaseRearmRequest,
     caller: Caller = Depends(caller),
     session: Session = Depends(get_db),
-) -> ReleaseRearmed:
+) -> ReleaseRearmResult:
     """清除安装确认：force 发布对该设备重新生效（调试重推）。仅对 force 发布有效。"""
     device_id = req.device_id
     device_scope_guard(device_id, caller)
@@ -137,7 +137,7 @@ def rearm_release(
     summary="下架发布",
     responses=problem_responses(401, 403, 422),
 )
-def delete_release(version: ReleaseVersion, session: Session = Depends(get_db)) -> ReleaseRemoved:
+def delete_release(version: ReleaseVersion, session: Session = Depends(get_db)) -> ReleaseRemovalResult:
     """下架发布（紧急止损，如终止 OTA 循环）。注册行与 APK 文件一并删除。"""
     deleted = crud.delete_release(session, version)
     file_removed = service.remove_release_file(version)
@@ -158,7 +158,7 @@ async def upload_release(
     file: Annotated[UploadFile, File()],
     force: Annotated[bool, Form()] = False,
     target: Annotated[str, Form()] = "all",
-) -> ReleasePublished:
+) -> ReleasePublishResult:
     """上传新版本 APK 并登记发布（target='all' 表示全部设备，或逗号分隔的 device_id 列表）。
 
     编排三步：闸门链与登记在线程池上跑（同步重活，会话在 service.publish_release

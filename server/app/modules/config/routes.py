@@ -22,9 +22,9 @@ from app.modules.config.schemas import (
     ConfigPushNotice,
     ConfigSpecCatalog,
     ConfigValues,
-    DeviceConfigUpdateReport,
+    DeviceConfigUpdateResult,
     DeviceConfigView,
-    GlobalConfigUpdateReport,
+    GlobalConfigUpdateResult,
     GlobalConfigView,
 )
 from app.modules.config.spec import GROUPS, SECTIONS, SERVER, SPECS_BY_KEY
@@ -87,7 +87,7 @@ def get_global_config(session: Session = Depends(get_db)) -> GlobalConfigView:
 
 
 @admin_router.put("/config", dependencies=[Security(caller, scopes=["config:write"])], summary="更新全局配置并推送")
-async def put_global_config(req: ConfigUpdateRequest, session: Session = Depends(get_db)) -> GlobalConfigUpdateReport:
+async def put_global_config(req: ConfigUpdateRequest, session: Session = Depends(get_db)) -> GlobalConfigUpdateResult:
     """更新全局覆盖，并把新的有效配置推送给所有在线设备。"""
     _before_revision, before = store.get_global_overrides(session)
     revision, overrides = store.put_global_overrides(session, _validated(req.config))
@@ -139,7 +139,7 @@ def get_device_config(device_id: str, session: Session = Depends(get_db)) -> Dev
 )
 async def put_device_config(
     device_id: str, req: ConfigUpdateRequest, session: Session = Depends(get_db)
-) -> DeviceConfigUpdateReport:
+) -> DeviceConfigUpdateResult:
     """设置设备级覆盖并推送给该设备。"""
     require_trusted_online_device(device_id, session)
     revision, overrides = store.put_device_overrides(session, device_id, _validated_device_overrides(req.config))

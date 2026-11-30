@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.com/schema/link.ping.json",
+  "$id": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/link.ping.json",
   "title": "Heartbeat ping (server to device)",
   "allOf": [
     {
-      "$ref": "https://example.com/schema/envelope.json"
+      "$ref": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/envelope.json"
     },
     {
       "type": "object",
@@ -19,7 +19,7 @@
           ],
           "properties": {
             "sender_time": {
-              "$ref": "https://example.com/schema/envelope.json#/$defs/rfc3339"
+              "$ref": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/envelope.json#/$defs/rfc3339"
             }
           }
         }

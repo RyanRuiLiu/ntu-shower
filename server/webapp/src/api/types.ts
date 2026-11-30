@@ -44,9 +44,9 @@ export type ConfigGroupOption = components['schemas']['ConfigGroupOption']
 export type ConfigSectionOption = components['schemas']['ConfigSectionOption']
 export type ConfigValue = number | boolean | string | { [key: string]: string }
 export type GlobalConfigView = components['schemas']['GlobalConfigView']
-export type GlobalConfigUpdateReport = components['schemas']['GlobalConfigUpdateReport']
+export type GlobalConfigUpdateResult = components['schemas']['GlobalConfigUpdateResult']
 export type DeviceConfigView = components['schemas']['DeviceConfigView']
-export type DeviceConfigUpdateReport = components['schemas']['DeviceConfigUpdateReport']
+export type DeviceConfigUpdateResult = components['schemas']['DeviceConfigUpdateResult']
 
 /** 语音播报：事件词表、分段形状与读模型取自登记表下发。 */
 export type DoorEventKind = components['schemas']['DoorEventKind']
@@ -67,8 +67,8 @@ export type ResolvedSegment = components['schemas']['ResolvedSegment']
 
 /** 用户与密钥：权限字典与读模型取自服务端，前端不另抄权限表。 */
 export type ScopeOption = components['schemas']['ScopeOption']
-export type UserCatalog = components['schemas']['UserCatalog']
+export type UserCatalogView = components['schemas']['UserCatalogView']
 export type UserView = components['schemas']['UserView']
-export type UserKeys = components['schemas']['UserKeys']
+export type UserKeysView = components['schemas']['UserKeysView']
 export type KeyView = components['schemas']['KeyView']
-export type KeyIssued = components['schemas']['KeyIssued']
+export type KeyIssueResult = components['schemas']['KeyIssueResult']

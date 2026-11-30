@@ -47,6 +47,7 @@ from app.core.background import Background
 from app.core.config import settings
 from app.core.errors import install_error_handlers, problem_responses
 from app.core.logging import configure_logging, log_event
+from app.core.operation_ids import operation_id_for
 from app.core.problems import REGISTRY
 from app.core.version import APP_VERSION
 from app.db.base import utcnow
@@ -213,6 +214,7 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
+        generate_unique_id_function=operation_id_for,
     )
     install_error_handlers(app)
     audit.install_audit(app)

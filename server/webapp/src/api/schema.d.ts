@@ -15,7 +15,7 @@ export interface paths {
          * 喷头现态列表
          * @description 喷头现态列表；指定 device_id 时返回该设备的喷头，未指定时返回全部设备。
          */
-        get: operations["list_doors_api_v1_doors_get"];
+        get: operations["doors_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -37,7 +37,7 @@ export interface paths {
          * Assign
          * @description 分配喷头。要求 sessions:write 且设备在密钥作用域内。
          */
-        post: operations["assign_api_v1_devices__device_id__assign_post"];
+        post: operations["devices_assign"];
         delete?: never;
         options?: never;
         head?: never;
@@ -57,7 +57,7 @@ export interface paths {
          * Settle
          * @description 结算。要求 sessions:write 且设备在密钥作用域内。
          */
-        post: operations["settle_api_v1_devices__device_id__settle_post"];
+        post: operations["devices_settle"];
         delete?: never;
         options?: never;
         head?: never;
@@ -88,7 +88,7 @@ export interface paths {
          *
          *     凭据明文只出现在本次响应；服务端以哈希后常量时间比较，不暴露时序。
          */
-        post: operations["enroll_device_api_v1_devices_enroll_post"];
+        post: operations["devices_enroll"];
         delete?: never;
         options?: never;
         head?: never;
@@ -108,7 +108,7 @@ export interface paths {
          *
          *     匿名调用 actions 恒为空；判定经 auth 的唯一实现，客户端不复制作用域规则。
          */
-        get: operations["list_devices_api_v1_devices_get"];
+        get: operations["devices_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -120,7 +120,7 @@ export interface paths {
          *
          *     清单必须完整（未列出的设备保持原位），出现未知设备整体拒绝。
          */
-        patch: operations["patch_device_order_api_v1_devices_patch"];
+        patch: operations["devices_order_update"];
         trace?: never;
     };
     "/api/v1/devices/{device_id}/photo": {
@@ -139,7 +139,7 @@ export interface paths {
          *     挂在设备域：拍照是设备能力，与它操作的是哪场会话无关；屏幕抓取（/capture）
          *     与摄像头拍照（/photo）在这里并列。
          */
-        post: operations["photo_api_v1_devices__device_id__photo_post"];
+        post: operations["devices_photo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -159,7 +159,7 @@ export interface paths {
          *
          *     列表（GET /devices）是公开摘要；单项完整档案是管理面（devices:read）。
          */
-        get: operations["get_device_api_v1_devices__device_id__get"];
+        get: operations["devices_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -177,7 +177,7 @@ export interface paths {
          *     在线、功能全部失效」。断开后设备按重连退避在数秒内重新接入，以新信任重新
          *     握手，startup 全貌帧随之补上。
          */
-        patch: operations["patch_device_api_v1_devices__device_id__patch"];
+        patch: operations["devices_update"];
         trace?: never;
     };
     "/api/v1/devices/{device_id}/exec": {
@@ -193,7 +193,7 @@ export interface paths {
          * 远程执行 shell 命令
          * @description 远程调试：在设备上以 root 执行 shell 命令并取回输出（审计留痕）。
          */
-        post: operations["exec_command_api_v1_devices__device_id__exec_post"];
+        post: operations["devices_exec"];
         delete?: never;
         options?: never;
         head?: never;
@@ -216,7 +216,7 @@ export interface paths {
          *     设备端采用 screenrecord 加 MediaCodec 解码首帧：本机 framebuffer 与
          *     screencap 均取不到画面（硬件合成器直出）。
          */
-        post: operations["capture_screen_api_v1_devices__device_id__capture_post"];
+        post: operations["devices_capture"];
         delete?: never;
         options?: never;
         head?: never;
@@ -236,7 +236,7 @@ export interface paths {
          * 重启应用进程
          * @description 重启 NTU Shower 进程（不重启整机，亦不重启浴室 App）。
          */
-        post: operations["restart_app_api_v1_devices__device_id__restart_app_post"];
+        post: operations["devices_restart_app"];
         delete?: never;
         options?: never;
         head?: never;
@@ -256,7 +256,7 @@ export interface paths {
          * 设置设备时钟
          * @description 设置设备系统时钟（datetime 为设备本地墙钟时间）。浴室 App 的每日开关机计划依赖它。
          */
-        post: operations["set_clock_api_v1_devices__device_id__clock_set_post"];
+        post: operations["devices_clock_set"];
         delete?: never;
         options?: never;
         head?: never;
@@ -276,7 +276,7 @@ export interface paths {
          * 重启浴室 App
          * @description 重启浴室 App：先强制停止再冷启动。仅用于排障；延长服务流程已改用 power.schedule。
          */
-        post: operations["restart_bath_app_api_v1_devices__device_id__restart_bath_post"];
+        post: operations["devices_restart_bath"];
         delete?: never;
         options?: never;
         head?: never;
@@ -296,7 +296,7 @@ export interface paths {
          * 重启整机
          * @description 重启整机。设备重启后 agent 重新接入，会话与喷头现态由重连后的全貌帧重建。
          */
-        post: operations["reboot_device_api_v1_devices__device_id__reboot_post"];
+        post: operations["devices_reboot"];
         delete?: never;
         options?: never;
         head?: never;
@@ -318,7 +318,7 @@ export interface paths {
          *
          *     格式与 uiautomator dump 一致；节点上限由设备端固定（CommandScheduler.UI_DUMP_MAX_NODES）。
          */
-        post: operations["dump_ui_tree_api_v1_devices__device_id__ui_dump_post"];
+        post: operations["devices_ui_dump"];
         delete?: never;
         options?: never;
         head?: never;
@@ -340,7 +340,7 @@ export interface paths {
          *
          *     定位先经 dump 读取节点树、由 bounds 求中心点，不使用遍历序号。
          */
-        post: operations["touch_api_v1_devices__device_id__ui_touch_post"];
+        post: operations["devices_ui_touch"];
         delete?: never;
         options?: never;
         head?: never;
@@ -360,7 +360,7 @@ export interface paths {
          * 发送系统按键
          * @description 发送系统按键（闭集，路由层以 422 拒绝非法值）。
          */
-        post: operations["send_key_api_v1_devices__device_id__ui_key_post"];
+        post: operations["devices_ui_key"];
         delete?: never;
         options?: never;
         head?: never;
@@ -380,7 +380,7 @@ export interface paths {
          * 注入文本
          * @description 向当前焦点控件输入文本；channel 在两条并列通路中显式选择。
          */
-        post: operations["input_text_api_v1_devices__device_id__ui_input_post"];
+        post: operations["devices_ui_input"];
         delete?: never;
         options?: never;
         head?: never;
@@ -398,7 +398,7 @@ export interface paths {
          * 设备上下线历史（全队或按设备过滤）
          * @description 链路历史，按时间倒序；device_id 给定看单台，缺省全队。device_id 随行回答"是哪台设备"。
          */
-        get: operations["list_device_link_events_api_v1_devices_link_events_get"];
+        get: operations["devices_link_events_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -422,7 +422,7 @@ export interface paths {
          *     与关键错误后都会更新；读取设备当前的日志原文使用 `/logs/live`。
          *     设备从未上送过该类日志时 404。
          */
-        get: operations["get_device_logs_api_v1_devices__device_id__logs_get"];
+        get: operations["devices_logs_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -442,7 +442,7 @@ export interface paths {
          * 设备日志的上送历史
          * @description 该设备某类日志的历次上送，按时间倒序（每次上送一行，保留份数有限）。
          */
-        get: operations["list_device_log_history_api_v1_devices__device_id__logs_history_get"];
+        get: operations["devices_logs_history_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -465,7 +465,7 @@ export interface paths {
          *     `present=false` 不是错误：crash.log 只在真正崩溃后才会出现，ota-install.log 只在
          *     发起过安装后才会出现；调用方据此提示「设备上暂无该日志」。
          */
-        get: operations["get_live_device_log_api_v1_devices__device_id__logs_live_get"];
+        get: operations["devices_logs_live_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -489,7 +489,7 @@ export interface paths {
          *     HTTP 错误代替**：「设备在线但名单文件缺失」与请求本身故障是两类问题，排查
          *     的方向完全不同。
          */
-        get: operations["read_freelist_api_v1_devices__device_id__freelist_get"];
+        get: operations["devices_freelist_get"];
         /**
          * 整份写回免费名单
          * @description 整份写回免费名单。
@@ -497,7 +497,7 @@ export interface paths {
          *     名单在浴室 App **下次启动**时生效（它启动时读取一次），故本接口不附带重启：
          *     重启会中断进行中的会话，而名单变更无需在数十秒内生效。
          */
-        put: operations["write_freelist_api_v1_devices__device_id__freelist_put"];
+        put: operations["devices_freelist_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -516,7 +516,7 @@ export interface paths {
          * 今晚延长服务状态
          * @description 今晚延长服务的只读现状：不在 hold 中时 404。纯读——登记意图走 POST /hold。
          */
-        get: operations["hold_status_api_v1_devices__device_id__hold_get"];
+        get: operations["power_hold_status"];
         put?: never;
         /**
          * 今晚延长服务（hold）
@@ -525,7 +525,7 @@ export interface paths {
          *     已在 hold 中时幂等返回现状。触发与恢复全部按设备上报的平台计划换算，
          *     本端点不定任何时刻。
          */
-        post: operations["hold_device_api_v1_devices__device_id__hold_post"];
+        post: operations["power_hold"];
         delete?: never;
         options?: never;
         head?: never;
@@ -550,7 +550,7 @@ export interface paths {
          *     设备离线/超时/失败）一律 problem+json；`hold-applying` 与 `hold-arming-pending`
          *     带 Retry-After。
          */
-        post: operations["resume_device_api_v1_devices__device_id__resume_post"];
+        post: operations["power_resume"];
         delete?: never;
         options?: never;
         head?: never;
@@ -570,7 +570,7 @@ export interface paths {
          *
          *     客户端据此渲染控件（布尔用开关、整数输入框带上下限），不硬编码第二份键表。
          */
-        get: operations["get_config_spec_api_v1_config_spec_get"];
+        get: operations["config_spec_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -590,12 +590,12 @@ export interface paths {
          * 全局配置现值
          * @description 全局配置的当前有效值（默认值叠加全局覆盖）。
          */
-        get: operations["get_global_config_api_v1_config_get"];
+        get: operations["config_get"];
         /**
          * 更新全局配置并推送
          * @description 更新全局覆盖，并把新的有效配置推送给所有在线设备。
          */
-        put: operations["put_global_config_api_v1_config_put"];
+        put: operations["config_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -617,12 +617,12 @@ export interface paths {
          *     `revision` 是**这台设备自身的覆盖修订号**，没有覆盖时为 0；它与全局修订号
          *     各自独立计数，不可相互比较。全局有效值见 `GET /api/v1/config`。
          */
-        get: operations["get_device_config_api_v1_devices__device_id__config_get"];
+        get: operations["device_config_get"];
         /**
          * 设置单台覆盖并推送
          * @description 设置设备级覆盖并推送给该设备。
          */
-        put: operations["put_device_config_api_v1_devices__device_id__config_put"];
+        put: operations["device_config_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -638,7 +638,7 @@ export interface paths {
             cookie?: never;
         };
         /** 下载发布 APK */
-        get: operations["download_api_v1_ota_releases__version__download_get"];
+        get: operations["ota_release_download"];
         put?: never;
         post?: never;
         delete?: never;
@@ -660,7 +660,7 @@ export interface paths {
          * 清除安装确认（重新生效）
          * @description 清除安装确认：force 发布对该设备重新生效（调试重推）。仅对 force 发布有效。
          */
-        post: operations["rearm_release_api_v1_ota_releases__version__rearm_post"];
+        post: operations["ota_release_rearm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -681,7 +681,7 @@ export interface paths {
          * 下架发布
          * @description 下架发布（紧急止损，如终止 OTA 循环）。注册行与 APK 文件一并删除。
          */
-        delete: operations["delete_release_api_v1_ota_releases__version__delete"];
+        delete: operations["ota_release_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -695,7 +695,7 @@ export interface paths {
             cookie?: never;
         };
         /** 发布清单 */
-        get: operations["list_releases_api_v1_ota_releases_get"];
+        get: operations["ota_releases_list"];
         put?: never;
         /**
          * 发布新版本
@@ -705,7 +705,7 @@ export interface paths {
          *     内部开、内部关）；推送在线目标设备在事件循环上（要 await 连接表）；最后落
          *     终局日志——它包含送达台数，只能在推送之后。
          */
-        post: operations["upload_release_api_v1_ota_releases_post"];
+        post: operations["ota_release_upload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -723,7 +723,7 @@ export interface paths {
          * 安装记录
          * @description 逐设备的安装确认，按时间倒序：哪台设备在何时装上/抑制了哪个版本。
          */
-        get: operations["list_installs_api_v1_ota_installs_get"];
+        get: operations["ota_installs_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -743,7 +743,7 @@ export interface paths {
          * 设备升级清单（硬编码契约）
          * @description 设备定期轮询：返回是否有可用更新及其元数据。路径为设备硬编码契约，冻结。
          */
-        get: operations["manifest_ota_manifest_get"];
+        get: operations["ota_manifest_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -771,7 +771,7 @@ export interface paths {
          *     刚下发、配对超时前），此时新建会话必然因端口已被自身绑定而失败。
          *     「设备是否连入」由 bridge/status 的 device_connected 回答。
          */
-        post: operations["adb_open_api_v1_devices__device_id__bridge_open_post"];
+        post: operations["bridge_open"];
         delete?: never;
         options?: never;
         head?: never;
@@ -791,7 +791,7 @@ export interface paths {
          * 关闭调试桥
          * @description 关闭桥：回收监听与流，并让设备停掉 adbd。与开桥共用同一把锁，理由见 adb_open。
          */
-        post: operations["adb_close_api_v1_devices__device_id__bridge_close_post"];
+        post: operations["bridge_close"];
         delete?: never;
         options?: never;
         head?: never;
@@ -815,7 +815,7 @@ export interface paths {
          *     `ssh_target` 与桥的开启状态无关，桥关闭时同样返回：网页端依赖它组装本机
          *     连接命令。
          */
-        get: operations["adb_status_api_v1_devices__device_id__bridge_get"];
+        get: operations["bridge_status"];
         put?: never;
         post?: never;
         delete?: never;
@@ -835,7 +835,7 @@ export interface paths {
          * 接口调用审计
          * @description 接口调用审计。
          */
-        get: operations["list_calls_api_v1_audit_calls_get"];
+        get: operations["audit_calls_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -855,7 +855,7 @@ export interface paths {
          * 命令审计
          * @description 命令级审计：参数、结果与设备回报（与 calls 以 trace_id 关联）。
          */
-        get: operations["list_commands_api_v1_audit_commands_get"];
+        get: operations["audit_commands_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -875,7 +875,7 @@ export interface paths {
          * 后台任务审计
          * @description 后台任务审计：自动化任务以谁的名义执行了何种操作及其依据（与 commands 按时间对照）。
          */
-        get: operations["list_job_runs_api_v1_audit_job_runs_get"];
+        get: operations["audit_job_runs_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -895,7 +895,7 @@ export interface paths {
          * 当前调用方身份
          * @description 调用方自身视图：账号身份与权限集合。外部调用方据此验证自己的密钥。
          */
-        get: operations["who_api_v1_users_me_get"];
+        get: operations["users_me_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -915,13 +915,13 @@ export interface paths {
          * 用户与权限字典
          * @description 用户域读模型：权限字典 + 用户名单，用户页一次装载。
          */
-        get: operations["list_users_api_v1_users_get"];
+        get: operations["users_list"];
         put?: never;
         /**
          * 登记用户
          * @description 登记一个用户。username 与既有用户重名时整体拒绝（编辑请用 PUT）。
          */
-        post: operations["create_user_api_v1_users_post"];
+        post: operations["users_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -940,13 +940,13 @@ export interface paths {
          * 编辑用户
          * @description 编辑用户：显示名、禁用位与口令（设置/重置）。禁用即时生效。
          */
-        put: operations["update_user_api_v1_users__username__put"];
+        put: operations["users_update"];
         post?: never;
         /**
          * 删除用户
          * @description 删除用户（名下密钥一并删除）。不能删除自己的账号。
          */
-        delete: operations["delete_user_api_v1_users__username__delete"];
+        delete: operations["users_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -963,13 +963,13 @@ export interface paths {
          * 用户的密钥清单
          * @description 该用户的全部密钥（含已吊销：吊销历史本身即为需要保留的事实）。
          */
-        get: operations["list_keys_api_v1_users__username__keys_get"];
+        get: operations["users_keys_list"];
         put?: never;
         /**
          * 签发密钥
          * @description 为用户签发一枚密钥：权限集与设备作用域均附于密钥，明文仅出现一次。
          */
-        post: operations["issue_key_api_v1_users__username__keys_post"];
+        post: operations["users_keys_issue"];
         delete?: never;
         options?: never;
         head?: never;
@@ -988,13 +988,13 @@ export interface paths {
          * 编辑密钥
          * @description 编辑密钥：名称、权限集与设备作用域，令牌不变，下一次请求即生效（Stripe RAK 形态）。
          */
-        put: operations["update_key_api_v1_users__username__keys__key_id__put"];
+        put: operations["users_keys_update"];
         post?: never;
         /**
          * 吊销密钥
          * @description 吊销单枚密钥：该密钥自下一次请求起返回 401，同一用户的其他密钥不受影响。幂等。
          */
-        delete: operations["revoke_key_api_v1_users__username__keys__key_id__delete"];
+        delete: operations["users_keys_revoke"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1014,7 +1014,7 @@ export interface paths {
          *     纯只读的组合：三处（全局配置、power 的落库状态、调度器内存里的定时器）
          *     各自公开自己的只读读数，这里不做任何判断——判据只有一个出处，看板只报告状态。
          */
-        get: operations["jobs_status_api_v1_jobs_status_get"];
+        get: operations["jobs_status_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1031,7 +1031,7 @@ export interface paths {
             cookie?: never;
         };
         /** 下载素材（设备硬编码契约） */
-        get: operations["download_asset_voice_assets__asset_id__mp3_get"];
+        get: operations["voice_asset_download"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1053,7 +1053,7 @@ export interface paths {
          * 授权出水
          * @description 授权出水：置指定喷头的授权位；**不直接出水**，实际出水仍需现场按下电磁阀按钮。
          */
-        post: operations["open_valve_api_v1_devices__device_id__water_open_post"];
+        post: operations["water_open"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1073,7 +1073,7 @@ export interface paths {
          * 断水
          * @description 断水：清除授权位与出水位；不清除按钮位。
          */
-        post: operations["close_valve_api_v1_devices__device_id__water_close_post"];
+        post: operations["water_close"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1094,7 +1094,7 @@ export interface paths {
          *     结果 `data.boards[]`：waterList 的板信息、`F4 B1` 的 `door_num/bath_min`、
          *     只含 `waterList.nozzlenumber` 条的 `doors[]`。板上多出的门不返回。
          */
-        get: operations["read_status_api_v1_devices__device_id__water_get"];
+        get: operations["water_status"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1111,7 +1111,7 @@ export interface paths {
             cookie?: never;
         };
         /** 语音登记表 */
-        get: operations["get_spec_api_v1_voice_spec_get"];
+        get: operations["voice_spec_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1128,7 +1128,7 @@ export interface paths {
             cookie?: never;
         };
         /** 语音播报状态 */
-        get: operations["get_status_api_v1_voice_status_get"];
+        get: operations["voice_status_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1145,7 +1145,7 @@ export interface paths {
             cookie?: never;
         };
         /** 语音素材清单 */
-        get: operations["list_assets_api_v1_voice_assets_get"];
+        get: operations["voice_assets_list"];
         put?: never;
         /**
          * 上传语音素材
@@ -1154,7 +1154,7 @@ export interface paths {
          *     会话在线程函数内部开、内部关（铁律见 gateway._call 的注释）：整个生命周期
          *     待在同一条线程里，与线程池的取消语义解耦。下面四个 async 端点同此。
          */
-        post: operations["create_asset_api_v1_voice_assets_post"];
+        post: operations["voice_assets_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1172,11 +1172,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** 删除素材 */
-        delete: operations["delete_asset_api_v1_voice_assets__asset_id__delete"];
+        delete: operations["voice_asset_delete"];
         options?: never;
         head?: never;
         /** 重命名素材 */
-        patch: operations["rename_asset_api_v1_voice_assets__asset_id__patch"];
+        patch: operations["voice_asset_rename"];
         trace?: never;
     };
     "/api/v1/voice/rules": {
@@ -1187,10 +1187,10 @@ export interface paths {
             cookie?: never;
         };
         /** 播报规则清单 */
-        get: operations["list_rules_api_v1_voice_rules_get"];
+        get: operations["voice_rules_list"];
         put?: never;
         /** 新建播报规则 */
-        post: operations["create_rule_api_v1_voice_rules_post"];
+        post: operations["voice_rules_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1206,14 +1206,14 @@ export interface paths {
         };
         get?: never;
         /** 整份更新规则 */
-        put: operations["update_rule_api_v1_voice_rules__rule_id__put"];
+        put: operations["voice_rule_update"];
         post?: never;
         /** 删除规则 */
-        delete: operations["delete_rule_api_v1_voice_rules__rule_id__delete"];
+        delete: operations["voice_rule_delete"];
         options?: never;
         head?: never;
         /** 启用/停用规则 */
-        patch: operations["patch_rule_api_v1_voice_rules__rule_id__patch"];
+        patch: operations["voice_rule_patch"];
         trace?: never;
     };
     "/api/v1/voice/preview": {
@@ -1226,7 +1226,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 规则试听 */
-        post: operations["preview_api_v1_voice_preview_post"];
+        post: operations["voice_preview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1243,7 +1243,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 推送规则到设备 */
-        post: operations["push_rule_api_v1_voice_rules__rule_id__push_post"];
+        post: operations["voice_rule_push"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1258,7 +1258,7 @@ export interface paths {
             cookie?: never;
         };
         /** 播报投递记录 */
-        get: operations["list_deliveries_api_v1_voice_deliveries_get"];
+        get: operations["voice_deliveries_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1283,7 +1283,7 @@ export interface paths {
          *     用户不存在与口令错误返回同一个问题类型，避免接口变成账号枚举器。会话字典
          *     记 `first_iat`（绝对超时的锚点）与 `iat`（滑动续期的锚点）。
          */
-        post: operations["login_api_v1_auth_login_post"];
+        post: operations["auth_login"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1303,7 +1303,7 @@ export interface paths {
          * 退出登录
          * @description 注销即清空会话：SessionMiddleware 将置空后的会话下发为过期 Cookie。
          */
-        post: operations["logout_api_v1_auth_logout_post"];
+        post: operations["auth_logout"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1318,7 +1318,7 @@ export interface paths {
             cookie?: never;
         };
         /** 存活探针 */
-        get: operations["health_healthz_get"];
+        get: operations["health_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1341,7 +1341,7 @@ export interface paths {
          *     问题响应体的 `type` 成员（/problems/<code>）指到这里；未登记的 code 按未
          *     找到的资源处理（404 problem+json）。
          */
-        get: operations["problem_doc_problems__problem_code__get"];
+        get: operations["problems_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1427,25 +1427,8 @@ export interface components {
             /** Password */
             password: string;
         };
-        /** Body_create_asset_api_v1_voice_assets_post */
-        Body_create_asset_api_v1_voice_assets_post: {
-            /** Name */
-            name: string;
-            /** File */
-            file: string;
-            /**
-             * Digit
-             * @default
-             */
-            digit: string;
-            /**
-             * Unit
-             * @default
-             */
-            unit: string;
-        };
-        /** Body_upload_release_api_v1_ota_releases_post */
-        Body_upload_release_api_v1_ota_releases_post: {
+        /** Body_ota_release_upload */
+        Body_ota_release_upload: {
             /** Version */
             version: string;
             /** Version Code */
@@ -1463,24 +1446,41 @@ export interface components {
              */
             target: string;
         };
+        /** Body_voice_assets_create */
+        Body_voice_assets_create: {
+            /** Name */
+            name: string;
+            /** File */
+            file: string;
+            /**
+             * Digit
+             * @default
+             */
+            digit: string;
+            /**
+             * Unit
+             * @default
+             */
+            unit: string;
+        };
         /**
-         * BridgeClosed
+         * BridgeCloseResult
          * @description 桥关闭结果。
          */
-        BridgeClosed: {
+        BridgeCloseResult: {
             /** Device Id */
             device_id: string;
             /** Closed */
             closed: boolean;
         };
         /**
-         * BridgeOpened
+         * BridgeOpenResult
          * @description 桥打开结果。
          *
          *     `already_open` 为真时 `generation` 是既有的那次，不是新建的：客户端据此区分
          *     "刚给你开的"与"之前就开着"。
          */
-        BridgeOpened: {
+        BridgeOpenResult: {
             /** Device Id */
             device_id: string;
             /** Port */
@@ -1703,13 +1703,13 @@ export interface components {
             datetime: string;
         };
         /**
-         * DeviceConfigUpdateReport
+         * DeviceConfigUpdateResult
          * @description 设备级配置更新结果。
          *
          *     字段与推送回执并列而非继承：ConfigPushNotice 是 total=False 的，
          *     继承它会让 revision 与 config 也变成可选。
          */
-        DeviceConfigUpdateReport: {
+        DeviceConfigUpdateResult: {
             /** Device Id */
             device_id: string;
             /** Revision */
@@ -1877,10 +1877,10 @@ export interface components {
             order: string[];
         };
         /**
-         * DeviceOrderResponse
+         * DeviceOrderResult
          * @description 重排后的完整设备顺序（device_id 列表，含未出现在请求里的设备）。
          */
-        DeviceOrderResponse: {
+        DeviceOrderResult: {
             /** Order */
             order: string[];
         };
@@ -2093,23 +2093,6 @@ export interface components {
             last_used_cert: string;
         };
         /**
-         * FreelistRead
-         * @description 读免费名单的结果：命令结果三项 + 拆好的行。
-         *
-         *     status 非 ok 时 students 为空，而**空列表不等于「读不到」**：空名单是一个合法且
-         *     有意义的状态（无免费人员），两者混在一起会使调用方误以为名单已被清空。
-         */
-        FreelistRead: {
-            /** Status */
-            status: string;
-            /** Reason Code */
-            reason_code: string;
-            /** Terminal Message */
-            terminal_message: string;
-            /** Students */
-            students: string[];
-        };
-        /**
          * FreelistRequest
          * @description 整份替换免费名单。
          *
@@ -2123,10 +2106,27 @@ export interface components {
             students: string[];
         };
         /**
-         * GlobalConfigUpdateReport
+         * FreelistView
+         * @description 读免费名单的结果：命令结果三项 + 拆好的行。
+         *
+         *     status 非 ok 时 students 为空，而**空列表不等于「读不到」**：空名单是一个合法且
+         *     有意义的状态（无免费人员），两者混在一起会使调用方误以为名单已被清空。
+         */
+        FreelistView: {
+            /** Status */
+            status: string;
+            /** Reason Code */
+            reason_code: string;
+            /** Terminal Message */
+            terminal_message: string;
+            /** Students */
+            students: string[];
+        };
+        /**
+         * GlobalConfigUpdateResult
          * @description 全局配置更新结果，附本次推送到各在线设备的回执。
          */
-        GlobalConfigUpdateReport: {
+        GlobalConfigUpdateResult: {
             /** Revision */
             revision: number;
             /** Config */
@@ -2269,8 +2269,8 @@ export interface components {
             /** Scheduled */
             scheduled: components["schemas"]["ScheduledAction"][];
         };
-        /** KeyCreate */
-        KeyCreate: {
+        /** KeyCreateRequest */
+        KeyCreateRequest: {
             /**
              * Name
              * @default
@@ -2288,10 +2288,10 @@ export interface components {
             device_scope: string[];
         };
         /**
-         * KeyIssued
+         * KeyIssueResult
          * @description 签发响应：密钥记录 + 明文（仅此一次，服务端不保存明文）。
          */
-        KeyIssued: {
+        KeyIssueResult: {
             /** Id */
             id: number;
             /** User Id */
@@ -2314,10 +2314,10 @@ export interface components {
             token: string;
         };
         /**
-         * KeyUpdate
+         * KeyUpdateRequest
          * @description 编辑密钥：只改传了的字段，令牌不变；已吊销的密钥拒绝编辑。
          */
-        KeyUpdate: {
+        KeyUpdateRequest: {
             /** Name */
             name?: string | null;
             /** Scopes */
@@ -2485,10 +2485,10 @@ export interface components {
             status: number;
         };
         /**
-         * ReleasePublished
+         * ReleasePublishResult
          * @description 发布注册结果（管理面）。
          */
-        ReleasePublished: {
+        ReleasePublishResult: {
             /** Version */
             version: string;
             /** Version Code */
@@ -2509,10 +2509,10 @@ export interface components {
             device_id: string;
         };
         /**
-         * ReleaseRearmed
+         * ReleaseRearmResult
          * @description 清除安装确认的结果：force 发布对该设备重新生效。
          */
-        ReleaseRearmed: {
+        ReleaseRearmResult: {
             /** Version */
             version: string;
             /** Device Id */
@@ -2539,13 +2539,13 @@ export interface components {
             created_at: string;
         };
         /**
-         * ReleaseRemoved
+         * ReleaseRemovalResult
          * @description 下架结果（紧急止损，如终止 OTA 循环）。
          *
          *     与身份撤销的 204 不同——下架要回报注册行与 APK 文件是否真的删了，
          *     `deleted` 是那次调用实际发生的事实。
          */
-        ReleaseRemoved: {
+        ReleaseRemovalResult: {
             /** Version */
             version: string;
             /** Deleted */
@@ -2663,20 +2663,20 @@ export interface components {
             end: string;
         };
         /**
-         * UserCatalog
+         * UserCatalogView
          * @description `GET /users` 的读模型：权限字典 + 用户名单，用户页一次装载。
          */
-        UserCatalog: {
+        UserCatalogView: {
             /** Scopes */
             scopes: components["schemas"]["ScopeOption"][];
             /** Users */
             users: components["schemas"]["UserView"][];
         };
         /**
-         * UserCreate
+         * UserCreateRequest
          * @description 登记一个用户：username 唯一；不设置口令即纯密钥调用方（machine user）。
          */
-        UserCreate: {
+        UserCreateRequest: {
             /** Username */
             username: string;
             /**
@@ -2691,18 +2691,18 @@ export interface components {
             password?: string | null;
         };
         /**
-         * UserKeys
+         * UserKeysView
          * @description `GET /users/{username}/keys` 的读模型：该用户的全部密钥（含已吊销）。
          */
-        UserKeys: {
+        UserKeysView: {
             /** Keys */
             keys: components["schemas"]["KeyView"][];
         };
         /**
-         * UserUpdate
+         * UserUpdateRequest
          * @description 编辑用户：只改传了的字段。password 用于设置/重置口令。
          */
-        UserUpdate: {
+        UserUpdateRequest: {
             /** Name */
             name?: string | null;
             /** Disabled */
@@ -2727,8 +2727,8 @@ export interface components {
             /** Created At */
             created_at: string;
         };
-        /** VoiceAssetRename */
-        VoiceAssetRename: {
+        /** VoiceAssetRenameRequest */
+        VoiceAssetRenameRequest: {
             /** Name */
             name: string;
         };
@@ -2859,12 +2859,17 @@ export interface components {
             /** Duration Ms */
             duration_ms: number;
         };
+        /** VoiceRuleEnabledRequest */
+        VoiceRuleEnabledRequest: {
+            /** Enabled */
+            enabled: boolean;
+        };
         /**
-         * VoiceRuleBody
+         * VoiceRuleRequest
          * @description 规则完整请求体：POST（新建）与 PUT（全量更新）共用——两者的字段形状一字不差，
          *     此前是两份逐字段复制的模型，改一处漏一处必然漂移。
          */
-        VoiceRuleBody: {
+        VoiceRuleRequest: {
             /** Devices */
             devices: string[];
             /** Certs */
@@ -2887,11 +2892,6 @@ export interface components {
             enabled: boolean;
             /** Exempt Cert Nos */
             exempt_cert_nos?: string[];
-        };
-        /** VoiceRuleEnabledPatch */
-        VoiceRuleEnabledPatch: {
-            /** Enabled */
-            enabled: boolean;
         };
         /** VoiceRuleView */
         VoiceRuleView: {
@@ -2972,7 +2972,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    list_doors_api_v1_doors_get: {
+    doors_list: {
         parameters: {
             query?: {
                 device_id?: string | null;
@@ -3003,7 +3003,7 @@ export interface operations {
             };
         };
     };
-    assign_api_v1_devices__device_id__assign_post: {
+    devices_assign: {
         parameters: {
             query?: never;
             header?: never;
@@ -3074,7 +3074,7 @@ export interface operations {
             };
         };
     };
-    settle_api_v1_devices__device_id__settle_post: {
+    devices_settle: {
         parameters: {
             query?: never;
             header?: never;
@@ -3145,7 +3145,7 @@ export interface operations {
             };
         };
     };
-    enroll_device_api_v1_devices_enroll_post: {
+    devices_enroll: {
         parameters: {
             query?: never;
             header?: never;
@@ -3187,7 +3187,7 @@ export interface operations {
             };
         };
     };
-    list_devices_api_v1_devices_get: {
+    devices_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -3216,7 +3216,7 @@ export interface operations {
             };
         };
     };
-    patch_device_order_api_v1_devices_patch: {
+    devices_order_update: {
         parameters: {
             query?: never;
             header?: never;
@@ -3235,7 +3235,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeviceOrderResponse"];
+                    "application/json": components["schemas"]["DeviceOrderResult"];
                 };
             };
             /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
@@ -3267,7 +3267,7 @@ export interface operations {
             };
         };
     };
-    photo_api_v1_devices__device_id__photo_post: {
+    devices_photo: {
         parameters: {
             query?: never;
             header?: never;
@@ -3334,7 +3334,7 @@ export interface operations {
             };
         };
     };
-    get_device_api_v1_devices__device_id__get: {
+    devices_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -3392,7 +3392,7 @@ export interface operations {
             };
         };
     };
-    patch_device_api_v1_devices__device_id__patch: {
+    devices_update: {
         parameters: {
             query?: never;
             header?: never;
@@ -3463,7 +3463,7 @@ export interface operations {
             };
         };
     };
-    exec_command_api_v1_devices__device_id__exec_post: {
+    devices_exec: {
         parameters: {
             query?: never;
             header?: never;
@@ -3534,7 +3534,7 @@ export interface operations {
             };
         };
     };
-    capture_screen_api_v1_devices__device_id__capture_post: {
+    devices_capture: {
         parameters: {
             query?: never;
             header?: never;
@@ -3601,7 +3601,7 @@ export interface operations {
             };
         };
     };
-    restart_app_api_v1_devices__device_id__restart_app_post: {
+    devices_restart_app: {
         parameters: {
             query?: never;
             header?: never;
@@ -3668,7 +3668,7 @@ export interface operations {
             };
         };
     };
-    set_clock_api_v1_devices__device_id__clock_set_post: {
+    devices_clock_set: {
         parameters: {
             query?: never;
             header?: never;
@@ -3739,7 +3739,7 @@ export interface operations {
             };
         };
     };
-    restart_bath_app_api_v1_devices__device_id__restart_bath_post: {
+    devices_restart_bath: {
         parameters: {
             query?: never;
             header?: never;
@@ -3806,7 +3806,7 @@ export interface operations {
             };
         };
     };
-    reboot_device_api_v1_devices__device_id__reboot_post: {
+    devices_reboot: {
         parameters: {
             query?: never;
             header?: never;
@@ -3873,7 +3873,7 @@ export interface operations {
             };
         };
     };
-    dump_ui_tree_api_v1_devices__device_id__ui_dump_post: {
+    devices_ui_dump: {
         parameters: {
             query?: never;
             header?: never;
@@ -3940,7 +3940,7 @@ export interface operations {
             };
         };
     };
-    touch_api_v1_devices__device_id__ui_touch_post: {
+    devices_ui_touch: {
         parameters: {
             query?: never;
             header?: never;
@@ -4011,7 +4011,7 @@ export interface operations {
             };
         };
     };
-    send_key_api_v1_devices__device_id__ui_key_post: {
+    devices_ui_key: {
         parameters: {
             query?: never;
             header?: never;
@@ -4082,7 +4082,7 @@ export interface operations {
             };
         };
     };
-    input_text_api_v1_devices__device_id__ui_input_post: {
+    devices_ui_input: {
         parameters: {
             query?: never;
             header?: never;
@@ -4153,7 +4153,7 @@ export interface operations {
             };
         };
     };
-    list_device_link_events_api_v1_devices_link_events_get: {
+    devices_link_events_list: {
         parameters: {
             query?: {
                 limit?: number;
@@ -4204,7 +4204,7 @@ export interface operations {
             };
         };
     };
-    get_device_logs_api_v1_devices__device_id__logs_get: {
+    devices_logs_get: {
         parameters: {
             query?: {
                 kind?: components["schemas"]["DeviceLogKind"];
@@ -4264,7 +4264,7 @@ export interface operations {
             };
         };
     };
-    list_device_log_history_api_v1_devices__device_id__logs_history_get: {
+    devices_logs_history_list: {
         parameters: {
             query?: {
                 kind?: components["schemas"]["DeviceLogKind"];
@@ -4325,7 +4325,7 @@ export interface operations {
             };
         };
     };
-    get_live_device_log_api_v1_devices__device_id__logs_live_get: {
+    devices_logs_live_get: {
         parameters: {
             query?: {
                 kind?: components["schemas"]["DeviceLogKind"];
@@ -4404,7 +4404,7 @@ export interface operations {
             };
         };
     };
-    read_freelist_api_v1_devices__device_id__freelist_get: {
+    devices_freelist_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4421,7 +4421,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FreelistRead"];
+                    "application/json": components["schemas"]["FreelistView"];
                 };
             };
             /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
@@ -4471,7 +4471,7 @@ export interface operations {
             };
         };
     };
-    write_freelist_api_v1_devices__device_id__freelist_put: {
+    devices_freelist_put: {
         parameters: {
             query?: never;
             header?: never;
@@ -4542,7 +4542,7 @@ export interface operations {
             };
         };
     };
-    hold_status_api_v1_devices__device_id__hold_get: {
+    power_hold_status: {
         parameters: {
             query?: never;
             header?: never;
@@ -4627,7 +4627,7 @@ export interface operations {
             };
         };
     };
-    hold_device_api_v1_devices__device_id__hold_post: {
+    power_hold: {
         parameters: {
             query?: never;
             header?: never;
@@ -4712,7 +4712,7 @@ export interface operations {
             };
         };
     };
-    resume_device_api_v1_devices__device_id__resume_post: {
+    power_resume: {
         parameters: {
             query?: never;
             header?: never;
@@ -4797,7 +4797,7 @@ export interface operations {
             };
         };
     };
-    get_config_spec_api_v1_config_spec_get: {
+    config_spec_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4844,7 +4844,7 @@ export interface operations {
             };
         };
     };
-    get_global_config_api_v1_config_get: {
+    config_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4891,7 +4891,7 @@ export interface operations {
             };
         };
     };
-    put_global_config_api_v1_config_put: {
+    config_put: {
         parameters: {
             query?: never;
             header?: never;
@@ -4910,7 +4910,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GlobalConfigUpdateReport"];
+                    "application/json": components["schemas"]["GlobalConfigUpdateResult"];
                 };
             };
             /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
@@ -4942,7 +4942,7 @@ export interface operations {
             };
         };
     };
-    get_device_config_api_v1_devices__device_id__config_get: {
+    device_config_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4991,7 +4991,7 @@ export interface operations {
             };
         };
     };
-    put_device_config_api_v1_devices__device_id__config_put: {
+    device_config_put: {
         parameters: {
             query?: never;
             header?: never;
@@ -5012,7 +5012,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeviceConfigUpdateReport"];
+                    "application/json": components["schemas"]["DeviceConfigUpdateResult"];
                 };
             };
             /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
@@ -5062,7 +5062,7 @@ export interface operations {
             };
         };
     };
-    download_api_v1_ota_releases__version__download_get: {
+    ota_release_download: {
         parameters: {
             query?: never;
             header?: never;
@@ -5102,7 +5102,7 @@ export interface operations {
             };
         };
     };
-    rearm_release_api_v1_ota_releases__version__rearm_post: {
+    ota_release_rearm: {
         parameters: {
             query?: never;
             header?: never;
@@ -5123,7 +5123,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReleaseRearmed"];
+                    "application/json": components["schemas"]["ReleaseRearmResult"];
                 };
             };
             /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
@@ -5164,7 +5164,7 @@ export interface operations {
             };
         };
     };
-    delete_release_api_v1_ota_releases__version__delete: {
+    ota_release_delete: {
         parameters: {
             query?: never;
             header?: never;
@@ -5181,7 +5181,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReleaseRemoved"];
+                    "application/json": components["schemas"]["ReleaseRemovalResult"];
                 };
             };
             /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
@@ -5213,7 +5213,7 @@ export interface operations {
             };
         };
     };
-    list_releases_api_v1_ota_releases_get: {
+    ota_releases_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -5260,7 +5260,7 @@ export interface operations {
             };
         };
     };
-    upload_release_api_v1_ota_releases_post: {
+    ota_release_upload: {
         parameters: {
             query?: never;
             header?: never;
@@ -5269,7 +5269,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": components["schemas"]["Body_upload_release_api_v1_ota_releases_post"];
+                "multipart/form-data": components["schemas"]["Body_ota_release_upload"];
             };
         };
         responses: {
@@ -5279,7 +5279,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReleasePublished"];
+                    "application/json": components["schemas"]["ReleasePublishResult"];
                 };
             };
             /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
@@ -5320,7 +5320,7 @@ export interface operations {
             };
         };
     };
-    list_installs_api_v1_ota_installs_get: {
+    ota_installs_list: {
         parameters: {
             query?: {
                 limit?: number;
@@ -5371,7 +5371,7 @@ export interface operations {
             };
         };
     };
-    manifest_ota_manifest_get: {
+    ota_manifest_get: {
         parameters: {
             query: {
                 device_id: string;
@@ -5403,7 +5403,7 @@ export interface operations {
             };
         };
     };
-    adb_open_api_v1_devices__device_id__bridge_open_post: {
+    bridge_open: {
         parameters: {
             query?: never;
             header?: never;
@@ -5420,7 +5420,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BridgeOpened"];
+                    "application/json": components["schemas"]["BridgeOpenResult"];
                 };
             };
             /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
@@ -5470,7 +5470,7 @@ export interface operations {
             };
         };
     };
-    adb_close_api_v1_devices__device_id__bridge_close_post: {
+    bridge_close: {
         parameters: {
             query?: never;
             header?: never;
@@ -5487,7 +5487,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BridgeClosed"];
+                    "application/json": components["schemas"]["BridgeCloseResult"];
                 };
             };
             /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
@@ -5537,7 +5537,7 @@ export interface operations {
             };
         };
     };
-    adb_status_api_v1_devices__device_id__bridge_get: {
+    bridge_status: {
         parameters: {
             query?: never;
             header?: never;
@@ -5604,7 +5604,7 @@ export interface operations {
             };
         };
     };
-    list_calls_api_v1_audit_calls_get: {
+    audit_calls_list: {
         parameters: {
             query?: {
                 /** @description 按调用方类型过滤 */
@@ -5655,7 +5655,7 @@ export interface operations {
             };
         };
     };
-    list_commands_api_v1_audit_commands_get: {
+    audit_commands_list: {
         parameters: {
             query?: {
                 limit?: number;
@@ -5706,7 +5706,7 @@ export interface operations {
             };
         };
     };
-    list_job_runs_api_v1_audit_job_runs_get: {
+    audit_job_runs_list: {
         parameters: {
             query?: {
                 limit?: number;
@@ -5757,7 +5757,7 @@ export interface operations {
             };
         };
     };
-    who_api_v1_users_me_get: {
+    users_me_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -5786,7 +5786,7 @@ export interface operations {
             };
         };
     };
-    list_users_api_v1_users_get: {
+    users_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -5801,7 +5801,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserCatalog"];
+                    "application/json": components["schemas"]["UserCatalogView"];
                 };
             };
             /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
@@ -5842,7 +5842,7 @@ export interface operations {
             };
         };
     };
-    create_user_api_v1_users_post: {
+    users_create: {
         parameters: {
             query?: never;
             header?: never;
@@ -5851,7 +5851,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UserCreate"];
+                "application/json": components["schemas"]["UserCreateRequest"];
             };
         };
         responses: {
@@ -5902,7 +5902,7 @@ export interface operations {
             };
         };
     };
-    update_user_api_v1_users__username__put: {
+    users_update: {
         parameters: {
             query?: never;
             header?: never;
@@ -5913,7 +5913,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UserUpdate"];
+                "application/json": components["schemas"]["UserUpdateRequest"];
             };
         };
         responses: {
@@ -5964,7 +5964,7 @@ export interface operations {
             };
         };
     };
-    delete_user_api_v1_users__username__delete: {
+    users_delete: {
         parameters: {
             query?: never;
             header?: never;
@@ -6020,7 +6020,7 @@ export interface operations {
             };
         };
     };
-    list_keys_api_v1_users__username__keys_get: {
+    users_keys_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -6037,7 +6037,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserKeys"];
+                    "application/json": components["schemas"]["UserKeysView"];
                 };
             };
             /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
@@ -6078,7 +6078,7 @@ export interface operations {
             };
         };
     };
-    issue_key_api_v1_users__username__keys_post: {
+    users_keys_issue: {
         parameters: {
             query?: never;
             header?: never;
@@ -6089,7 +6089,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["KeyCreate"];
+                "application/json": components["schemas"]["KeyCreateRequest"];
             };
         };
         responses: {
@@ -6099,7 +6099,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["KeyIssued"];
+                    "application/json": components["schemas"]["KeyIssueResult"];
                 };
             };
             /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
@@ -6140,7 +6140,7 @@ export interface operations {
             };
         };
     };
-    update_key_api_v1_users__username__keys__key_id__put: {
+    users_keys_update: {
         parameters: {
             query?: never;
             header?: never;
@@ -6152,7 +6152,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["KeyUpdate"];
+                "application/json": components["schemas"]["KeyUpdateRequest"];
             };
         };
         responses: {
@@ -6203,7 +6203,7 @@ export interface operations {
             };
         };
     };
-    revoke_key_api_v1_users__username__keys__key_id__delete: {
+    users_keys_revoke: {
         parameters: {
             query?: never;
             header?: never;
@@ -6260,7 +6260,7 @@ export interface operations {
             };
         };
     };
-    jobs_status_api_v1_jobs_status_get: {
+    jobs_status_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -6298,7 +6298,7 @@ export interface operations {
             };
         };
     };
-    download_asset_voice_assets__asset_id__mp3_get: {
+    voice_asset_download: {
         parameters: {
             query?: never;
             header?: never;
@@ -6338,7 +6338,7 @@ export interface operations {
             };
         };
     };
-    open_valve_api_v1_devices__device_id__water_open_post: {
+    water_open: {
         parameters: {
             query?: never;
             header?: never;
@@ -6409,7 +6409,7 @@ export interface operations {
             };
         };
     };
-    close_valve_api_v1_devices__device_id__water_close_post: {
+    water_close: {
         parameters: {
             query?: never;
             header?: never;
@@ -6480,7 +6480,7 @@ export interface operations {
             };
         };
     };
-    read_status_api_v1_devices__device_id__water_get: {
+    water_status: {
         parameters: {
             query?: never;
             header?: never;
@@ -6547,7 +6547,7 @@ export interface operations {
             };
         };
     };
-    get_spec_api_v1_voice_spec_get: {
+    voice_spec_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -6585,7 +6585,7 @@ export interface operations {
             };
         };
     };
-    get_status_api_v1_voice_status_get: {
+    voice_status_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -6623,7 +6623,7 @@ export interface operations {
             };
         };
     };
-    list_assets_api_v1_voice_assets_get: {
+    voice_assets_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -6661,7 +6661,7 @@ export interface operations {
             };
         };
     };
-    create_asset_api_v1_voice_assets_post: {
+    voice_assets_create: {
         parameters: {
             query?: never;
             header?: never;
@@ -6670,7 +6670,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": components["schemas"]["Body_create_asset_api_v1_voice_assets_post"];
+                "multipart/form-data": components["schemas"]["Body_voice_assets_create"];
             };
         };
         responses: {
@@ -6712,7 +6712,7 @@ export interface operations {
             };
         };
     };
-    delete_asset_api_v1_voice_assets__asset_id__delete: {
+    voice_asset_delete: {
         parameters: {
             query?: never;
             header?: never;
@@ -6777,7 +6777,7 @@ export interface operations {
             };
         };
     };
-    rename_asset_api_v1_voice_assets__asset_id__patch: {
+    voice_asset_rename: {
         parameters: {
             query?: never;
             header?: never;
@@ -6788,7 +6788,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VoiceAssetRename"];
+                "application/json": components["schemas"]["VoiceAssetRenameRequest"];
             };
         };
         responses: {
@@ -6839,7 +6839,7 @@ export interface operations {
             };
         };
     };
-    list_rules_api_v1_voice_rules_get: {
+    voice_rules_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -6877,7 +6877,7 @@ export interface operations {
             };
         };
     };
-    create_rule_api_v1_voice_rules_post: {
+    voice_rules_create: {
         parameters: {
             query?: never;
             header?: never;
@@ -6886,7 +6886,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VoiceRuleBody"];
+                "application/json": components["schemas"]["VoiceRuleRequest"];
             };
         };
         responses: {
@@ -6928,7 +6928,7 @@ export interface operations {
             };
         };
     };
-    update_rule_api_v1_voice_rules__rule_id__put: {
+    voice_rule_update: {
         parameters: {
             query?: never;
             header?: never;
@@ -6939,7 +6939,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VoiceRuleBody"];
+                "application/json": components["schemas"]["VoiceRuleRequest"];
             };
         };
         responses: {
@@ -6990,7 +6990,7 @@ export interface operations {
             };
         };
     };
-    delete_rule_api_v1_voice_rules__rule_id__delete: {
+    voice_rule_delete: {
         parameters: {
             query?: never;
             header?: never;
@@ -7046,7 +7046,7 @@ export interface operations {
             };
         };
     };
-    patch_rule_api_v1_voice_rules__rule_id__patch: {
+    voice_rule_patch: {
         parameters: {
             query?: never;
             header?: never;
@@ -7057,7 +7057,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VoiceRuleEnabledPatch"];
+                "application/json": components["schemas"]["VoiceRuleEnabledRequest"];
             };
         };
         responses: {
@@ -7108,7 +7108,7 @@ export interface operations {
             };
         };
     };
-    preview_api_v1_voice_preview_post: {
+    voice_preview: {
         parameters: {
             query?: never;
             header?: never;
@@ -7159,7 +7159,7 @@ export interface operations {
             };
         };
     };
-    push_rule_api_v1_voice_rules__rule_id__push_post: {
+    voice_rule_push: {
         parameters: {
             query?: never;
             header?: never;
@@ -7221,7 +7221,7 @@ export interface operations {
             };
         };
     };
-    list_deliveries_api_v1_voice_deliveries_get: {
+    voice_deliveries_list: {
         parameters: {
             query?: {
                 limit?: number;
@@ -7270,7 +7270,7 @@ export interface operations {
             };
         };
     };
-    login_api_v1_auth_login_post: {
+    auth_login: {
         parameters: {
             query?: never;
             header?: never;
@@ -7310,7 +7310,7 @@ export interface operations {
             };
         };
     };
-    logout_api_v1_auth_logout_post: {
+    auth_logout: {
         parameters: {
             query?: never;
             header?: never;
@@ -7328,7 +7328,7 @@ export interface operations {
             };
         };
     };
-    health_healthz_get: {
+    health_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -7348,7 +7348,7 @@ export interface operations {
             };
         };
     };
-    problem_doc_problems__problem_code__get: {
+    problems_get: {
         parameters: {
             query?: never;
             header?: never;

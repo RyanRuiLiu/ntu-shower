@@ -137,7 +137,7 @@ class VoiceAssetView(BaseModel):
     created_at: str
 
 
-class VoiceAssetRename(BaseModel):
+class VoiceAssetRenameRequest(BaseModel):
     name: str = Field(min_length=1, max_length=MAX_NAME_LENGTH)
 
 
@@ -176,7 +176,7 @@ class TimeWindow(BaseModel):
         )
 
 
-class VoiceRuleBody(BaseModel):
+class VoiceRuleRequest(BaseModel):
     """规则完整请求体：POST（新建）与 PUT（全量更新）共用——两者的字段形状一字不差，
     此前是两份逐字段复制的模型，改一处漏一处必然漂移。"""
 
@@ -190,7 +190,7 @@ class VoiceRuleBody(BaseModel):
     exempt_cert_nos: list[str] = Field(default_factory=list, max_length=MAX_EXEMPT_PER_RULE)
 
 
-class VoiceRuleEnabledPatch(BaseModel):
+class VoiceRuleEnabledRequest(BaseModel):
     enabled: bool
 
 

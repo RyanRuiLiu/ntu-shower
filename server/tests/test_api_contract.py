@@ -25,7 +25,7 @@ def _components(spec: dict) -> dict:
 
 #: 管理动作端点不等待设备命令结果：桥（本地建桥/回收）与电源计划（hold/resume
 #: 是影子行状态动作，不是设备命令）返回各自的报告而非 CommandOutcome。
-_MANAGEMENT_REPORTS = {"BridgeOpened", "BridgeClosed", "HoldStatus", "ResumeResult"}
+_MANAGEMENT_REPORTS = {"BridgeOpenResult", "BridgeCloseResult", "HoldStatus", "ResumeResult"}
 
 
 def _resolve_ref(schema: dict) -> str:
@@ -92,10 +92,10 @@ def test_contract_models_exist_for_every_client_facing_row(openapi_spec: dict) -
         "DeviceListItem",
         "DeviceRecord",
         "DoorView",
-        "UserCatalog",
+        "UserCatalogView",
         "UserView",
         "KeyView",
-        "KeyIssued",
+        "KeyIssueResult",
         "MeView",
         "ConfigSpecCatalog",
         "GlobalConfigView",

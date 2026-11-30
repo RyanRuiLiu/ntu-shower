@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.com/schema/door.snapshot.json",
+  "$id": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/door.snapshot.json",
   "title": "Full door status snapshot from device (raw fields, no derivation)",
   "allOf": [
     {
-      "$ref": "https://example.com/schema/envelope.json"
+      "$ref": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/envelope.json"
     },
     {
       "type": "object",
@@ -22,7 +22,7 @@
           ],
           "properties": {
             "snapshot_id": {
-              "$ref": "https://example.com/schema/envelope.json#/$defs/uuid"
+              "$ref": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/envelope.json#/$defs/uuid"
             },
             "source": {
               "enum": [
@@ -107,7 +107,7 @@
     "null_or_time": {
       "oneOf": [
         {
-          "$ref": "https://example.com/schema/envelope.json#/$defs/rfc3339"
+          "$ref": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/envelope.json#/$defs/rfc3339"
         },
         {
           "type": "null"

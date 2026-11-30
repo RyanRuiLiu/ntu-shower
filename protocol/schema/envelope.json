@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.com/schema/envelope.json",
+  "$id": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/envelope.json",
   "title": "ntu-shower message envelope",
   "type": "object",
   "required": [

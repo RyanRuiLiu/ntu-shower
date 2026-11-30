@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.com/schema/device.log_upload.json",
+  "$id": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/device.log_upload.json",
   "title": "Device log upload (device to server)",
   "allOf": [
     {
-      "$ref": "https://example.com/schema/envelope.json"
+      "$ref": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/envelope.json"
     },
     {
       "type": "object",

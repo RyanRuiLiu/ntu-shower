@@ -43,7 +43,7 @@ class OtaManifest(TypedDict, total=False):
     force: bool
 
 
-class ReleasePublished(TypedDict):
+class ReleasePublishResult(TypedDict):
     """发布注册结果（管理面）。"""
 
     version: str
@@ -59,7 +59,7 @@ class ReleaseRearmRequest(BaseModel):
     device_id: str = Field(min_length=1)
 
 
-class ReleaseRearmed(TypedDict):
+class ReleaseRearmResult(TypedDict):
     """清除安装确认的结果：force 发布对该设备重新生效。"""
 
     version: str
@@ -67,7 +67,7 @@ class ReleaseRearmed(TypedDict):
     rearmed: bool
 
 
-class ReleaseRemoved(TypedDict):
+class ReleaseRemovalResult(TypedDict):
     """下架结果（紧急止损，如终止 OTA 循环）。
 
     与身份撤销的 204 不同——下架要回报注册行与 APK 文件是否真的删了，

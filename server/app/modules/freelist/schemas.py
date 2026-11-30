@@ -29,7 +29,7 @@ class FreelistRequest(BaseModel):
     students: list[Student] = Field(description="名单，每行一个学号；空列表表示无免费人员")
 
 
-class FreelistRead(TypedDict):
+class FreelistView(TypedDict):
     """读免费名单的结果：命令结果三项 + 拆好的行。
 
     status 非 ok 时 students 为空，而**空列表不等于「读不到」**：空名单是一个合法且

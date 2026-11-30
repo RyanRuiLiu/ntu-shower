@@ -13,7 +13,7 @@
     ],
     "summary": "喷头现态列表",
     "description": "喷头现态列表；指定 device_id 时返回该设备的喷头，未指定时返回全部设备。",
-    "operationId": "list_doors_api_v1_doors_get",
+    "operationId": "doors_list",
     "parameters": [
      {
       "name": "device_id",
@@ -42,7 +42,7 @@
          "items": {
           "$ref": "#/components/schemas/DoorView"
          },
-         "title": "Response List Doors Api V1 Doors Get"
+         "title": "Response Doors List"
         }
        }
       }
@@ -67,7 +67,7 @@
     ],
     "summary": "Assign",
     "description": "分配喷头。要求 sessions:write 且设备在密钥作用域内。",
-    "operationId": "assign_api_v1_devices__device_id__assign_post",
+    "operationId": "devices_assign",
     "security": [
      {
       "ntu_shower_auth": [
@@ -167,7 +167,7 @@
     ],
     "summary": "Settle",
     "description": "结算。要求 sessions:write 且设备在密钥作用域内。",
-    "operationId": "settle_api_v1_devices__device_id__settle_post",
+    "operationId": "devices_settle",
     "security": [
      {
       "ntu_shower_auth": [
@@ -267,7 +267,7 @@
     ],
     "summary": "设备自注册（claim 换凭据）",
     "description": "设备自注册：APK 构建期内置一枚全队共享的 claim 令牌，设备首次连接以此\n换取自身专属的接入凭据（AWS IoT fleet provisioning by claim 同型）。\n\n- 通道开关在服务端配置（`DEVICE_ENROLL_TOKEN`）：留空即 fail closed，一律 401；\n- 注册仅证明「来自本系统的客户端」，**不等于信任**——信任位仍由管理员在\n  设备档案上设置（ADR-0007 模型不变），未信任设备的注册响应仍为\n  `trusted=false`，业务帧仍被网关拒绝；\n- 每次注册先吊销该设备旧凭据再签发新凭据：重装 APK、凭据丢失均可自助恢复，\n  轮换语义与 `--token-output` 签发的一致；\n- 已在册设备的档案字段照常刷新，trusted 位保持不变。\n\n凭据明文只出现在本次响应；服务端以哈希后常量时间比较，不暴露时序。",
-    "operationId": "enroll_device_api_v1_devices_enroll_post",
+    "operationId": "devices_enroll",
     "requestBody": {
      "content": {
       "application/json": {
@@ -319,7 +319,7 @@
     ],
     "summary": "设备清单（含该调用方可执行的动作）",
     "description": "精简设备清单：id、名称、在线，以及该调用方对每台可执行的用户动作。\n\n匿名调用 actions 恒为空；判定经 auth 的唯一实现，客户端不复制作用域规则。",
-    "operationId": "list_devices_api_v1_devices_get",
+    "operationId": "devices_list",
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -330,7 +330,7 @@
           "$ref": "#/components/schemas/DeviceListItem"
          },
          "type": "array",
-         "title": "Response List Devices Api V1 Devices Get"
+         "title": "Response Devices List"
         }
        }
       }
@@ -353,7 +353,7 @@
     ],
     "summary": "设备展示顺序",
     "description": "按给定顺序重排设备：设备下拉、管理台设备表、统计接口全部照此排列。\n\n清单必须完整（未列出的设备保持原位），出现未知设备整体拒绝。",
-    "operationId": "patch_device_order_api_v1_devices_patch",
+    "operationId": "devices_order_update",
     "requestBody": {
      "content": {
       "application/json": {
@@ -370,7 +370,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/DeviceOrderResponse"
+         "$ref": "#/components/schemas/DeviceOrderResult"
         }
        }
       }
@@ -422,7 +422,7 @@
     ],
     "summary": "摄像头拍照",
     "description": "摄像头拍照。要求 devices:photo 且设备在密钥作用域内。\n\n挂在设备域：拍照是设备能力，与它操作的是哪场会话无关；屏幕抓取（/capture）\n与摄像头拍照（/photo）在这里并列。",
-    "operationId": "photo_api_v1_devices__device_id__photo_post",
+    "operationId": "devices_photo",
     "security": [
      {
       "ntu_shower_auth": [
@@ -512,7 +512,7 @@
     ],
     "summary": "改设备档案（改名/信任/停用）",
     "description": "修改设备档案：改名、改信任位，仅修改请求中出现的字段。\n\n修改完成后发布一条 `device.update`（精简载荷）：其它已打开的页面依赖它更新\n设备名与在线标记，否则需等待轮询。\n\n**修改信任位必须断开现有连接**：信任只在 hello 握手时判定一次，在线设备的\n旧连接不会自动获得新信任——其业务帧与命令结果会被静默丢弃，表现为「设备\n在线、功能全部失效」。断开后设备按重连退避在数秒内重新接入，以新信任重新\n握手，startup 全貌帧随之补上。",
-    "operationId": "patch_device_api_v1_devices__device_id__patch",
+    "operationId": "devices_update",
     "security": [
      {
       "ntu_shower_auth": [
@@ -610,7 +610,7 @@
     ],
     "summary": "单台设备运维档案",
     "description": "单台设备的运维档案（版本、信任、来源 IP、时钟偏差等诊断字段）。\n\n列表（GET /devices）是公开摘要；单项完整档案是管理面（devices:read）。",
-    "operationId": "get_device_api_v1_devices__device_id__get",
+    "operationId": "devices_get",
     "security": [
      {
       "ntu_shower_auth": [
@@ -690,7 +690,7 @@
     ],
     "summary": "远程执行 shell 命令",
     "description": "远程调试：在设备上以 root 执行 shell 命令并取回输出（审计留痕）。",
-    "operationId": "exec_command_api_v1_devices__device_id__exec_post",
+    "operationId": "devices_exec",
     "security": [
      {
       "ntu_shower_auth": [
@@ -790,7 +790,7 @@
     ],
     "summary": "抓取设备屏幕",
     "description": "抓取设备全屏画面，结果在 data.image_base64（JPEG，NO_WRAP）。\n\n设备端采用 screenrecord 加 MediaCodec 解码首帧：本机 framebuffer 与\nscreencap 均取不到画面（硬件合成器直出）。",
-    "operationId": "capture_screen_api_v1_devices__device_id__capture_post",
+    "operationId": "devices_capture",
     "security": [
      {
       "ntu_shower_auth": [
@@ -880,7 +880,7 @@
     ],
     "summary": "重启应用进程",
     "description": "重启 NTU Shower 进程（不重启整机，亦不重启浴室 App）。",
-    "operationId": "restart_app_api_v1_devices__device_id__restart_app_post",
+    "operationId": "devices_restart_app",
     "security": [
      {
       "ntu_shower_auth": [
@@ -970,7 +970,7 @@
     ],
     "summary": "设置设备时钟",
     "description": "设置设备系统时钟（datetime 为设备本地墙钟时间）。浴室 App 的每日开关机计划依赖它。",
-    "operationId": "set_clock_api_v1_devices__device_id__clock_set_post",
+    "operationId": "devices_clock_set",
     "security": [
      {
       "ntu_shower_auth": [
@@ -1070,7 +1070,7 @@
     ],
     "summary": "重启浴室 App",
     "description": "重启浴室 App：先强制停止再冷启动。仅用于排障；延长服务流程已改用 power.schedule。",
-    "operationId": "restart_bath_app_api_v1_devices__device_id__restart_bath_post",
+    "operationId": "devices_restart_bath",
     "security": [
      {
       "ntu_shower_auth": [
@@ -1160,7 +1160,7 @@
     ],
     "summary": "重启整机",
     "description": "重启整机。设备重启后 agent 重新接入，会话与喷头现态由重连后的全貌帧重建。",
-    "operationId": "reboot_device_api_v1_devices__device_id__reboot_post",
+    "operationId": "devices_reboot",
     "security": [
      {
       "ntu_shower_auth": [
@@ -1250,7 +1250,7 @@
     ],
     "summary": "导出界面节点树",
     "description": "导出设备当前界面的节点树，结果在 data.xml。\n\n格式与 uiautomator dump 一致；节点上限由设备端固定（CommandScheduler.UI_DUMP_MAX_NODES）。",
-    "operationId": "dump_ui_tree_api_v1_devices__device_id__ui_dump_post",
+    "operationId": "devices_ui_dump",
     "security": [
      {
       "ntu_shower_auth": [
@@ -1340,7 +1340,7 @@
     ],
     "summary": "按坐标点击或滑动",
     "description": "按屏幕坐标点击或滑动：未提供 to_x/to_y 时为点击，提供时为滑动。\n\n定位先经 dump 读取节点树、由 bounds 求中心点，不使用遍历序号。",
-    "operationId": "touch_api_v1_devices__device_id__ui_touch_post",
+    "operationId": "devices_ui_touch",
     "security": [
      {
       "ntu_shower_auth": [
@@ -1440,7 +1440,7 @@
     ],
     "summary": "发送系统按键",
     "description": "发送系统按键（闭集，路由层以 422 拒绝非法值）。",
-    "operationId": "send_key_api_v1_devices__device_id__ui_key_post",
+    "operationId": "devices_ui_key",
     "security": [
      {
       "ntu_shower_auth": [
@@ -1540,7 +1540,7 @@
     ],
     "summary": "注入文本",
     "description": "向当前焦点控件输入文本；channel 在两条并列通路中显式选择。",
-    "operationId": "input_text_api_v1_devices__device_id__ui_input_post",
+    "operationId": "devices_ui_input",
     "security": [
      {
       "ntu_shower_auth": [
@@ -1640,7 +1640,7 @@
     ],
     "summary": "设备上下线历史（全队或按设备过滤）",
     "description": "链路历史，按时间倒序；device_id 给定看单台，缺省全队。device_id 随行回答\"是哪台设备\"。",
-    "operationId": "list_device_link_events_api_v1_devices_link_events_get",
+    "operationId": "devices_link_events_list",
     "security": [
      {
       "ntu_shower_auth": [
@@ -1690,7 +1690,7 @@
          "items": {
           "$ref": "#/components/schemas/LinkEventRow"
          },
-         "title": "Response List Device Link Events Api V1 Devices Link Events Get"
+         "title": "Response Devices Link Events List"
         }
        }
       }
@@ -1735,7 +1735,7 @@
     ],
     "summary": "设备最近一次上送的日志",
     "description": "该设备最近一次上送的日志（kind=device / crash / ota）。\n\n返回的是设备离线期间留存、重连时上送的副本：设备在每次握手、变化后的周期\n与关键错误后都会更新；读取设备当前的日志原文使用 `/logs/live`。\n设备从未上送过该类日志时 404。",
-    "operationId": "get_device_logs_api_v1_devices__device_id__logs_get",
+    "operationId": "devices_logs_get",
     "security": [
      {
       "ntu_shower_auth": [
@@ -1824,7 +1824,7 @@
     ],
     "summary": "设备日志的上送历史",
     "description": "该设备某类日志的历次上送，按时间倒序（每次上送一行，保留份数有限）。",
-    "operationId": "list_device_log_history_api_v1_devices__device_id__logs_history_get",
+    "operationId": "devices_logs_history_list",
     "security": [
      {
       "ntu_shower_auth": [
@@ -1874,7 +1874,7 @@
          "items": {
           "$ref": "#/components/schemas/DeviceLogHistoryRow"
          },
-         "title": "Response List Device Log History Api V1 Devices  Device Id  Logs History Get"
+         "title": "Response Devices Logs History List"
         }
        }
       }
@@ -1929,7 +1929,7 @@
     ],
     "summary": "设备日志尾部现读",
     "description": "从设备现读日志尾部；设备离线时返回 409，调用方转而展示最近一次上送内容。\n\n`present=false` 不是错误：crash.log 只在真正崩溃后才会出现，ota-install.log 只在\n发起过安装后才会出现；调用方据此提示「设备上暂无该日志」。",
-    "operationId": "get_live_device_log_api_v1_devices__device_id__logs_live_get",
+    "operationId": "devices_logs_live_get",
     "security": [
      {
       "ntu_shower_auth": [
@@ -2050,7 +2050,7 @@
     ],
     "summary": "读免费名单",
     "description": "读取设备上的免费名单。\n\n读不到（文件不在、读不出）时如实回报 status 与原因码，students 留空——**不以\nHTTP 错误代替**：「设备在线但名单文件缺失」与请求本身故障是两类问题，排查\n的方向完全不同。",
-    "operationId": "read_freelist_api_v1_devices__device_id__freelist_get",
+    "operationId": "devices_freelist_get",
     "security": [
      {
       "ntu_shower_auth": [
@@ -2075,7 +2075,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/FreelistRead"
+         "$ref": "#/components/schemas/FreelistView"
         }
        }
       }
@@ -2138,7 +2138,7 @@
     ],
     "summary": "整份写回免费名单",
     "description": "整份写回免费名单。\n\n名单在浴室 App **下次启动**时生效（它启动时读取一次），故本接口不附带重启：\n重启会中断进行中的会话，而名单变更无需在数十秒内生效。",
-    "operationId": "write_freelist_api_v1_devices__device_id__freelist_put",
+    "operationId": "devices_freelist_put",
     "security": [
      {
       "ntu_shower_auth": [
@@ -2238,7 +2238,7 @@
     ],
     "summary": "今晚延长服务（hold）",
     "description": "建立今晚的 hold 意图：对账器在触发窗内施加偏置。\n\n已在 hold 中时幂等返回现状。触发与恢复全部按设备上报的平台计划换算，\n本端点不定任何时刻。",
-    "operationId": "hold_device_api_v1_devices__device_id__hold_post",
+    "operationId": "power_hold",
     "security": [
      {
       "ntu_shower_auth": [
@@ -2346,7 +2346,7 @@
     ],
     "summary": "今晚延长服务状态",
     "description": "今晚延长服务的只读现状：不在 hold 中时 404。纯读——登记意图走 POST /hold。",
-    "operationId": "hold_status_api_v1_devices__device_id__hold_get",
+    "operationId": "power_hold_status",
     "security": [
      {
       "ntu_shower_auth": [
@@ -2456,7 +2456,7 @@
     ],
     "summary": "恢复常规电源计划",
     "description": "把墙钟写回真实时刻、清 hold 列，回到 following_schedule。\n\n成功族返回 `ResumeResult`：applied 写回钟并清状态、pending 零命令取消、本来\n不在延长中三种幂等结果。失败（正在写入设备、布防已写入但拨钟未完成、事实缺失、\n设备离线/超时/失败）一律 problem+json；`hold-applying` 与 `hold-arming-pending`\n带 Retry-After。",
-    "operationId": "resume_device_api_v1_devices__device_id__resume_post",
+    "operationId": "power_resume",
     "security": [
      {
       "ntu_shower_auth": [
@@ -2566,7 +2566,7 @@
     ],
     "summary": "配置登记表",
     "description": "配置登记表：每个键的类型、范围、默认值、归属、分组与说明。\n\n客户端据此渲染控件（布尔用开关、整数输入框带上下限），不硬编码第二份键表。",
-    "operationId": "get_config_spec_api_v1_config_spec_get",
+    "operationId": "config_spec_get",
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -2625,7 +2625,7 @@
     ],
     "summary": "全局配置现值",
     "description": "全局配置的当前有效值（默认值叠加全局覆盖）。",
-    "operationId": "get_global_config_api_v1_config_get",
+    "operationId": "config_get",
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -2682,7 +2682,7 @@
     ],
     "summary": "更新全局配置并推送",
     "description": "更新全局覆盖，并把新的有效配置推送给所有在线设备。",
-    "operationId": "put_global_config_api_v1_config_put",
+    "operationId": "config_put",
     "requestBody": {
      "content": {
       "application/json": {
@@ -2699,7 +2699,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/GlobalConfigUpdateReport"
+         "$ref": "#/components/schemas/GlobalConfigUpdateResult"
         }
        }
       }
@@ -2751,7 +2751,7 @@
     ],
     "summary": "单台设备配置",
     "description": "该设备的有效配置与它自己的覆盖项（区分「已单独覆盖」与「跟随全局」）。\n\n`revision` 是**这台设备自身的覆盖修订号**，没有覆盖时为 0；它与全局修订号\n各自独立计数，不可相互比较。全局有效值见 `GET /api/v1/config`。",
-    "operationId": "get_device_config_api_v1_devices__device_id__config_get",
+    "operationId": "device_config_get",
     "security": [
      {
       "ntu_shower_auth": [
@@ -2819,7 +2819,7 @@
     ],
     "summary": "设置单台覆盖并推送",
     "description": "设置设备级覆盖并推送给该设备。",
-    "operationId": "put_device_config_api_v1_devices__device_id__config_put",
+    "operationId": "device_config_put",
     "security": [
      {
       "ntu_shower_auth": [
@@ -2854,7 +2854,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/DeviceConfigUpdateReport"
+         "$ref": "#/components/schemas/DeviceConfigUpdateResult"
         }
        }
       }
@@ -2918,7 +2918,7 @@
      "ota"
     ],
     "summary": "下载发布 APK",
-    "operationId": "download_api_v1_ota_releases__version__download_get",
+    "operationId": "ota_release_download",
     "parameters": [
      {
       "name": "version",
@@ -2970,7 +2970,7 @@
     ],
     "summary": "清除安装确认（重新生效）",
     "description": "清除安装确认：force 发布对该设备重新生效（调试重推）。仅对 force 发布有效。",
-    "operationId": "rearm_release_api_v1_ota_releases__version__rearm_post",
+    "operationId": "ota_release_rearm",
     "security": [
      {
       "ntu_shower_auth": [
@@ -3006,7 +3006,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/ReleaseRearmed"
+         "$ref": "#/components/schemas/ReleaseRearmResult"
         }
        }
       }
@@ -3061,7 +3061,7 @@
     ],
     "summary": "下架发布",
     "description": "下架发布（紧急止损，如终止 OTA 循环）。注册行与 APK 文件一并删除。",
-    "operationId": "delete_release_api_v1_ota_releases__version__delete",
+    "operationId": "ota_release_delete",
     "security": [
      {
       "ntu_shower_auth": [
@@ -3087,7 +3087,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/ReleaseRemoved"
+         "$ref": "#/components/schemas/ReleaseRemovalResult"
         }
        }
       }
@@ -3131,7 +3131,7 @@
      "ota-admin"
     ],
     "summary": "发布清单",
-    "operationId": "list_releases_api_v1_ota_releases_get",
+    "operationId": "ota_releases_list",
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -3142,7 +3142,7 @@
           "$ref": "#/components/schemas/ReleaseRecord"
          },
          "type": "array",
-         "title": "Response List Releases Api V1 Ota Releases Get"
+         "title": "Response Ota Releases List"
         }
        }
       }
@@ -3192,12 +3192,12 @@
     ],
     "summary": "发布新版本",
     "description": "上传新版本 APK 并登记发布（target='all' 表示全部设备，或逗号分隔的 device_id 列表）。\n\n编排三步：闸门链与登记在线程池上跑（同步重活，会话在 service.publish_release\n内部开、内部关）；推送在线目标设备在事件循环上（要 await 连接表）；最后落\n终局日志——它包含送达台数，只能在推送之后。",
-    "operationId": "upload_release_api_v1_ota_releases_post",
+    "operationId": "ota_release_upload",
     "requestBody": {
      "content": {
       "multipart/form-data": {
        "schema": {
-        "$ref": "#/components/schemas/Body_upload_release_api_v1_ota_releases_post"
+        "$ref": "#/components/schemas/Body_ota_release_upload"
        }
       }
      },
@@ -3209,7 +3209,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/ReleasePublished"
+         "$ref": "#/components/schemas/ReleasePublishResult"
         }
        }
       }
@@ -3271,7 +3271,7 @@
     ],
     "summary": "安装记录",
     "description": "逐设备的安装确认，按时间倒序：哪台设备在何时装上/抑制了哪个版本。",
-    "operationId": "list_installs_api_v1_ota_installs_get",
+    "operationId": "ota_installs_list",
     "security": [
      {
       "ntu_shower_auth": [
@@ -3321,7 +3321,7 @@
          "items": {
           "$ref": "#/components/schemas/OtaInstallRow"
          },
-         "title": "Response List Installs Api V1 Ota Installs Get"
+         "title": "Response Ota Installs List"
         }
        }
       }
@@ -3366,7 +3366,7 @@
     ],
     "summary": "设备升级清单（硬编码契约）",
     "description": "设备定期轮询：返回是否有可用更新及其元数据。路径为设备硬编码契约，冻结。",
-    "operationId": "manifest_ota_manifest_get",
+    "operationId": "ota_manifest_get",
     "parameters": [
      {
       "name": "device_id",
@@ -3418,7 +3418,7 @@
     ],
     "summary": "打开调试桥",
     "description": "打开设备的 ADB 桥：下发 bridge.open 并绑定本机回环 TCP 监听。\n\n整个过程持锁：建立过程有 start_server 与退避重试两处让出事件循环的机会，\n并发请求可能读到建立中的中间状态。若注册表里已有桥则直接返回它，判据是\n「注册表里有它」而非「设备已连入」：桥已开启而设备未连入是常见状态（请求\n刚下发、配对超时前），此时新建会话必然因端口已被自身绑定而失败。\n「设备是否连入」由 bridge/status 的 device_connected 回答。",
-    "operationId": "adb_open_api_v1_devices__device_id__bridge_open_post",
+    "operationId": "bridge_open",
     "security": [
      {
       "ntu_shower_auth": [
@@ -3443,7 +3443,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/BridgeOpened"
+         "$ref": "#/components/schemas/BridgeOpenResult"
         }
        }
       }
@@ -3508,7 +3508,7 @@
     ],
     "summary": "关闭调试桥",
     "description": "关闭桥：回收监听与流，并让设备停掉 adbd。与开桥共用同一把锁，理由见 adb_open。",
-    "operationId": "adb_close_api_v1_devices__device_id__bridge_close_post",
+    "operationId": "bridge_close",
     "security": [
      {
       "ntu_shower_auth": [
@@ -3533,7 +3533,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/BridgeClosed"
+         "$ref": "#/components/schemas/BridgeCloseResult"
         }
        }
       }
@@ -3598,7 +3598,7 @@
     ],
     "summary": "调试桥状态",
     "description": "桥接状态可观测（管理面）。\n\n`expires_in_s` 给出距离绝对寿命到点的秒数——运维据此判断剩余时间是否足以\n完成当前操作，而非在连接中断后追溯日志。\n\n`ssh_target` 与桥的开启状态无关，桥关闭时同样返回：网页端依赖它组装本机\n连接命令。",
-    "operationId": "adb_status_api_v1_devices__device_id__bridge_get",
+    "operationId": "bridge_status",
     "security": [
      {
       "ntu_shower_auth": [
@@ -3688,7 +3688,7 @@
     ],
     "summary": "接口调用审计",
     "description": "接口调用审计。",
-    "operationId": "list_calls_api_v1_audit_calls_get",
+    "operationId": "audit_calls_list",
     "security": [
      {
       "ntu_shower_auth": [
@@ -3738,7 +3738,7 @@
          "items": {
           "$ref": "#/components/schemas/ApiCallRecord"
          },
-         "title": "Response List Calls Api V1 Audit Calls Get"
+         "title": "Response Audit Calls List"
         }
        }
       }
@@ -3783,7 +3783,7 @@
     ],
     "summary": "命令审计",
     "description": "命令级审计：参数、结果与设备回报（与 calls 以 trace_id 关联）。",
-    "operationId": "list_commands_api_v1_audit_commands_get",
+    "operationId": "audit_commands_list",
     "security": [
      {
       "ntu_shower_auth": [
@@ -3833,7 +3833,7 @@
          "items": {
           "$ref": "#/components/schemas/CommandAuditRecord"
          },
-         "title": "Response List Commands Api V1 Audit Commands Get"
+         "title": "Response Audit Commands List"
         }
        }
       }
@@ -3878,7 +3878,7 @@
     ],
     "summary": "后台任务审计",
     "description": "后台任务审计：自动化任务以谁的名义执行了何种操作及其依据（与 commands 按时间对照）。",
-    "operationId": "list_job_runs_api_v1_audit_job_runs_get",
+    "operationId": "audit_job_runs_list",
     "security": [
      {
       "ntu_shower_auth": [
@@ -3928,7 +3928,7 @@
          "items": {
           "$ref": "#/components/schemas/JobRun"
          },
-         "title": "Response List Job Runs Api V1 Audit Job Runs Get"
+         "title": "Response Audit Job Runs List"
         }
        }
       }
@@ -3973,7 +3973,7 @@
     ],
     "summary": "当前调用方身份",
     "description": "调用方自身视图：账号身份与权限集合。外部调用方据此验证自己的密钥。",
-    "operationId": "who_api_v1_users_me_get",
+    "operationId": "users_me_get",
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -4010,14 +4010,14 @@
     ],
     "summary": "用户与权限字典",
     "description": "用户域读模型：权限字典 + 用户名单，用户页一次装载。",
-    "operationId": "list_users_api_v1_users_get",
+    "operationId": "users_list",
     "responses": {
      "200": {
       "description": "Successful Response",
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/UserCatalog"
+         "$ref": "#/components/schemas/UserCatalogView"
         }
        }
       }
@@ -4077,12 +4077,12 @@
     ],
     "summary": "登记用户",
     "description": "登记一个用户。username 与既有用户重名时整体拒绝（编辑请用 PUT）。",
-    "operationId": "create_user_api_v1_users_post",
+    "operationId": "users_create",
     "requestBody": {
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/UserCreate"
+        "$ref": "#/components/schemas/UserCreateRequest"
        }
       }
      },
@@ -4156,7 +4156,7 @@
     ],
     "summary": "编辑用户",
     "description": "编辑用户：显示名、禁用位与口令（设置/重置）。禁用即时生效。",
-    "operationId": "update_user_api_v1_users__username__put",
+    "operationId": "users_update",
     "security": [
      {
       "ntu_shower_auth": [
@@ -4180,7 +4180,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/UserUpdate"
+        "$ref": "#/components/schemas/UserUpdateRequest"
        }
       }
      }
@@ -4244,7 +4244,7 @@
     ],
     "summary": "删除用户",
     "description": "删除用户（名下密钥一并删除）。不能删除自己的账号。",
-    "operationId": "delete_user_api_v1_users__username__delete",
+    "operationId": "users_delete",
     "security": [
      {
       "ntu_shower_auth": [
@@ -4317,7 +4317,7 @@
     ],
     "summary": "签发密钥",
     "description": "为用户签发一枚密钥：权限集与设备作用域均附于密钥，明文仅出现一次。",
-    "operationId": "issue_key_api_v1_users__username__keys_post",
+    "operationId": "users_keys_issue",
     "security": [
      {
       "ntu_shower_auth": [
@@ -4341,7 +4341,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/KeyCreate"
+        "$ref": "#/components/schemas/KeyCreateRequest"
        }
       }
      }
@@ -4352,7 +4352,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/KeyIssued"
+         "$ref": "#/components/schemas/KeyIssueResult"
         }
        }
       }
@@ -4405,7 +4405,7 @@
     ],
     "summary": "用户的密钥清单",
     "description": "该用户的全部密钥（含已吊销：吊销历史本身即为需要保留的事实）。",
-    "operationId": "list_keys_api_v1_users__username__keys_get",
+    "operationId": "users_keys_list",
     "security": [
      {
       "ntu_shower_auth": [
@@ -4430,7 +4430,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/UserKeys"
+         "$ref": "#/components/schemas/UserKeysView"
         }
        }
       }
@@ -4485,7 +4485,7 @@
     ],
     "summary": "编辑密钥",
     "description": "编辑密钥：名称、权限集与设备作用域，令牌不变，下一次请求即生效（Stripe RAK 形态）。",
-    "operationId": "update_key_api_v1_users__username__keys__key_id__put",
+    "operationId": "users_keys_update",
     "security": [
      {
       "ntu_shower_auth": [
@@ -4518,7 +4518,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/KeyUpdate"
+        "$ref": "#/components/schemas/KeyUpdateRequest"
        }
       }
      }
@@ -4582,7 +4582,7 @@
     ],
     "summary": "吊销密钥",
     "description": "吊销单枚密钥：该密钥自下一次请求起返回 401，同一用户的其他密钥不受影响。幂等。",
-    "operationId": "revoke_key_api_v1_users__username__keys__key_id__delete",
+    "operationId": "users_keys_revoke",
     "security": [
      {
       "ntu_shower_auth": [
@@ -4664,7 +4664,7 @@
     ],
     "summary": "后台任务看板",
     "description": "后台任务的当前态：开关与名单、hold 中的设备、调度器的即时计划。\n\n纯只读的组合：三处（全局配置、power 的落库状态、调度器内存里的定时器）\n各自公开自己的只读读数，这里不做任何判断——判据只有一个出处，看板只报告状态。",
-    "operationId": "jobs_status_api_v1_jobs_status_get",
+    "operationId": "jobs_status_get",
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -4712,7 +4712,7 @@
      "voice"
     ],
     "summary": "下载素材（设备硬编码契约）",
-    "operationId": "download_asset_voice_assets__asset_id__mp3_get",
+    "operationId": "voice_asset_download",
     "parameters": [
      {
       "name": "asset_id",
@@ -4763,7 +4763,7 @@
     ],
     "summary": "授权出水",
     "description": "授权出水：置指定喷头的授权位；**不直接出水**，实际出水仍需现场按下电磁阀按钮。",
-    "operationId": "open_valve_api_v1_devices__device_id__water_open_post",
+    "operationId": "water_open",
     "security": [
      {
       "ntu_shower_auth": [
@@ -4863,7 +4863,7 @@
     ],
     "summary": "断水",
     "description": "断水：清除授权位与出水位；不清除按钮位。",
-    "operationId": "close_valve_api_v1_devices__device_id__water_close_post",
+    "operationId": "water_close",
     "security": [
      {
       "ntu_shower_auth": [
@@ -4963,7 +4963,7 @@
     ],
     "summary": "读板配置与状态",
     "description": "读取该设备 waterList 中每块板的配置与状态。\n\n结果 `data.boards[]`：waterList 的板信息、`F4 B1` 的 `door_num/bath_min`、\n只含 `waterList.nozzlenumber` 条的 `doors[]`。板上多出的门不返回。",
-    "operationId": "read_status_api_v1_devices__device_id__water_get",
+    "operationId": "water_status",
     "security": [
      {
       "ntu_shower_auth": [
@@ -5052,7 +5052,7 @@
      "voice"
     ],
     "summary": "语音登记表",
-    "operationId": "get_spec_api_v1_voice_spec_get",
+    "operationId": "voice_spec_get",
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -5100,7 +5100,7 @@
      "voice"
     ],
     "summary": "语音播报状态",
-    "operationId": "get_status_api_v1_voice_status_get",
+    "operationId": "voice_status_get",
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -5148,7 +5148,7 @@
      "voice"
     ],
     "summary": "语音素材清单",
-    "operationId": "list_assets_api_v1_voice_assets_get",
+    "operationId": "voice_assets_list",
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -5159,7 +5159,7 @@
           "$ref": "#/components/schemas/VoiceAssetView"
          },
          "type": "array",
-         "title": "Response List Assets Api V1 Voice Assets Get"
+         "title": "Response Voice Assets List"
         }
        }
       }
@@ -5199,12 +5199,12 @@
     ],
     "summary": "上传语音素材",
     "description": "上传固定音频；可选 0–9 标记为数字素材，或十/百/千/万标记为单位素材。\n\n会话在线程函数内部开、内部关（铁律见 gateway._call 的注释）：整个生命周期\n待在同一条线程里，与线程池的取消语义解耦。下面四个 async 端点同此。",
-    "operationId": "create_asset_api_v1_voice_assets_post",
+    "operationId": "voice_assets_create",
     "requestBody": {
      "content": {
       "multipart/form-data": {
        "schema": {
-        "$ref": "#/components/schemas/Body_create_asset_api_v1_voice_assets_post"
+        "$ref": "#/components/schemas/Body_voice_assets_create"
        }
       }
      },
@@ -5267,7 +5267,7 @@
      "voice"
     ],
     "summary": "重命名素材",
-    "operationId": "rename_asset_api_v1_voice_assets__asset_id__patch",
+    "operationId": "voice_asset_rename",
     "security": [
      {
       "ntu_shower_auth": [
@@ -5291,7 +5291,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/VoiceAssetRename"
+        "$ref": "#/components/schemas/VoiceAssetRenameRequest"
        }
       }
      }
@@ -5354,7 +5354,7 @@
      "voice"
     ],
     "summary": "删除素材",
-    "operationId": "delete_asset_api_v1_voice_assets__asset_id__delete",
+    "operationId": "voice_asset_delete",
     "security": [
      {
       "ntu_shower_auth": [
@@ -5436,7 +5436,7 @@
      "voice"
     ],
     "summary": "播报规则清单",
-    "operationId": "list_rules_api_v1_voice_rules_get",
+    "operationId": "voice_rules_list",
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -5447,7 +5447,7 @@
           "$ref": "#/components/schemas/VoiceRuleView"
          },
          "type": "array",
-         "title": "Response List Rules Api V1 Voice Rules Get"
+         "title": "Response Voice Rules List"
         }
        }
       }
@@ -5486,12 +5486,12 @@
      "voice"
     ],
     "summary": "新建播报规则",
-    "operationId": "create_rule_api_v1_voice_rules_post",
+    "operationId": "voice_rules_create",
     "requestBody": {
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/VoiceRuleBody"
+        "$ref": "#/components/schemas/VoiceRuleRequest"
        }
       }
      },
@@ -5554,7 +5554,7 @@
      "voice"
     ],
     "summary": "整份更新规则",
-    "operationId": "update_rule_api_v1_voice_rules__rule_id__put",
+    "operationId": "voice_rule_update",
     "security": [
      {
       "ntu_shower_auth": [
@@ -5578,7 +5578,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/VoiceRuleBody"
+        "$ref": "#/components/schemas/VoiceRuleRequest"
        }
       }
      }
@@ -5641,7 +5641,7 @@
      "voice"
     ],
     "summary": "启用/停用规则",
-    "operationId": "patch_rule_api_v1_voice_rules__rule_id__patch",
+    "operationId": "voice_rule_patch",
     "security": [
      {
       "ntu_shower_auth": [
@@ -5665,7 +5665,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/VoiceRuleEnabledPatch"
+        "$ref": "#/components/schemas/VoiceRuleEnabledRequest"
        }
       }
      }
@@ -5728,7 +5728,7 @@
      "voice"
     ],
     "summary": "删除规则",
-    "operationId": "delete_rule_api_v1_voice_rules__rule_id__delete",
+    "operationId": "voice_rule_delete",
     "security": [
      {
       "ntu_shower_auth": [
@@ -5800,7 +5800,7 @@
      "voice"
     ],
     "summary": "规则试听",
-    "operationId": "preview_api_v1_voice_preview_post",
+    "operationId": "voice_preview",
     "requestBody": {
      "content": {
       "application/json": {
@@ -5868,7 +5868,7 @@
      "voice"
     ],
     "summary": "推送规则到设备",
-    "operationId": "push_rule_api_v1_voice_rules__rule_id__push_post",
+    "operationId": "voice_rule_push",
     "security": [
      {
       "ntu_shower_auth": [
@@ -5957,7 +5957,7 @@
      "voice"
     ],
     "summary": "播报投递记录",
-    "operationId": "list_deliveries_api_v1_voice_deliveries_get",
+    "operationId": "voice_deliveries_list",
     "security": [
      {
       "ntu_shower_auth": [
@@ -5989,7 +5989,7 @@
          "items": {
           "$ref": "#/components/schemas/VoiceDeliveryView"
          },
-         "title": "Response List Deliveries Api V1 Voice Deliveries Get"
+         "title": "Response Voice Deliveries List"
         }
        }
       }
@@ -6034,7 +6034,7 @@
     ],
     "summary": "口令登录",
     "description": "口令校验通过即签发会话（204 无体：账号事实由 GET /users/me 提供）。\n\n用户不存在与口令错误返回同一个问题类型，避免接口变成账号枚举器。会话字典\n记 `first_iat`（绝对超时的锚点）与 `iat`（滑动续期的锚点）。",
-    "operationId": "login_api_v1_auth_login_post",
+    "operationId": "auth_login",
     "requestBody": {
      "content": {
       "application/json": {
@@ -6079,7 +6079,7 @@
     ],
     "summary": "退出登录",
     "description": "注销即清空会话：SessionMiddleware 将置空后的会话下发为过期 Cookie。",
-    "operationId": "logout_api_v1_auth_logout_post",
+    "operationId": "auth_logout",
     "responses": {
      "204": {
       "description": "Successful Response"
@@ -6093,7 +6093,7 @@
      "meta"
     ],
     "summary": "存活探针",
-    "operationId": "health_healthz_get",
+    "operationId": "health_get",
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -6115,7 +6115,7 @@
     ],
     "summary": "问题类型说明",
     "description": "RFC 9457 type URI 的可解析目标：返回问题类型的稳定登记信息。\n\n问题响应体的 `type` 成员（/problems/<code>）指到这里；未登记的 code 按未\n找到的资源处理（404 problem+json）。",
-    "operationId": "problem_doc_problems__problem_code__get",
+    "operationId": "problems_get",
     "parameters": [
      {
       "name": "problem_code",
@@ -6360,36 +6360,7 @@
     "title": "AssignRequest",
     "description": "分配：把学号凭证分配到某个喷头。目标设备由路径给出，请求体只带业务参数。"
    },
-   "Body_create_asset_api_v1_voice_assets_post": {
-    "properties": {
-     "name": {
-      "type": "string",
-      "title": "Name"
-     },
-     "file": {
-      "type": "string",
-      "contentMediaType": "application/octet-stream",
-      "title": "File"
-     },
-     "digit": {
-      "type": "string",
-      "title": "Digit",
-      "default": ""
-     },
-     "unit": {
-      "type": "string",
-      "title": "Unit",
-      "default": ""
-     }
-    },
-    "type": "object",
-    "required": [
-     "name",
-     "file"
-    ],
-    "title": "Body_create_asset_api_v1_voice_assets_post"
-   },
-   "Body_upload_release_api_v1_ota_releases_post": {
+   "Body_ota_release_upload": {
     "properties": {
      "version": {
       "type": "string",
@@ -6422,9 +6393,38 @@
      "version_code",
      "file"
     ],
-    "title": "Body_upload_release_api_v1_ota_releases_post"
+    "title": "Body_ota_release_upload"
    },
-   "BridgeClosed": {
+   "Body_voice_assets_create": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "file": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "File"
+     },
+     "digit": {
+      "type": "string",
+      "title": "Digit",
+      "default": ""
+     },
+     "unit": {
+      "type": "string",
+      "title": "Unit",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "file"
+    ],
+    "title": "Body_voice_assets_create"
+   },
+   "BridgeCloseResult": {
     "properties": {
      "device_id": {
       "type": "string",
@@ -6440,10 +6440,10 @@
      "device_id",
      "closed"
     ],
-    "title": "BridgeClosed",
+    "title": "BridgeCloseResult",
     "description": "桥关闭结果。"
    },
-   "BridgeOpened": {
+   "BridgeOpenResult": {
     "properties": {
      "device_id": {
       "type": "string",
@@ -6469,7 +6469,7 @@
      "already_open",
      "generation"
     ],
-    "title": "BridgeOpened",
+    "title": "BridgeOpenResult",
     "description": "桥打开结果。\n\n`already_open` 为真时 `generation` 是既有的那次，不是新建的：客户端据此区分\n\"刚给你开的\"与\"之前就开着\"。"
    },
    "BridgeStatus": {
@@ -6948,7 +6948,7 @@
     "title": "DeviceClockSetRequest",
     "description": "设置设备系统时钟。datetime 是设备本地墙钟时间（秒级精度）。\n\n浴室 App 按系统时钟装载每日定时开关机计划；设备无 NTP，开机自动校正与网页端\n手动设置共用本参数形状。格式在 HTTP 边界即拦（RFC 9457 422），不发给设备。"
    },
-   "DeviceConfigUpdateReport": {
+   "DeviceConfigUpdateResult": {
     "properties": {
      "device_id": {
       "type": "string",
@@ -7003,7 +7003,7 @@
      "applied",
      "reason"
     ],
-    "title": "DeviceConfigUpdateReport",
+    "title": "DeviceConfigUpdateResult",
     "description": "设备级配置更新结果。\n\n字段与推送回执并列而非继承：ConfigPushNotice 是 total=False 的，\n继承它会让 revision 与 config 也变成可选。"
    },
    "DeviceConfigView": {
@@ -7301,7 +7301,7 @@
     "title": "DeviceOrderRequest",
     "description": "设备展示顺序：按列表顺序写 `sort_order`，全部设备清单照此排列。"
    },
-   "DeviceOrderResponse": {
+   "DeviceOrderResult": {
     "properties": {
      "order": {
       "items": {
@@ -7315,7 +7315,7 @@
     "required": [
      "order"
     ],
-    "title": "DeviceOrderResponse",
+    "title": "DeviceOrderResult",
     "description": "重排后的完整设备顺序（device_id 列表，含未出现在请求里的设备）。"
    },
    "DevicePatchRequest": {
@@ -7746,7 +7746,27 @@
     "title": "DoorView",
     "description": "一个喷头的现态：door_states 全列 + 上次使用。\n\n只回答**门域**的问题（这扇门什么状态、上次谁用的）；设备域的事实（在不在线、\n叫什么、能对它做什么）由设备资源回答：GET /devices 与 device.update 推送。\n同一事实只出现在一个接口里，客户端不用调和两份数据源。\n\nlast_used_* 只在喷头没有进行中的会话时才有展示意义；判据是**有没有过段**——\"分配后\n直接结算\"那种从没出过水的会话说不出任何一段。\n\n**三个时间字段都在服务端轴上**。为什么对外不能出现设备轴，见\ndocs/architecture.md 的「两条时间轴」——设备报的原话不落库。"
    },
-   "FreelistRead": {
+   "FreelistRequest": {
+    "properties": {
+     "students": {
+      "items": {
+       "type": "string",
+       "maxLength": 32,
+       "pattern": "^[\\x21-\\x7e]+$"
+      },
+      "type": "array",
+      "title": "Students",
+      "description": "名单，每行一个学号；空列表表示无免费人员"
+     }
+    },
+    "type": "object",
+    "required": [
+     "students"
+    ],
+    "title": "FreelistRequest",
+    "description": "整份替换免费名单。\n\n空列表是合法输入：名单为空即无免费人员，这是设备上原件的既有语义（不是「未填写」）。"
+   },
+   "FreelistView": {
     "properties": {
      "status": {
       "type": "string",
@@ -7775,30 +7795,10 @@
      "terminal_message",
      "students"
     ],
-    "title": "FreelistRead",
+    "title": "FreelistView",
     "description": "读免费名单的结果：命令结果三项 + 拆好的行。\n\nstatus 非 ok 时 students 为空，而**空列表不等于「读不到」**：空名单是一个合法且\n有意义的状态（无免费人员），两者混在一起会使调用方误以为名单已被清空。"
    },
-   "FreelistRequest": {
-    "properties": {
-     "students": {
-      "items": {
-       "type": "string",
-       "maxLength": 32,
-       "pattern": "^[\\x21-\\x7e]+$"
-      },
-      "type": "array",
-      "title": "Students",
-      "description": "名单，每行一个学号；空列表表示无免费人员"
-     }
-    },
-    "type": "object",
-    "required": [
-     "students"
-    ],
-    "title": "FreelistRequest",
-    "description": "整份替换免费名单。\n\n空列表是合法输入：名单为空即无免费人员，这是设备上原件的既有语义（不是「未填写」）。"
-   },
-   "GlobalConfigUpdateReport": {
+   "GlobalConfigUpdateResult": {
     "properties": {
      "revision": {
       "type": "integer",
@@ -7841,7 +7841,7 @@
      "config",
      "notified"
     ],
-    "title": "GlobalConfigUpdateReport",
+    "title": "GlobalConfigUpdateResult",
     "description": "全局配置更新结果，附本次推送到各在线设备的回执。"
    },
    "GlobalConfigView": {
@@ -8169,7 +8169,7 @@
     "title": "JobsStatus",
     "description": "后台任务的当前态（概览页看板）。\n\n纯只读的组合，三个部分各自来自自己的域：开关与名单是全局配置，hold 是\n电源计划域的落库状态，已排定是调度器内存里的定时器。"
    },
-   "KeyCreate": {
+   "KeyCreateRequest": {
     "properties": {
      "name": {
       "type": "string",
@@ -8201,9 +8201,9 @@
     "required": [
      "scopes"
     ],
-    "title": "KeyCreate"
+    "title": "KeyCreateRequest"
    },
-   "KeyIssued": {
+   "KeyIssueResult": {
     "properties": {
      "id": {
       "type": "integer",
@@ -8265,10 +8265,10 @@
      "revoked_at",
      "token"
     ],
-    "title": "KeyIssued",
+    "title": "KeyIssueResult",
     "description": "签发响应：密钥记录 + 明文（仅此一次，服务端不保存明文）。"
    },
-   "KeyUpdate": {
+   "KeyUpdateRequest": {
     "properties": {
      "name": {
       "anyOf": [
@@ -8312,7 +8312,7 @@
      }
     },
     "type": "object",
-    "title": "KeyUpdate",
+    "title": "KeyUpdateRequest",
     "description": "编辑密钥：只改传了的字段，令牌不变；已吊销的密钥拒绝编辑。"
    },
    "KeyView": {
@@ -8613,7 +8613,7 @@
     "title": "ProblemDoc",
     "description": "问题类型的可解析说明（RFC 9457 type URI 的目标）。"
    },
-   "ReleasePublished": {
+   "ReleasePublishResult": {
     "properties": {
      "version": {
       "type": "string",
@@ -8647,7 +8647,7 @@
      "size",
      "notified_devices"
     ],
-    "title": "ReleasePublished",
+    "title": "ReleasePublishResult",
     "description": "发布注册结果（管理面）。"
    },
    "ReleaseRearmRequest": {
@@ -8665,7 +8665,7 @@
     "title": "ReleaseRearmRequest",
     "description": "重推目标设备：force 发布对该设备重新生效。"
    },
-   "ReleaseRearmed": {
+   "ReleaseRearmResult": {
     "properties": {
      "version": {
       "type": "string",
@@ -8686,7 +8686,7 @@
      "device_id",
      "rearmed"
     ],
-    "title": "ReleaseRearmed",
+    "title": "ReleaseRearmResult",
     "description": "清除安装确认的结果：force 发布对该设备重新生效。"
    },
    "ReleaseRecord": {
@@ -8731,7 +8731,7 @@
     "title": "ReleaseRecord",
     "description": "一条已注册的发布。`target` 是目标设备列表：`[\"*\"]` 表示全部设备。"
    },
-   "ReleaseRemoved": {
+   "ReleaseRemovalResult": {
     "properties": {
      "version": {
       "type": "string",
@@ -8747,7 +8747,7 @@
      "version",
      "deleted"
     ],
-    "title": "ReleaseRemoved",
+    "title": "ReleaseRemovalResult",
     "description": "下架结果（紧急止损，如终止 OTA 循环）。\n\n与身份撤销的 204 不同——下架要回报注册行与 APK 文件是否真的删了，\n`deleted` 是那次调用实际发生的事实。"
    },
    "ResolvedClip": {
@@ -9012,7 +9012,7 @@
     "title": "TimeWindow",
     "description": "每周重复的生效时段；`days` 指开始日，`start > end` 表示跨天。"
    },
-   "UserCatalog": {
+   "UserCatalogView": {
     "properties": {
      "scopes": {
       "items": {
@@ -9034,10 +9034,10 @@
      "scopes",
      "users"
     ],
-    "title": "UserCatalog",
+    "title": "UserCatalogView",
     "description": "`GET /users` 的读模型：权限字典 + 用户名单，用户页一次装载。"
    },
-   "UserCreate": {
+   "UserCreateRequest": {
     "properties": {
      "username": {
       "type": "string",
@@ -9070,10 +9070,10 @@
     "required": [
      "username"
     ],
-    "title": "UserCreate",
+    "title": "UserCreateRequest",
     "description": "登记一个用户：username 唯一；不设置口令即纯密钥调用方（machine user）。"
    },
-   "UserKeys": {
+   "UserKeysView": {
     "properties": {
      "keys": {
       "items": {
@@ -9087,10 +9087,10 @@
     "required": [
      "keys"
     ],
-    "title": "UserKeys",
+    "title": "UserKeysView",
     "description": "`GET /users/{username}/keys` 的读模型：该用户的全部密钥（含已吊销）。"
    },
-   "UserUpdate": {
+   "UserUpdateRequest": {
     "properties": {
      "name": {
       "anyOf": [
@@ -9129,7 +9129,7 @@
      }
     },
     "type": "object",
-    "title": "UserUpdate",
+    "title": "UserUpdateRequest",
     "description": "编辑用户：只改传了的字段。password 用于设置/重置口令。"
    },
    "UserView": {
@@ -9175,7 +9175,7 @@
     ],
     "title": "UserView"
    },
-   "VoiceAssetRename": {
+   "VoiceAssetRenameRequest": {
     "properties": {
      "name": {
       "type": "string",
@@ -9188,7 +9188,7 @@
     "required": [
      "name"
     ],
-    "title": "VoiceAssetRename"
+    "title": "VoiceAssetRenameRequest"
    },
    "VoiceAssetView": {
     "properties": {
@@ -9526,7 +9526,20 @@
     ],
     "title": "VoicePushView"
    },
-   "VoiceRuleBody": {
+   "VoiceRuleEnabledRequest": {
+    "properties": {
+     "enabled": {
+      "type": "boolean",
+      "title": "Enabled"
+     }
+    },
+    "type": "object",
+    "required": [
+     "enabled"
+    ],
+    "title": "VoiceRuleEnabledRequest"
+   },
+   "VoiceRuleRequest": {
     "properties": {
      "devices": {
       "items": {
@@ -9617,21 +9630,8 @@
      "events",
      "segments"
     ],
-    "title": "VoiceRuleBody",
+    "title": "VoiceRuleRequest",
     "description": "规则完整请求体：POST（新建）与 PUT（全量更新）共用——两者的字段形状一字不差，\n此前是两份逐字段复制的模型，改一处漏一处必然漂移。"
-   },
-   "VoiceRuleEnabledPatch": {
-    "properties": {
-     "enabled": {
-      "type": "boolean",
-      "title": "Enabled"
-     }
-    },
-    "type": "object",
-    "required": [
-     "enabled"
-    ],
-    "title": "VoiceRuleEnabledPatch"
    },
    "VoiceRuleView": {
     "properties": {

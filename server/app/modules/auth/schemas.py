@@ -1,7 +1,7 @@
 """认证授权域的对外契约。
 
 `/api/v1` 下的 JSON 响应必须是具名模型（见 tests/test_api_contract.py），这里给出
-形状而不是在路由里直接拼字典。凭据明文只出现在 KeyIssued.token——签发瞬间的
+形状而不是在路由里直接拼字典。凭据明文只出现在 KeyIssueResult.token——签发瞬间的
 唯一一次，之后任何响应都不再携带。
 """
 
@@ -34,7 +34,7 @@ class MeView(BaseModel):
     key_name: str | None
 
 
-class UserCreate(BaseModel):
+class UserCreateRequest(BaseModel):
     """登记一个用户：username 唯一；不设置口令即纯密钥调用方（machine user）。"""
 
     username: str = Field(min_length=2, max_length=64, pattern=r"^\S+$")
@@ -42,7 +42,7 @@ class UserCreate(BaseModel):
     password: str | None = Field(default=None, min_length=8, description="可选；设置后即可登录管理台")
 
 
-class UserUpdate(BaseModel):
+class UserUpdateRequest(BaseModel):
     """编辑用户：只改传了的字段。password 用于设置/重置口令。"""
 
     name: str | None = Field(default=None, max_length=64)
@@ -67,7 +67,7 @@ class ScopeOption(BaseModel):
     label: str
 
 
-class KeyCreate(BaseModel):
+class KeyCreateRequest(BaseModel):
     name: str = Field(default="", max_length=64)
     scopes: list[str] = Field(min_length=1)
     device_scope: list[str] = Field(
@@ -76,7 +76,7 @@ class KeyCreate(BaseModel):
     )
 
 
-class KeyUpdate(BaseModel):
+class KeyUpdateRequest(BaseModel):
     """编辑密钥：只改传了的字段，令牌不变；已吊销的密钥拒绝编辑。"""
 
     name: str | None = Field(default=None, max_length=64)
@@ -97,7 +97,7 @@ class KeyView(BaseModel):
     revoked_at: str
 
 
-class KeyIssued(BaseModel):
+class KeyIssueResult(BaseModel):
     """签发响应：密钥记录 + 明文（仅此一次，服务端不保存明文）。"""
 
     id: int
@@ -112,14 +112,14 @@ class KeyIssued(BaseModel):
     token: str
 
 
-class UserCatalog(BaseModel):
+class UserCatalogView(BaseModel):
     """`GET /users` 的读模型：权限字典 + 用户名单，用户页一次装载。"""
 
     scopes: list[ScopeOption]
     users: list[UserView]
 
 
-class UserKeys(BaseModel):
+class UserKeysView(BaseModel):
     """`GET /users/{username}/keys` 的读模型：该用户的全部密钥（含已吊销）。"""
 
     keys: list[KeyView]
@@ -128,16 +128,16 @@ class UserKeys(BaseModel):
 __all__: list[str] = [
     "AccountView",
     "Caller",
-    "KeyCreate",
-    "KeyIssued",
-    "KeyUpdate",
+    "KeyCreateRequest",
+    "KeyIssueResult",
+    "KeyUpdateRequest",
     "KeyView",
     "LoginRequest",
     "MeView",
     "ScopeOption",
-    "UserCatalog",
-    "UserCreate",
-    "UserKeys",
-    "UserUpdate",
+    "UserCatalogView",
+    "UserCreateRequest",
+    "UserKeysView",
+    "UserUpdateRequest",
     "UserView",
 ]

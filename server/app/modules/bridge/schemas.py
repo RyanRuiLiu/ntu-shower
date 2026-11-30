@@ -7,7 +7,7 @@
 from typing_extensions import TypedDict
 
 
-class BridgeOpened(TypedDict):
+class BridgeOpenResult(TypedDict):
     """桥打开结果。
 
     `already_open` 为真时 `generation` 是既有的那次，不是新建的：客户端据此区分
@@ -20,7 +20,7 @@ class BridgeOpened(TypedDict):
     generation: int
 
 
-class BridgeClosed(TypedDict):
+class BridgeCloseResult(TypedDict):
     """桥关闭结果。"""
 
     device_id: str

@@ -81,7 +81,7 @@ class GlobalConfigView(TypedDict):
     config: ConfigValues
 
 
-class GlobalConfigUpdateReport(TypedDict):
+class GlobalConfigUpdateResult(TypedDict):
     """全局配置更新结果，附本次推送到各在线设备的回执。"""
 
     revision: int
@@ -101,7 +101,7 @@ class DeviceConfigView(TypedDict):
     overrides: ConfigValues | None
 
 
-class DeviceConfigUpdateReport(TypedDict):
+class DeviceConfigUpdateResult(TypedDict):
     """设备级配置更新结果。
 
     字段与推送回执并列而非继承：ConfigPushNotice 是 total=False 的，

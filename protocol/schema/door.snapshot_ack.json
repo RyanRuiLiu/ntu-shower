@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.com/schema/door.snapshot_ack.json",
+  "$id": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/door.snapshot_ack.json",
   "title": "Server acknowledgement for a snapshot",
   "allOf": [
     {
-      "$ref": "https://example.com/schema/envelope.json"
+      "$ref": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/envelope.json"
     },
     {
       "type": "object",
@@ -19,7 +19,7 @@
           ],
           "properties": {
             "snapshot_id": {
-              "$ref": "https://example.com/schema/envelope.json#/$defs/uuid"
+              "$ref": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/envelope.json#/$defs/uuid"
             }
           }
         }

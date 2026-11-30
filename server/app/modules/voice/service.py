@@ -500,7 +500,7 @@ def _normalize_rule(
     return normalized_devices, normalized_certs, normalized_events, windows, segments, exempt
 
 
-def create_rule(session: Session, req: schemas.VoiceRuleBody) -> schemas.VoiceRuleView:
+def create_rule(session: Session, req: schemas.VoiceRuleRequest) -> schemas.VoiceRuleView:
     devices, certs, events, windows, segments, exempt = _normalize_rule(
         session, req.devices, req.certs, req.events, req.time_windows, req.segments, req.exempt_cert_nos, None
     )
@@ -519,7 +519,7 @@ def create_rule(session: Session, req: schemas.VoiceRuleBody) -> schemas.VoiceRu
     return _rule_view(session, _rule_row_or_404(session, rule_id))
 
 
-def update_rule(session: Session, rule_id: int, req: schemas.VoiceRuleBody) -> schemas.VoiceRuleView:
+def update_rule(session: Session, rule_id: int, req: schemas.VoiceRuleRequest) -> schemas.VoiceRuleView:
     _rule_row_or_404(session, rule_id)
     devices, certs, events, windows, segments, exempt = _normalize_rule(
         session, req.devices, req.certs, req.events, req.time_windows, req.segments, req.exempt_cert_nos, rule_id

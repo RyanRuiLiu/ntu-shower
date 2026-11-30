@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.com/schema/link.hello_ack.json",
+  "$id": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/link.hello_ack.json",
   "title": "Server hello acknowledgement",
   "allOf": [
     {
-      "$ref": "https://example.com/schema/envelope.json"
+      "$ref": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/envelope.json"
     },
     {
       "type": "object",
@@ -24,7 +24,7 @@
               "type": "boolean"
             },
             "server_time": {
-              "$ref": "https://example.com/schema/envelope.json#/$defs/rfc3339"
+              "$ref": "https://raw.githubusercontent.com/RyanRuiLiu/ntu-shower/main/protocol/schema/envelope.json#/$defs/rfc3339"
             },
             "config": {
               "type": "object",

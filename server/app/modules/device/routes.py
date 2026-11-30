@@ -295,14 +295,14 @@ def get_device(device_id: str, session: Session = Depends(get_db)) -> DeviceReco
     return _require_device(session, device_id)
 
 
-@admin_router.patch("", response_model=schemas.DeviceOrderResponse, summary="设备展示顺序")
-def patch_device_order(req: DeviceOrderRequest, session: Session = Depends(get_db)) -> schemas.DeviceOrderResponse:
+@admin_router.patch("", response_model=schemas.DeviceOrderResult, summary="设备展示顺序")
+def patch_device_order(req: DeviceOrderRequest, session: Session = Depends(get_db)) -> schemas.DeviceOrderResult:
     """按给定顺序重排设备：设备下拉、管理台设备表、统计接口全部照此排列。
 
     清单必须完整（未列出的设备保持原位），出现未知设备整体拒绝。
     """
     service.set_order(session, req.order)
-    return schemas.DeviceOrderResponse(order=[str(record["device_id"]) for record in service.list_devices(session)])
+    return schemas.DeviceOrderResult(order=[str(record["device_id"]) for record in service.list_devices(session)])
 
 
 @device_router.patch("/{device_id}", summary="改设备档案（改名/信任/停用）")

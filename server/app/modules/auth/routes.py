@@ -43,17 +43,17 @@ from app.modules.auth import crud
 from app.modules.auth.dependencies import caller
 from app.modules.auth.permissions import ALL_SCOPES, SCOPE_LABELS
 from app.modules.auth.schemas import (
-    KeyCreate,
-    KeyIssued,
-    KeyUpdate,
+    KeyCreateRequest,
+    KeyIssueResult,
+    KeyUpdateRequest,
     KeyView,
     LoginRequest,
     MeView,
     ScopeOption,
-    UserCatalog,
-    UserCreate,
-    UserKeys,
-    UserUpdate,
+    UserCatalogView,
+    UserCreateRequest,
+    UserKeysView,
+    UserUpdateRequest,
     UserView,
 )
 from app.modules.device import crud as devices_crud
@@ -108,17 +108,17 @@ def who(caller: Caller = Depends(caller)) -> MeView:
     )
 
 
-@admin_router.get("", response_model=UserCatalog, summary="用户与权限字典")
-def list_users(session: Session = Depends(get_db)) -> UserCatalog:
+@admin_router.get("", response_model=UserCatalogView, summary="用户与权限字典")
+def list_users(session: Session = Depends(get_db)) -> UserCatalogView:
     """用户域读模型：权限字典 + 用户名单，用户页一次装载。"""
-    return UserCatalog(
+    return UserCatalogView(
         scopes=[ScopeOption(scope=scope, label=SCOPE_LABELS[scope]) for scope in sorted(ALL_SCOPES)],
         users=[UserView(**user) for user in crud.list_users(session)],
     )
 
 
 @admin_router.post("", response_model=UserView, summary="登记用户")
-def create_user(req: UserCreate, session: Session = Depends(get_db)) -> UserView:
+def create_user(req: UserCreateRequest, session: Session = Depends(get_db)) -> UserView:
     """登记一个用户。username 与既有用户重名时整体拒绝（编辑请用 PUT）。"""
     if crud.get_row(session, req.username) is not None:
         raise ApiProblemError(VALIDATION_FAILED, "该用户名已存在，编辑请用 PUT")
@@ -128,7 +128,7 @@ def create_user(req: UserCreate, session: Session = Depends(get_db)) -> UserView
 
 
 @admin_router.put("/{username}", response_model=UserView, summary="编辑用户")
-def update_user(username: str, req: UserUpdate, session: Session = Depends(get_db)) -> UserView:
+def update_user(username: str, req: UserUpdateRequest, session: Session = Depends(get_db)) -> UserView:
     """编辑用户：显示名、禁用位与口令（设置/重置）。禁用即时生效。"""
     user = crud.update_user(session, username, req.name, req.disabled, req.password)
     if user is None:
@@ -148,8 +148,8 @@ def delete_user(username: str, caller: Caller = Depends(caller), session: Sessio
     return Response(status_code=204)
 
 
-@admin_router.post("/{username}/keys", response_model=KeyIssued, summary="签发密钥")
-def issue_key(username: str, req: KeyCreate, session: Session = Depends(get_db)) -> KeyIssued:
+@admin_router.post("/{username}/keys", response_model=KeyIssueResult, summary="签发密钥")
+def issue_key(username: str, req: KeyCreateRequest, session: Session = Depends(get_db)) -> KeyIssueResult:
     """为用户签发一枚密钥：权限集与设备作用域均附于密钥，明文仅出现一次。"""
     _validate_scopes(req.scopes)
     _validate_device_scope(session, req.device_scope)
@@ -158,19 +158,19 @@ def issue_key(username: str, req: KeyCreate, session: Session = Depends(get_db))
         raise ApiProblemError(USER_NOT_FOUND, username)
     view, token = issued
     log_event("INFO", "auth.key-issued", "密钥已签发", username=username, scopes=",".join(req.scopes))
-    return KeyIssued(**view, token=token)
+    return KeyIssueResult(**view, token=token)
 
 
-@admin_router.get("/{username}/keys", response_model=UserKeys, summary="用户的密钥清单")
-def list_keys(username: str, session: Session = Depends(get_db)) -> UserKeys:
+@admin_router.get("/{username}/keys", response_model=UserKeysView, summary="用户的密钥清单")
+def list_keys(username: str, session: Session = Depends(get_db)) -> UserKeysView:
     """该用户的全部密钥（含已吊销：吊销历史本身即为需要保留的事实）。"""
     if crud.get_row(session, username) is None:
         raise ApiProblemError(USER_NOT_FOUND, username)
-    return UserKeys(keys=[KeyView(**key) for key in crud.list_keys(session, username)])
+    return UserKeysView(keys=[KeyView(**key) for key in crud.list_keys(session, username)])
 
 
 @admin_router.put("/{username}/keys/{key_id}", response_model=KeyView, summary="编辑密钥")
-def update_key(username: str, key_id: int, req: KeyUpdate, session: Session = Depends(get_db)) -> KeyView:
+def update_key(username: str, key_id: int, req: KeyUpdateRequest, session: Session = Depends(get_db)) -> KeyView:
     """编辑密钥：名称、权限集与设备作用域，令牌不变，下一次请求即生效（Stripe RAK 形态）。"""
     if req.scopes is not None:
         _validate_scopes(req.scopes)
