@@ -92,4 +92,4 @@
 相同。**改契约就是改 schema 里的源**，不要手改生成物。
 
 `/stream` 的消息类型唯一出处是 `app/core/events.py`；网页端 `stores/stream.ts` 引用同名取值，
-由 `test_contract_sync.py` 对账。网页端的接口类型走另一条生成链：`protocol/openapi.json`（`tools.export_openapi` 导出）→ webapp `npm run openapi` → `src/api/schema.d.ts`，两端新鲜度分别由 pytest 与 CI web job 守（ADR-0026）。
+由 `test_contract_sync.py` 对账。网页端的接口类型走另一条生成链：`protocol/openapi.json`（`tools.export_openapi` 导出）→ `server/web` 的 `npm run openapi` → `src/api/schema.d.ts`，两端新鲜度分别由 pytest 与 CI web job 守（ADR-0026）。

@@ -73,7 +73,7 @@ def test_frontend_groups_scheduled_rows_by_the_job_field() -> None:
     source = (
         Path(__file__).resolve().parents[2]
         / "server"
-        / "webapp"
+        / "web"
         / "src"
         / "features"
         / "overview"

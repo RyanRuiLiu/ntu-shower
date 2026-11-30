@@ -48,12 +48,12 @@ python -m venv .venv
 cp .env.example .env
 python -c "import secrets; print(secrets.token_urlsafe(32))"   # 填入 .env 的 SESSION_SECRET
 .venv/Scripts/alembic upgrade head
-npm --prefix webapp ci
-npm --prefix webapp run build
+npm --prefix web ci
+npm --prefix web run build
 .venv/Scripts/uvicorn app.main:create_app --factory --reload --port 8000
 ```
 
-只调 API、不做界面时用 `app.main:create_api_app`（不挂载 `webapp/dist`）：
+只调 API、不做界面时用 `app.main:create_api_app`（不挂载 `web/dist`）：
 
 ```bash
 .venv/Scripts/uvicorn app.main:create_api_app --factory --reload --port 8000
@@ -81,7 +81,7 @@ cp gradle.properties.example gradle.properties
 
 ## 网页端开发
 
-网页端是 `server/webapp/` 下的 Vue 3 + Vite + TypeScript 单页，构建产物（`dist/`）由服务端托管在根路径。首次或依赖变更后先 `npm ci`；本地开发用 `npm run dev`（Vite dev server，`/api` 等前缀代理到服务端，可用 `WEBAPP_PROXY_TARGET` 指向本机后端）。要由服务端托管完整界面时先 `npm run build` 生成 `dist/`（服务端 `create_app` 默认挂载它）。接口类型唯一来源是 `src/api/schema.d.ts`，由 `protocol/openapi.json` 经 `npm run openapi` 生成——服务端接口变了，先 `python -m tools.export_openapi` 再 `npm run openapi`；视图不直接出网，网络访问只经 `src/api/index.ts`。
+网页端是 `server/web/` 下的 Vue 3 + Vite + TypeScript 单页，构建产物（`dist/`）由服务端托管在根路径。首次或依赖变更后先 `npm ci`；本地开发用 `npm run dev`（Vite dev server，`/api` 等前缀代理到服务端，可用 `WEB_PROXY_TARGET` 指向本机后端）。要由服务端托管完整界面时先 `npm run build` 生成 `dist/`（服务端 `create_app` 默认挂载它）。接口类型唯一来源是 `src/api/schema.d.ts`，由 `protocol/openapi.json` 经 `npm run openapi` 生成——服务端接口变了，先 `python -m tools.export_openapi` 再 `npm run openapi`；视图不直接出网，网络访问只经 `src/api/index.ts`。
 
 - 组件用 `<script setup>`；共享状态进 Pinia store；组件卸载时解除订阅与定时器；异步失败必须落到界面上。
 - 交互必须可键盘完成、焦点可见；颜色不是唯一信息载体；尊重减少动态效果的系统设置。

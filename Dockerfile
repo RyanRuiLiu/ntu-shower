@@ -13,10 +13,10 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 FROM node:24-slim@sha256:e0e989b967dacc279681ed81774b2ce9eeebbb0efb8e0c427573235bebf1eda1 AS web-builder
 
 WORKDIR /build
-COPY server/webapp/package.json server/webapp/package-lock.json ./
+COPY server/web/package.json server/web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
     npm ci
-COPY server/webapp/ ./
+COPY server/web/ ./
 RUN npm run build
 
 
@@ -31,7 +31,7 @@ COPY --from=builder /install /usr/local
 WORKDIR /app/server
 
 COPY --chown=997:997 server/ ./
-COPY --from=web-builder --chown=997:997 /build/dist ./webapp/dist
+COPY --from=web-builder --chown=997:997 /build/dist ./web/dist
 
 RUN mkdir -p /var/lib/ntu-shower && chown 997:997 /var/lib/ntu-shower
 

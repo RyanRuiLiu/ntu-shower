@@ -17,6 +17,6 @@ cd "$(dirname "$0")/../server"
 ( cd .. && sh scripts/check_openapi_breaking.sh )
 # 网页端门禁：eslint（vue-tsc 由 build 带）、stylelint CSS 令牌纪律、vitest 单测、
 # 构建与 schema.d.ts 对账。与 CI 的 web job 逐条一致。
-( cd webapp && npx eslint . --config eslint.config.mjs && npm run lint:css && npm test && npm run build \
+( cd web && npx eslint . --config eslint.config.mjs && npm run lint:css && npm test && npm run build \
   && npx openapi-typescript ../../protocol/openapi.json -o src/api/schema.d.ts && git diff --exit-code -- src/api/schema.d.ts )
 ( cd .. && npx --yes markdownlint-cli2@0.20.0 "*.md" "docs/*.md" "docs/adr/*.md" "deploy/*.md" ".github/*.md" --config .markdownlint.json )

@@ -21,13 +21,13 @@ URL 只表达资源，不表达权限——谁能调用由 scope 守卫决定（
 - /problems/{code}                   RFC 9457 问题类型登记表（type URI 的可解析目标）
 
 模块按领域划分（modules/<域>），URL 按资源组织：/devices/* 由 devices、
-sessions、bridge、config 各域按资源归属提供端点。网页端（webapp/dist）挂在根路径，
+sessions、bridge、config 各域按资源归属提供端点。网页端（web/dist）挂在根路径，
 API 路由先注册，不会被静态文件抢走。
 
 ## 入口
 
 生产与完整界面：`python -m app.serve`，或 `uvicorn app.main:create_app --factory`；
-默认挂载 `webapp/dist`，缺构建产物即启动失败。只提供 API（测试、前端开发）：
+默认挂载 `web/dist`，缺构建产物即启动失败。只提供 API（测试、前端开发）：
 `uvicorn app.main:create_api_app --factory`，不挂载网页端。
 """
 
@@ -92,7 +92,7 @@ STATIC_SUFFIXES = (".html", ".js", ".css")
 SESSION_COOKIE_NAME = "ntu_session"
 
 #: 网页端构建产物目录：生产组合默认挂载；目录缺失时 StaticFiles 在装配期报错。
-DEFAULT_WEB_DIR = Path(__file__).resolve().parent.parent / "webapp" / "dist"
+DEFAULT_WEB_DIR = Path(__file__).resolve().parent.parent / "web" / "dist"
 
 
 def _cookie_secure() -> bool:
@@ -274,7 +274,7 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
                 return ProblemDoc(code=problem.code, title=problem.title, status=problem.status)
         raise StarletteHTTPException(status_code=404)
 
-    # 网页端挂在根路径：Vue3 单页的构建产物（默认 webapp/dist，由镜像构建期
+    # 网页端挂在根路径：Vue3 单页的构建产物（默认 web/dist，由镜像构建期
     # npm run build 生成）。挂在全部 API 路由之后，未匹配路径才落到这里；
     # StaticFiles 对不存在的文件抛 404，经统一错误面回 problem+json——接口错误
     # 与未知路径都不伪装成 200 的 HTML。web_dir=None 是只提供 API 的组合
@@ -318,6 +318,6 @@ background = Background()
 def create_api_app() -> FastAPI:
     """只提供 API 的组合：不挂载网页端，用于服务端测试与前端开发。
 
-    生产与本地完整界面走 `create_app()`（默认挂载 webapp/dist）。
+    生产与本地完整界面走 `create_app()`（默认挂载 web/dist）。
     """
     return create_app(web_dir=None)

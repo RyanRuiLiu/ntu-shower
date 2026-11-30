@@ -131,12 +131,12 @@ def _schema_template(tmp_path_factory: pytest.TempPathFactory) -> str:
 def app(tmp_path_factory: pytest.TempPathFactory) -> FastAPI:
     """测试应用：挂载一个最小静态目录。
 
-    生产组合要求 `webapp/dist` 存在；测试不依赖前端构建，用临时目录提供挂载点，
+    生产组合要求 `web/dist` 存在；测试不依赖前端构建，用临时目录提供挂载点，
     其余路由与生产完全一致。
     """
     from app.main import create_app
 
-    web_dir = tmp_path_factory.mktemp("webapp-dist")
+    web_dir = tmp_path_factory.mktemp("web-dist")
     (web_dir / "index.html").write_text("<!doctype html><title>test</title>", encoding="utf-8")
     return create_app(web_dir=web_dir)
 

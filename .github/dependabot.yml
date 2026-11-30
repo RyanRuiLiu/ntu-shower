@@ -8,7 +8,7 @@ updates:
       interval: "weekly"
   # 网页端工具链（eslint/stylelint/vitest/vite）：Vue3 单页 + npm lockfile
   - package-ecosystem: "npm"
-    directory: "/server/webapp"
+    directory: "/server/web"
     schedule:
       interval: "weekly"
   - package-ecosystem: "gradle"

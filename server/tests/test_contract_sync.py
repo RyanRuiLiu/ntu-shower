@@ -99,7 +99,7 @@ def test_web_stream_event_types_match_events_module() -> None:
 
     from app.core import events
 
-    source = (REPO_ROOT / "server" / "webapp" / "src" / "stores" / "stream.ts").read_text(
+    source = (REPO_ROOT / "server" / "web" / "src" / "stores" / "stream.ts").read_text(
         encoding="utf-8",
     )
     for wire_type in (events.DEVICE_UPDATE, events.DOOR_UPDATE):
@@ -118,7 +118,7 @@ def test_committed_openapi_spec_matches_the_app(openapi_spec: dict) -> None:
     committed = json.loads((REPO_ROOT / "protocol" / "openapi.json").read_text(encoding="utf-8"))
     assert committed == openapi_spec, (
         "protocol/openapi.json 与应用不一致——跑 `python -m tools.export_openapi`，"
-        "再在 server/webapp 跑 `npm run openapi`。"
+        "再在 server/web 跑 `npm run openapi`。"
     )
 
 

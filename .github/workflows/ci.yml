@@ -47,7 +47,7 @@ jobs:
               - '.semgrep.yml'
               - '.github/workflows/ci.yml'
             web:
-              - 'server/webapp/**'
+              - 'server/web/**'
               - 'protocol/openapi.json'
             docs:
               - '**/*.md'
@@ -125,7 +125,7 @@ jobs:
         if: needs.changes.outputs.docs == 'true'
         run: npx --yes markdownlint-cli2@0.20.0 "*.md" "docs/*.md" "docs/adr/*.md" "deploy/*.md" ".github/*.md" --config .markdownlint.json
       - name: Web（eslint + stylelint + 单测 + 构建，构建含 vue-tsc）
-        working-directory: server/webapp
+        working-directory: server/web
         if: needs.changes.outputs.web == 'true'
         run: |
           npm ci
@@ -134,7 +134,7 @@ jobs:
           npm test
           npm run build
       - name: Web（schema.d.ts 与入库 OpenAPI 规格逐字节对账）
-        working-directory: server/webapp
+        working-directory: server/web
         if: needs.changes.outputs.web == 'true'
         run: |
           npx openapi-typescript ../../protocol/openapi.json -o src/api/schema.d.ts

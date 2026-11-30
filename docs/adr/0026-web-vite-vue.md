@@ -15,10 +15,10 @@
 ## 决策
 
 - **技术栈**：Vue 3（`<script setup>`）+ Vite + TypeScript strict + Pinia + vue-router
-  （hash 模式）+ openapi-fetch。源码在 `server/webapp/`，构建产物 `dist/` 由服务端托管
+  （hash 模式）+ openapi-fetch。源码在 `server/web/`，构建产物 `dist/` 由服务端托管
   在根路径（运行镜像多阶段构建里生成，见 Dockerfile）。
 - **契约生成链**：服务端 `tools.export_openapi` 把 OpenAPI 规格导出到 `protocol/openapi.json`
-  （pytest 守其与应用一致）；webapp 的 `npm run openapi` 从入库规格生成 `src/api/schema.d.ts`
+  （pytest 守其与应用一致）；`server/web` 的 `npm run openapi` 从入库规格生成 `src/api/schema.d.ts`
   （CI web job 重新生成并 `git diff --exit-code`）。视图不直接出网，网络访问只经
   `src/api/index.ts`。
 - **门禁随代码**：eslint + stylelint（令牌纪律）+ vitest（纯函数单测）+ `npm run build`
@@ -38,7 +38,7 @@
 
 ## 后果
 
-- 引入 Node 构建步骤：镜像构建多一个 stage；本地跑服务端前需在 webapp 构建一次
+- 引入 Node 构建步骤：镜像构建多一个 stage；本地跑服务端前需在 `server/web` 构建一次
   （开发用 Vite dev server 时代理到后端，不受影响）。
 - 换来类型完整性（接口形状漂移在 vue-tsc/schema 对账两层暴露）、纯函数单测、
   组件化与统一交互口径。
@@ -48,5 +48,5 @@
   钉子）由类型链取代：`client.GET('/api/v1/…')` 的路径字面量在 vue-tsc 处对 schema.d.ts
   校验，schema.d.ts 又被逐字节守卫锚回应用——URL 漂移在构建期即红。旧
   `test_web_styles.py` 的标记语义契约（内联样式、运行时几何只写自定义属性、动作列、
-  按钮组件体系、表格时刻、设备名单一实现、看板按 job 分组）迁到 webapp 的
+  按钮组件体系、表格时刻、设备名单一实现、看板按 job 分组）迁到网页端的
   `src/fitness.test.ts`。
