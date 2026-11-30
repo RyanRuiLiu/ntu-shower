@@ -3,14 +3,12 @@
  * ADR-0025 词表一致，只在「尚未施加 / 生效中 / 未在延长中」之间选。
  * 同一状态在状态行与结果区只使用这里的同一句话，避免措辞分叉。
  */
+import type { ResumeOutcome } from '@/api/types'
+
 export const HOLD_COPY = {
-  reading: '今晚延长服务：读取中…',
   none: '今晚延长服务：未设置',
   failed: '今晚延长服务：状态读取失败',
-  statusReadFailed: '今晚延长服务状态读取失败',
   notSelected: '今晚延长服务：未选择设备',
-  setting: '正在设置今晚延长服务…',
-  resuming: '正在恢复常规电源计划…',
   applied: (source: string, resumeAt: string, deadline: string, offline: string) =>
     `今晚延长服务：生效中（${source}）· 恢复时刻 ${resumeAt} · MCU 布防截止 ${deadline}${offline}`,
   arming: (source: string, offline: string) => `今晚延长服务：尚未施加（${source}）· 布防已写入，拨钟未完成${offline}`,
@@ -39,6 +37,6 @@ export const HOLD_COPY = {
     resumed: '已完成 · 已恢复常规电源计划',
     cancelled: '已完成 · 已取消尚未施加的今晚延长服务',
     'not-holding': '当前未在延长中，无需恢复',
-  } as Record<string, string>,
+  } satisfies Record<ResumeOutcome, string>,
   lock: '今晚延长服务已建立（含尚未施加）：不能修改时间或重启；先恢复计划，无法恢复时用调试终端执行。',
 }

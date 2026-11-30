@@ -17,6 +17,7 @@ export type LinkEventRow = components['schemas']['LinkEventRow']
 export type JobsStatus = components['schemas']['JobsStatus']
 export type JobStatus = components['schemas']['JobStatus']
 export type HoldStatus = components['schemas']['HoldStatus']
+export type ResumeOutcome = components['schemas']['ResumeOutcome']
 export type ScheduledAction = components['schemas']['ScheduledAction']
 
 /** 界面检视：按键与注入通道取请求模型的闭集，不手抄。 */

@@ -117,7 +117,7 @@ export const useHoldStore = defineStore('hold', {
         }
         this.current = null
         this.statusFailed = false
-        toast.show(HOLD_COPY.resumeOutcome[result.outcome] ?? result.outcome, result.outcome === 'not-holding' ? 'info' : 'success')
+        toast.show(HOLD_COPY.resumeOutcome[result.outcome], result.outcome === 'not-holding' ? 'info' : 'success')
       } catch (error) {
         // 失败重拉状态，让按钮与状态行保持真实
         await this.refresh()
