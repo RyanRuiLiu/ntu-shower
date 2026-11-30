@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { ConfigSpecView, ConfigValue } from '@/api/types'
+import { WEEKDAY_LABELS } from '@/shared/weekdays'
 
 /**
  * 配置控件：形态由登记表的 kind 决定（bool/int/text/time/weekdays/text_map），
@@ -24,15 +25,7 @@ const emit = defineEmits<{
 }>()
 
 /** 星期的唯一取值表：ISO 1=周一……7=周日。 */
-const WEEKDAY_OPTIONS = [
-  { value: '1', label: '周一' },
-  { value: '2', label: '周二' },
-  { value: '3', label: '周三' },
-  { value: '4', label: '周四' },
-  { value: '5', label: '周五' },
-  { value: '6', label: '周六' },
-  { value: '7', label: '周日' },
-]
+const WEEKDAY_OPTIONS = WEEKDAY_LABELS.map((label, index) => ({ value: String(index + 1), label }))
 
 const controlId = computed(() => `cfg-${props.spec.key}`)
 

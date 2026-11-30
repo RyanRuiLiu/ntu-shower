@@ -11,6 +11,7 @@ import type {
   VoiceSpecView,
 } from '@/api/types'
 import { problemText } from '@/shared/outcome'
+import { WEEKDAY_LABELS } from '@/shared/weekdays'
 import { useToastStore } from '@/stores/toast'
 import { api } from '@/api'
 import DeviceScopeEditor from '@/shared/DeviceScopeEditor.vue'
@@ -43,8 +44,6 @@ const timeWindows = ref<TimeWindow[]>([])
 const segments = ref<VoiceSegment[]>([])
 const volume = ref<number | null>(null)
 const enabled = ref(true)
-
-const WEEKDAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
 const phases = computed(() => [...new Set(props.events.map((item) => item.phase || '其它'))])
 
@@ -355,7 +354,7 @@ onUnmounted(stopPreview)
         >
           <div class="weekday-group">
             <label
-              v-for="(label, dayIndex) in WEEKDAYS"
+              v-for="(label, dayIndex) in WEEKDAY_LABELS"
               :key="label"
               class="weekday-option"
             >
