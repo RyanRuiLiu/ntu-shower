@@ -1,7 +1,6 @@
 /** API 面：视图只经这里出网，路径与参数由生成类型约束。 */
 import { client, unwrap } from './client'
 import type {
-  CommandAuditRecord,
   ConfigSpecCatalog,
   ConfigValue,
   DeviceConfigUpdateResult,
@@ -401,14 +400,5 @@ export const api = {
 
   async jobsStatus() {
     return unwrap(client.GET('/api/v1/jobs/status'))
-  },
-
-  async commandAudit(params: {
-    device_id?: string
-    action: string
-  }): Promise<CommandAuditRecord | null> {
-    return unwrap(client.GET('/api/v1/audit/commands', { params: { query: params as Query } })).then(
-      (rows) => rows[0] ?? null,
-    )
   },
 }
