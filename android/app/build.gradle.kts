@@ -257,6 +257,8 @@ dependencies {
     // 格式规则集（ktlint 规则镜像）：import 顺序/空白等格式强制，与服务端 ruff format 对位
     detektPlugins("dev.detekt:detekt-rules-ktlint-wrapper:2.0.0-alpha.6")
     testImplementation("junit:junit:4.13.2")
+    // 包结构的分层约束由架构测试执行（Konsist 官方库，仅测试期使用）。
+    testImplementation("com.lemonappdev:konsist:0.18.1")
     // 本地单测使用真实 org.json 实现（android.jar 内为抛异常的桩）
     testImplementation("org.json:json:20260814")
 }
