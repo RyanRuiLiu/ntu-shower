@@ -42,7 +42,6 @@ rules:
         - "*.yml"
         - "*.yaml"
         - "*.json"
-        - ".githooks/*"
     pattern-regex: >-
       [\x{1F000}-\x{1FAFF}]|[\x{2600}-\x{26FF}]|[\x{2700}-\x{27BF}]|[\x{2B00}-\x{2BFF}]|[\x{231A}-\x{231B}]|[\x{23E9}-\x{23FA}]|[\x{FE0F}\x{200D}]
 
@@ -68,7 +67,6 @@ rules:
         - "*.yml"
         - "*.yaml"
         - "*.json"
-        - ".githooks/*"
     pattern-regex: >-
       [\w./-]+\.md[`'"\s（）()]*[（(]?[`'"]*(§\d*|「\s*\d|\d+\.\d+|:\d+)
 
@@ -94,7 +92,6 @@ rules:
         - "*.yml"
         - "*.yaml"
         - "*.json"
-        - ".githooks/*"
     pattern-regex: '(STANDARDS\.md|docs/DECISIONS\.md|docs/glossary\.md|docs/testing\.md)'
 
   - id: stale-terminology

@@ -66,30 +66,34 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26.13.1"
       - name: Check commit messages
         if: github.event_name == 'pull_request'
-        run: |
-          range=$(git log --no-merges --format=%s "origin/${{ github.base_ref }}..HEAD")
-          if [ -z "$range" ]; then
-            exit 0
-          fi
-          status=0
-          while IFS= read -r subject; do
-            printf '%s' "$subject" > /tmp/commit-msg
-            if ! sh ../.githooks/commit-msg /tmp/commit-msg; then
-              status=1
-            fi
-          done <<< "$range"
-          exit $status
+        working-directory: ${{ github.workspace }}
+        run: >-
+          npx --yes
+          --package @commitlint/cli@21.3.0
+          --package @commitlint/config-conventional@21.3.0
+          commitlint
+          --from "${{ github.event.pull_request.base.sha }}"
+          --to "${{ github.event.pull_request.head.sha }}"
+          --verbose
       - name: Check pull request title
-        # dependabot 豁免：SHA→SHA bump 的机器标题结构性超过 72 字摘要上限，
+        # dependabot 豁免：SHA→SHA bump 的机器标题结构性超过 commitlint 的 header 上限，
         # 无法通过人工规范；其合并 subject 由合并时显式提供。
         if: github.event_name == 'pull_request' && !contains(github.event.pull_request.user.login, 'dependabot')
+        working-directory: ${{ github.workspace }}
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          printf '%s' "$PR_TITLE" > /tmp/commit-msg
-          sh ../.githooks/commit-msg /tmp/commit-msg
+        run: >-
+          printf '%s\n' "$PR_TITLE" |
+          npx --yes
+          --package @commitlint/cli@21.3.0
+          --package @commitlint/config-conventional@21.3.0
+          commitlint
+          --verbose
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: needs.changes.outputs.server == 'true'
         with:

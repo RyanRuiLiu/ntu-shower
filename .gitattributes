@@ -1,9 +1,8 @@
 # 跨平台换行符与二进制文件类型规范化（Git 官方推荐做法）
 * text=auto eol=lf
 
-# Shell 与 Git 钩子保持 LF
+# Shell 脚本保持 LF
 *.sh text eol=lf
-.githooks/** text eol=lf
 
 # Windows 专用脚本保持 CRLF
 *.bat text eol=crlf

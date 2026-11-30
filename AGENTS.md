@@ -27,7 +27,7 @@ AI 协作者的唯一入口。人类协作者从 [README.md](README.md) 开始�
 | 代码与配置不得引用已删除的文档或文档章节号 | `semgrep` | `.semgrep.yml` |
 | 行为、契约、时间轴、状态派生 | `pytest`，覆盖率下限 96% | `server/pyproject.toml` |
 | 三端契约一致：动作名、状态、配置键、原因码、版本形状 | `test_contract_sync.py` 逐字节比对生成物 | `server/tools/sync_contracts.py` |
-| 提交信息格式 | `.githooks/commit-msg`；CI 对 PR 内每个提交重跑 | `.githooks/commit-msg` |
+| 提交信息格式 | commitlint（`@commitlint/config-conventional`）；CI 对 PR 内每个提交重跑 | `commitlint.config.mjs` |
 | 依赖漏洞 | `pip-audit` | `.github/workflows/ci.yml` |
 | 网页端生产依赖漏洞 | `npm audit --omit=dev --audit-level=high` | `server/web/package.json`、`.github/workflows/ci.yml` |
 | 已入库的秘密 | `gitleaks`（全历史） | `.github/workflows/ci.yml` |

@@ -27,18 +27,17 @@
 克隆后执行一次：
 
 ```bash
-git config core.hooksPath .githooks
 git config core.autocrlf input
 git config pull.ff only
 git config fetch.prune true
 ```
 
-- `core.hooksPath` 启用 `.githooks/commit-msg`，按本文的提交类型校验提交信息。
+- 提交钩子由服务端虚拟环境中的 `pre-commit install` 安装，见「服务端开发」；不要再用 `core.hooksPath` 指向自定义目录。
 - `core.autocrlf input` 让工作区与索引都使用 LF，换行规则仍以 `.gitattributes` 为准。
 - `pull.ff only` 禁止拉取时生成合并提交，历史保持线性。
 - `fetch.prune true` 在拉取时清理远端已删除的分支。
 
-合并请求由 CI 对基线之后的每个提交与 PR 标题运行同一钩子；本地钩子可被 `--no-verify` 绕过，CI 不会。
+合并请求由 CI 用 commitlint 对基线之后的每个提交与 PR 标题运行同一套规则；本地钩子可被 `--no-verify` 绕过，CI 不会。
 
 ## 服务端开发
 
@@ -46,6 +45,7 @@ git config fetch.prune true
 cd server
 python -m venv .venv
 .venv/Scripts/pip install -r requirements-dev.txt
+.venv/Scripts/pre-commit install
 cp .env.example .env
 python -c "import secrets; print(secrets.token_urlsafe(32))"   # 填入 .env 的 SESSION_SECRET
 .venv/Scripts/alembic upgrade head
@@ -99,7 +99,7 @@ sh scripts/check.sh
 
 它依次执行：ruff format --check、ruff check、mypy --strict、lint-imports、semgrep（p/python + p/security-audit）、
 semgrep 项目规则（`.semgrep.yml`）、pytest + 覆盖率、oasdiff（与基线分支对比 OpenAPI 破坏性变更）、
-网页端 `npm run verify`（eslint、stylelint、vitest + 覆盖率、构建、OpenAPI 对账）、markdownlint。提交前由 pre-commit 自动执行同一脚本（`.githooks/pre-commit`）。
+网页端 `npm run verify`（eslint、stylelint、vitest + 覆盖率、构建、OpenAPI 对账）、markdownlint。提交前由 pre-commit 自动执行同一脚本（`.pre-commit-config.yaml` 的 `project-checks`）。
 
 设备端单独执行：
 
@@ -132,13 +132,13 @@ cd android
 | 项 | 规则 |
 |---|---|
 | 类型 | `feat`、`fix`、`docs`、`refactor`、`test`、`build`、`ci`、`chore`、`perf`、`style`、`revert` |
-| 范围 | 小写领域名，字符集 `[a-z0-9-]`（下划线与逗号不合钩子规则），例如 `server`、`web`、`android`、`protocol`、`deploy`、`docs` |
-| 摘要 | 中文，祈使式，说明“做了什么”，不超过 72 个字符，不以句号结尾 |
+| 范围 | 可选的领域名，写在括号内，例如 `server`、`web`、`android`、`protocol`、`deploy`、`docs` |
+| 摘要 | 中文，祈使式，说明“做了什么”；长度与标点由 commitlint 的 config-conventional 校验 |
 | 正文 | 说明“为什么”和“影响”，不逐行复述代码 |
-| 页脚 | `BREAKING CHANGE:`、`Refs:`、`Reviewed-by:` 等；破坏性变更必须标注 |
+| 页脚 | `BREAKING CHANGE:`、`Refs:`、`Reviewed-by:` 等；破坏性变更按 Conventional Commits 使用 `!` 或 `BREAKING CHANGE:` 页脚 |
 | 禁止 | 表情符号、无意义摘要、混合多个逻辑变更、提交生成物而不提交源 |
 
-摘要说明做了什么，正文说明为什么与影响；破坏性变更使用 `BREAKING CHANGE:` 页脚。
+摘要说明做了什么，正文说明为什么与影响；提交信息由 `commitlint.config.mjs`（extends `@commitlint/config-conventional`）校验。
 
 合并请求必须包含：
 
