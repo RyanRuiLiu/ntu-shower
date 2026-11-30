@@ -250,3 +250,122 @@ watch(
     </div>
   </div>
 </template>
+
+<style scoped>
+.door {
+  position: relative;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  transition: border-color var(--t-fast);
+}
+
+.door:hover {
+  border-color: var(--muted);
+}
+
+/* 状态由头部彩色药丸表达，不再另画左侧色条 */
+.door-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.door-no {
+  font-family: var(--font-mono);
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+
+.door-last-used {
+  margin-left: auto;
+  text-align: right;
+}
+
+.door-last-used .k {
+  display: block;
+  padding: 0;
+}
+
+.door-last-used .k,
+.door-last-used .v {
+  white-space: nowrap;
+}
+
+.door-last-used .v {
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+}
+
+/* ── 占用明细：两列网格；数值一律等宽，时间用正文色，正在走的时长用强调色 ── */
+.door-cert {
+  margin-top: var(--sp-2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-body);
+  letter-spacing: 0.3px;
+}
+
+.door-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px var(--sp-3);
+  margin-top: var(--sp-2);
+}
+
+.door-cell .k,
+.door-cell .v {
+  white-space: nowrap;
+}
+
+.door-cell .v {
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+}
+
+.door-cell .v.time {
+  color: var(--text);
+}
+
+.door-cell .v.live,
+.door-cell .v.running {
+  color: var(--accent);
+}
+
+.door-cell .v.warn {
+  color: var(--amber);
+}
+
+/* 状态刚变化的一次性闪现：底色脉冲一下再退去 */
+.door.flash {
+  animation: door-flash 900ms ease-out;
+}
+
+@keyframes door-flash {
+  0% {
+    background: var(--elevated);
+  }
+
+  100% {
+    background: var(--surface);
+  }
+}
+
+/* ── 水控行（管理可见）：徽章与按钮同行，按钮靠右 ── */
+.door-water {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-2);
+}
+
+.door-water .btn-row {
+  margin-left: auto;
+}
+
+.door-water + .door-grid {
+  margin-top: var(--sp-2);
+}
+</style>

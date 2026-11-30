@@ -9,7 +9,6 @@ import { COPY } from '@/shared/copy'
 import { useDoorsStore } from '@/stores/doors'
 import { useSessionStore } from '@/stores/session'
 import { KPI_STATES } from '../utils/doorState'
-import '../overview.css'
 
 /**
  * 概览：喷头状态的公开展示面（KPI 六格 + 喷头卡片墙）。
@@ -88,3 +87,81 @@ function retry() {
     </StateViews>
   </div>
 </template>
+
+<style scoped>
+.kpi {
+  display: grid;
+  /* auto-fit：卡片数固定为 6，空轨收缩后每行排满，右侧不留死区 */
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: var(--sp-3);
+}
+
+.kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.kpi-label {
+  color: var(--dim);
+  font-size: var(--fs-small);
+  font-weight: 500;
+}
+
+/* 数字与占比条共用卡片上的 tone 类着色 */
+.kpi-num {
+  color: var(--tone, var(--text));
+  font: 700 var(--fs-kpi) var(--font-mono);
+  line-height: var(--lh-tight);
+}
+
+.kpi-bar {
+  height: 3px;
+  margin-top: var(--sp-1);
+  overflow: hidden;
+  background: var(--elevated);
+  border-radius: var(--radius-xs);
+}
+
+.kpi-fill {
+  width: var(--ratio, 0);
+  height: 100%;
+  background: var(--tone, var(--text));
+  transition: width var(--t-med);
+}
+
+.tone-green {
+  --tone: var(--green);
+}
+
+.tone-blue {
+  --tone: var(--blue);
+}
+
+.tone-purple {
+  --tone: var(--purple);
+}
+
+.tone-amber {
+  --tone: var(--amber);
+}
+
+.tone-orange {
+  --tone: var(--orange);
+}
+
+.tone-gray {
+  --tone: var(--text);
+}
+
+/* ── 喷头卡片墙 ── */
+.doors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: var(--sp-3);
+}
+</style>
