@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { JobsStatus, ScheduledAction } from '@/api/types'
 import { api } from '@/api'
 import { deviceCell } from '@/composables/useDeviceCells'
@@ -20,6 +20,15 @@ import { fmtDateTime, fmtDuration, fmtFullDateTime } from '@/shared/time'
 const status = ref<JobsStatus | null>(null)
 const loadError = ref('')
 const loading = ref(true)
+/** 每个任务及其排定动作只分组一次，供表头倒计时与明细共用。 */
+const jobRows = computed(() => {
+  const data = status.value
+  if (!data) return []
+  return data.jobs.map((task) => {
+    const scheduled = data.scheduled.filter((row) => row.job === task.key)
+    return { task, scheduled, nextAt: scheduled.map((row) => row.at).sort()[0] }
+  })
+})
 /** 每秒跳动的服务端此刻：倒计时与"到点执行中"的判定都从它推导。 */
 const now = useServerNow()
 
@@ -39,10 +48,6 @@ function countdownText(at: string): string {
   const remaining = Math.round((Date.parse(at) - now.value) / 1000)
   if (remaining <= 0) return '到点执行中'
   return `${fmtDuration(remaining)}后`
-}
-
-function scheduledFor(data: JobsStatus, key: string): ScheduledAction[] {
-  return data.scheduled.filter((row) => row.job === key)
 }
 
 async function reload() {
@@ -120,7 +125,7 @@ function holdFlags(hold: JobsStatus['holds'][number]): string {
       </div>
       <template v-else-if="status">
         <div
-          v-for="task in status.jobs"
+          v-for="{ task, scheduled, nextAt } in jobRows"
           :key="task.key"
           class="job-section"
         >
@@ -134,11 +139,11 @@ function holdFlags(hold: JobsStatus['holds'][number]): string {
             </span>
             <span class="job-meta">名单 {{ task.students_count }} 人</span>
             <span
-              v-if="scheduledFor(status, task.key).length > 0"
+              v-if="nextAt"
               class="job-next"
             >
               下次执行
-              {{ countdownText(scheduledFor(status, task.key).map((row) => row.at).sort()[0]) }}
+              {{ countdownText(nextAt) }}
             </span>
           </div>
 
@@ -185,13 +190,13 @@ function holdFlags(hold: JobsStatus['holds'][number]): string {
 
           <template v-else>
             <div
-              v-if="scheduledFor(status, task.key).length === 0"
+              v-if="scheduled.length === 0"
               class="job-hint"
             >
               当前没有排定的动作
             </div>
             <div
-              v-for="row in scheduledFor(status, task.key)"
+              v-for="row in scheduled"
               :key="row.session_id"
               class="job-entry"
             >

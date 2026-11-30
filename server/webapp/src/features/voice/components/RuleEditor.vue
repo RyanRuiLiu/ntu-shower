@@ -62,7 +62,8 @@ const segmentHint = computed(() => {
   const missing = [...Array(10).keys()].filter((digit) => !digits.has(digit))
   if (missing.length) return `数字素材缺 ${missing.join('、')}；保存前请先上传。`
   if (hasDoor) {
-    const missingUnits = (props.spec.units ?? []).filter((unit) => !new Set(props.assets.filter((a) => a.unit).map((a) => a.unit)).has(unit))
+    const unitAssets = new Set(props.assets.filter((item) => item.unit).map((item) => item.unit))
+    const missingUnits = (props.spec.units ?? []).filter((unit) => !unitAssets.has(unit))
     if (missingUnits.length) return `单位素材缺 ${missingUnits.join('、')}；喷头号按数值念需要这些单位。`
   }
   return '喷头号按数值念；学号逐位念，结尾字母不发音。'

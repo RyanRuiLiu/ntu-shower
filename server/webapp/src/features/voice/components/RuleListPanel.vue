@@ -31,6 +31,8 @@ const toast = useToastStore()
 
 const WILDCARD = '*'
 
+const eventMap = computed(() => new Map(props.events.map((item) => [item.value, item])))
+
 const visible = computed(() => {
   if (!props.filter) return props.rules
   return props.rules.filter((rule) => rule.devices.includes(props.filter))
@@ -179,8 +181,8 @@ async function pickDevice(online: { device_id: string; name?: string }[]): Promi
                   v-for="value in rule.events"
                   :key="value"
                   class="badge badge-blue"
-                  :title="events.find((item) => item.value === value)?.description"
-                >{{ events.find((item) => item.value === value)?.label ?? value }}</span>
+                  :title="eventMap.get(value)?.description"
+                >{{ eventMap.get(value)?.label ?? value }}</span>
               </div>
               <div class="rule-time">
                 时段：{{ rule.time_summary || '不限' }}

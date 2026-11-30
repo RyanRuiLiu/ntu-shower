@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { VoiceDeliveryView, VoiceEventView } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import { PLACEHOLDER } from '@/shared/constants'
@@ -17,6 +18,7 @@ const props = defineProps<{
   events: VoiceEventView[]
 }>()
 
+const eventMap = computed(() => new Map<string, VoiceEventView>(props.events.map((item) => [item.value, item])))
 
 function badgeClass(status: string): string {
   if (status === 'pending') return 'badge-amber'
@@ -29,7 +31,7 @@ function badgeLabel(status: string): string {
 }
 
 function eventLabel(value: string): string {
-  return props.events.find((item) => item.value === value)?.label ?? value
+  return eventMap.value.get(value)?.label ?? value
 }
 </script>
 
@@ -78,7 +80,7 @@ function eventLabel(value: string): string {
             <td>
               <span
                 class="badge badge-blue"
-                :title="events.find((item2) => item2.value === item.event)?.description"
+                :title="eventMap.get(item.event)?.description"
               >{{ eventLabel(item.event) }}</span>
             </td>
             <td class="mono">

@@ -332,7 +332,7 @@ function detailEntries(row: Row): [string, unknown][] {
                   class="audit-row"
                   :class="{ 'is-selected': index === selectedIndex }"
                   :data-row="index"
-                  tabindex="0"
+                  :tabindex="index === (selectedIndex >= 0 ? selectedIndex : 0) ? 0 : -1"
                   @click="selectRow(index)"
                   @keydown="onTableKeydown"
                 >

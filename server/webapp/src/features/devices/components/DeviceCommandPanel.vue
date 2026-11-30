@@ -210,7 +210,7 @@ const currentLabel = computed(() => {
 watch(
   () => devices.deviceId,
   () => {
-    void hold.refresh()
+    if (session.active) void hold.refresh()
     execOutputVisible.value = false
     closeFreelist()
   },
@@ -222,7 +222,6 @@ watch(
   (active) => {
     if (active) void hold.refresh()
   },
-  { immediate: true },
 )
 </script>
 
