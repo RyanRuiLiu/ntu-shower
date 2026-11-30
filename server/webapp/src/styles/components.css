@@ -247,6 +247,13 @@ option {
   color: var(--muted);
 }
 
+/* 命令状态行：远程命令与调试通道共用。 */
+.cmd-status {
+  margin-top: var(--sp-2);
+  font-size: var(--fs-body);
+  color: var(--text);
+}
+
 .muted {
   color: var(--dim);
 }

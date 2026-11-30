@@ -1,0 +1,258 @@
+<script setup lang="ts">
+import { ArrowDown, ArrowUp } from 'lucide-vue-next'
+import { api } from '@/api'
+import { PLACEHOLDER } from '@/shared/constants'
+import { problemText } from '@/shared/outcome'
+import StateViews from '@/shared/StateViews.vue'
+import { promptModal } from '@/stores/modal'
+import { useDevicesStore } from '@/stores/devices'
+import { useSessionStore } from '@/stores/session'
+import { useToastStore } from '@/stores/toast'
+import { watch } from 'vue'
+
+/**
+ * 设备档案：清单、排序、重命名、信任与停用。
+ *
+ * 只负责"档案"这一件事；远程命令、调试通道、日志各有独立面板。
+ */
+const devices = useDevicesStore()
+const session = useSessionStore()
+const toast = useToastStore()
+
+async function rename(deviceId: string) {
+  const device = devices.runtime.find((item) => item.device_id === deviceId)
+  const name = await promptModal({
+    title: '重命名设备',
+    message: '显示名用于设备下拉与各处展示；设备 ID 不变。',
+    input: { initial: device?.name || '', placeholder: '设备名称' },
+  })
+  if (!name) return
+  try {
+    await api.patchDevice(deviceId, { name })
+    await devices.refreshRuntime()
+    toast.show('已重命名', 'success')
+  } catch (error) {
+    toast.show(problemText(error), 'error')
+  }
+}
+
+async function toggleTrust(deviceId: string) {
+  const device = devices.runtime.find((item) => item.device_id === deviceId)
+  try {
+    await api.patchDevice(deviceId, { trusted: !device?.trusted })
+    await devices.refreshRuntime()
+    toast.show(device?.trusted ? '已撤销信任' : '已授予信任', 'success')
+  } catch (error) {
+    toast.show(problemText(error), 'error')
+  }
+}
+
+async function toggleRetired(deviceId: string) {
+  const device = devices.runtime.find((item) => item.device_id === deviceId)
+  try {
+    await api.patchDevice(deviceId, { retired: !device?.retired })
+    await devices.refreshRuntime()
+    toast.show(device?.retired ? '已恢复' : '已停用，设备不会再上报数据', 'success')
+  } catch (error) {
+    toast.show(problemText(error), 'error')
+  }
+}
+
+/** 顺序只有一份（下拉、设备表、统计接口都按它排），每次调整都是"本地换位 + 整单保存"。 */
+async function moveDevice(deviceId: string, direction: 'up' | 'down') {
+  const ids = devices.runtime.map((item) => item.device_id)
+  const from = ids.indexOf(deviceId)
+  const to = direction === 'up' ? from - 1 : from + 1
+  if (from === -1 || to < 0 || to >= ids.length) return
+  ;[ids[from], ids[to]] = [ids[to], ids[from]]
+  try {
+    await api.saveDeviceOrder(ids)
+    // 清单顺序决定两份档案的渲染顺序：只刷 runtime 会沿用旧清单顺序，行位置不动
+    await devices.refresh()
+    await devices.refreshRuntime()
+  } catch (error) {
+    toast.show(problemText(error), 'error')
+  }
+}
+
+async function reloadAll() {
+  try {
+    await devices.refresh()
+  } catch (error) {
+    toast.show(problemText(error), 'error')
+  }
+  await devices.refreshRuntime().catch(() => {})
+}
+
+watch(
+  () => session.active,
+  (active) => {
+    if (active) void devices.refreshRuntime().catch(() => {})
+  },
+  { immediate: true },
+)
+</script>
+
+<template>
+  <section class="panel">
+    <div class="panel-head">
+      <span class="panel-title">设备档案</span>
+      <div class="panel-tools">
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          @click="reloadAll"
+        >
+          刷新
+        </button>
+      </div>
+    </div>
+    <div class="panel-body flush">
+      <StateViews
+        :status="devices.runtimeStatus"
+        :error-text="devices.runtimeError"
+        @retry="reloadAll"
+      >
+        <div
+          v-if="!session.active"
+          class="empty"
+        >
+          运维档案需要登录
+        </div>
+        <div
+          v-else-if="devices.runtime.length === 0"
+          class="empty"
+        >
+          暂无设备接入
+        </div>
+        <div
+          v-else
+          class="table-scroll device-table-scroll"
+        >
+          <table
+            class="table"
+          >
+            <thead>
+              <tr>
+                <th>设备</th>
+                <th>应用版本</th>
+                <th>系统版本</th>
+                <th>状态</th>
+                <th>信任</th>
+                <th>设备动作</th>
+                <th>顺序</th>
+                <th class="col-actions">
+                  操作
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(device, index) in devices.runtime"
+                :key="device.device_id"
+                :data-id="device.device_id"
+              >
+                <td>
+                  <div class="nowrap">
+                    {{ device.name || PLACEHOLDER }}
+                  </div>
+                  <code class="nowrap">{{ device.device_id }}</code>
+                </td>
+                <td class="mono">
+                  {{ device.app_version }} <span class="muted">({{ device.version_code }})</span>
+                </td>
+                <td class="mono">
+                  {{ device.os_version }}
+                </td>
+                <td>
+                  <span
+                    class="badge"
+                    :class="device.online ? 'badge-green' : 'badge-red'"
+                  >
+                    {{ device.online ? '在线' : '离线' }}
+                  </span>
+                </td>
+                <td>
+                  <span
+                    class="badge"
+                    :class="device.trusted ? 'badge-green' : 'badge-amber'"
+                  >
+                    {{ device.trusted ? '已信任' : '未信任' }}
+                  </span>
+                  <span
+                    v-if="device.retired"
+                    class="badge badge-red"
+                  >已停用</span>
+                </td>
+                <td
+                  class="mono"
+                  :title="(device.capabilities || []).join(', ')"
+                >
+                  {{ (device.capabilities || []).length > 0 ? device.capabilities.length : '未声明' }}
+                </td>
+                <td class="mono">
+                  {{ index + 1 }}
+                </td>
+                <td class="col-actions">
+                  <div class="btn-row">
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm"
+                      :disabled="index === 0"
+                      @click="moveDevice(device.device_id, 'up')"
+                    >
+                      <ArrowUp
+                        :size="14"
+                        aria-hidden="true"
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm"
+                      :disabled="index === devices.runtime.length - 1"
+                      @click="moveDevice(device.device_id, 'down')"
+                    >
+                      <ArrowDown
+                        :size="14"
+                        aria-hidden="true"
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm"
+                      @click="rename(device.device_id)"
+                    >
+                      重命名
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm"
+                      @click="toggleTrust(device.device_id)"
+                    >
+                      {{ device.trusted ? '撤销信任' : '授予信任' }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm"
+                      @click="toggleRetired(device.device_id)"
+                    >
+                      {{ device.retired ? '恢复' : '停用' }}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </StateViews>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+/* 设备多时表内滚动：远程命令与日志面板不被推到列表底部 */
+.device-table-scroll {
+  max-height: 50vh;
+  overflow: auto;
+}
+</style>
