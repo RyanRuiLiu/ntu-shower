@@ -39,12 +39,10 @@ from app.core.problems import (
     ApiProblemError,
 )
 from app.db.deps import get_db
-from app.modules.devices import crud as devices_crud
-
-from . import crud
-from .dependencies import caller
-from .permissions import ALL_SCOPES, SCOPE_LABELS
-from .schemas import (
+from app.modules.auth import crud
+from app.modules.auth.dependencies import caller
+from app.modules.auth.permissions import ALL_SCOPES, SCOPE_LABELS
+from app.modules.auth.schemas import (
     KeyCreate,
     KeyIssued,
     KeyUpdate,
@@ -58,6 +56,7 @@ from .schemas import (
     UserUpdate,
     UserView,
 )
+from app.modules.device import crud as devices_crud
 
 #: 会话通道：登录、注销、当前账号。Cookie 的签名、下发与注销由 SessionMiddleware 承担。
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
@@ -121,7 +120,7 @@ def list_users(session: Session = Depends(get_db)) -> UserCatalog:
 @admin_router.post("", response_model=UserView, summary="登记用户")
 def create_user(req: UserCreate, session: Session = Depends(get_db)) -> UserView:
     """登记一个用户。username 与既有用户重名时整体拒绝（编辑请用 PUT）。"""
-    if crud.find_row(session, req.username) is not None:
+    if crud.get_row(session, req.username) is not None:
         raise ApiProblemError(VALIDATION_FAILED, "该用户名已存在，编辑请用 PUT")
     user = crud.create_user(session, req.username, req.name, req.password)
     log_event("INFO", "auth.user-created", "用户已登记", username=req.username)
@@ -152,8 +151,8 @@ def delete_user(username: str, caller: Caller = Depends(caller), session: Sessio
 @admin_router.post("/{username}/keys", response_model=KeyIssued, summary="签发密钥")
 def issue_key(username: str, req: KeyCreate, session: Session = Depends(get_db)) -> KeyIssued:
     """为用户签发一枚密钥：权限集与设备作用域均附于密钥，明文仅出现一次。"""
-    _validated_scopes(req.scopes)
-    _validated_device_scope(session, req.device_scope)
+    _validate_scopes(req.scopes)
+    _validate_device_scope(session, req.device_scope)
     issued = crud.issue_key(session, username, req.name, req.scopes, req.device_scope)
     if issued is None:
         raise ApiProblemError(USER_NOT_FOUND, username)
@@ -165,7 +164,7 @@ def issue_key(username: str, req: KeyCreate, session: Session = Depends(get_db))
 @admin_router.get("/{username}/keys", response_model=UserKeys, summary="用户的密钥清单")
 def list_keys(username: str, session: Session = Depends(get_db)) -> UserKeys:
     """该用户的全部密钥（含已吊销：吊销历史本身即为需要保留的事实）。"""
-    if crud.find_row(session, username) is None:
+    if crud.get_row(session, username) is None:
         raise ApiProblemError(USER_NOT_FOUND, username)
     return UserKeys(keys=[KeyView(**key) for key in crud.list_keys(session, username)])
 
@@ -174,10 +173,10 @@ def list_keys(username: str, session: Session = Depends(get_db)) -> UserKeys:
 def update_key(username: str, key_id: int, req: KeyUpdate, session: Session = Depends(get_db)) -> KeyView:
     """编辑密钥：名称、权限集与设备作用域，令牌不变，下一次请求即生效（Stripe RAK 形态）。"""
     if req.scopes is not None:
-        _validated_scopes(req.scopes)
+        _validate_scopes(req.scopes)
     if req.device_scope is not None:
-        _validated_device_scope(session, req.device_scope)
-    key = crud.find_key(session, username, key_id)
+        _validate_device_scope(session, req.device_scope)
+    key = crud.get_key(session, username, key_id)
     if key is None:
         raise ApiProblemError(KEY_NOT_FOUND, f"{username}/{key_id}")
     if key["revoked_at"]:
@@ -196,7 +195,7 @@ def revoke_key(username: str, key_id: int, session: Session = Depends(get_db)) -
     return Response(status_code=204)
 
 
-def _validated_scopes(scopes: list[str]) -> None:
+def _validate_scopes(scopes: list[str]) -> None:
     """权限集必须在字典里，且不能为空（空集与未授权没有区别）。"""
     if not scopes:
         raise ApiProblemError(VALIDATION_FAILED, "至少选择一个权限")
@@ -205,7 +204,7 @@ def _validated_scopes(scopes: list[str]) -> None:
         raise ApiProblemError(UNKNOWN_SCOPE, f"未知权限：{unknown}")
 
 
-def _validated_device_scope(session: Session, device_scope: list[str]) -> None:
+def _validate_device_scope(session: Session, device_scope: list[str]) -> None:
     """作用域里的设备必须真实存在：写错的授权永远执行不了。"""
     known = {record["device_id"] for record in devices_crud.list_all(session)}
     unknown = sorted(set(device_scope) - known - {"*"})

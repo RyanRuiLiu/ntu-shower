@@ -11,8 +11,7 @@ from collections.abc import Sequence
 from app.db.session import session_scope
 from app.modules.config import store as config_store
 from app.modules.config.schemas import ConfigPushNotice
-
-from . import actions as device_actions
+from app.modules.device import commands as device_actions
 
 
 async def on_config_change(revision: int, device_ids: Sequence[str]) -> list[ConfigPushNotice]:

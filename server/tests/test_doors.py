@@ -11,7 +11,7 @@ from tests import device_link, door_link, frames
 from app.contracts import DoorState
 from app.core import device_clock
 from app.core.clock import rfc3339_after
-from app.modules.doors import service
+from app.modules.door import service
 
 
 def _door(door_no: int, **overrides: object) -> dict[str, Any]:
@@ -637,7 +637,7 @@ def test_every_door_state_has_a_label() -> None:
     枚举与文案现在分居 models 与 doors.schemas 两处，这条测试守住原来的
     "加状态不忘文案"：漏一个，state_label 会 KeyError。
     """
-    from app.modules.doors.schemas import state_label
+    from app.modules.door.schemas import state_label
 
     for state in DoorState:
         assert state_label(state)

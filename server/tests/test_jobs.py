@@ -11,8 +11,8 @@ from fastapi.testclient import TestClient
 
 from app.contracts import HoldSource
 from app.modules.config.spec import SPECS_BY_KEY, ConfigKind, ConfigScope
-from app.modules.jobs.spec import _TITLES, JOBS
-from app.modules.sessions import decision
+from app.modules.job.spec import _TITLES, JOBS
+from app.modules.session import policies
 
 CERT_NO = "9999000001"
 
@@ -21,19 +21,19 @@ CERT_NO = "9999000001"
 
 
 def test_job_keys_are_derived_from_the_decision_table() -> None:
-    """前三个任务的键与 `sessions/decision.py` 的判据表逐字相同。
+    """前三个任务的键与 `session/policies.py` 的判据表逐字相同。
 
     它们是从那张表派生的。这条防的是"派生被改回手抄"之后两边各自漂——判据按 A 判、
     看板按 B 显示，表现是"开关开了却不生效"，而库里看不出任何异常。
     """
-    decision_keys = {spec.key for spec in decision.JOBS}
+    decision_keys = {spec.key for spec in policies.JOBS}
     entries = {key: (enabled, students) for key, enabled, students in JOBS}
     outside = set(entries) - decision_keys
 
     assert outside == {"power"}, "判据表里没有的只该是它——它的判据是设备级的"
 
     for key, enabled_key, students_key in JOBS:
-        source = next(item for item in decision.JOBS if item.key == key) if key in decision_keys else None
+        source = next(item for item in policies.JOBS if item.key == key) if key in decision_keys else None
         if source is None:
             continue
         assert enabled_key == source.enabled_key
@@ -59,7 +59,7 @@ def test_job_config_keys_exist_are_server_scoped_and_of_the_right_kind() -> None
 
 def test_power_is_not_in_the_decision_table() -> None:
     """它不在判据表里是有意的：它的判据是设备级的，塞进去要放一个不成立的形状。"""
-    assert "power" not in {spec.key for spec in decision.JOBS}
+    assert "power" not in {spec.key for spec in policies.JOBS}
     entries = {key: (enabled, students) for key, enabled, students in JOBS}
     assert entries["power"] == ("hold_enabled", "hold_students")
 
@@ -105,7 +105,7 @@ def test_status_reports_tasks_holds_and_scheduled(
 def test_status_includes_the_holding_device(client: TestClient, admin_headers: dict[str, str], fresh_db: str) -> None:
     """hold 中的设备是"哪台设备钟是偏置着的"唯一可见面：表里有状态，看板就报。"""
     from app.db.session import session_scope
-    from app.modules.devices import crud as devices_store
+    from app.modules.device import crud as devices_store
 
     started_at = datetime(2026, 10, 5, 15, 49, 30, tzinfo=UTC)
     with session_scope() as session:

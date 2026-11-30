@@ -17,8 +17,7 @@ from app.core.clock import format_rfc3339
 from app.core.passwords import hash_password, needs_rehash, verify_password
 from app.core.tokens import generate_token, hash_token
 from app.db.base import utcnow
-
-from .models import ApiKey, User
+from app.modules.auth.models import ApiKey, User
 
 #: 密钥前缀：完整密钥 = 前缀 + 43 字符 URL-safe 随机串。GitHub 官方的
 #: github_pat_ 与 GitLab 的 glpat_ 同型——任何场景下看一眼就知道这把钥属于
@@ -55,12 +54,12 @@ def key_view(row: ApiKey) -> KeyRecord:
 # ── 用户 ──
 
 
-def find_row(session: Session, username: str) -> User | None:
+def get_row(session: Session, username: str) -> User | None:
     return session.scalars(select(User).where(User.username == username)).one_or_none()
 
 
-def find_user(session: Session, username: str) -> UserRecord | None:
-    row = find_row(session, username)
+def get_user(session: Session, username: str) -> UserRecord | None:
+    row = get_row(session, username)
     return user_view(row) if row is not None else None
 
 
@@ -84,7 +83,7 @@ def update_user(
     password: str | None = None,
 ) -> UserRecord | None:
     """编辑用户：只改传了的字段。禁用即时生效——守卫每请求查库，无缓存可绕。"""
-    row = find_row(session, username)
+    row = get_row(session, username)
     if row is None:
         return None
     if name is not None:
@@ -99,7 +98,7 @@ def update_user(
 
 def delete_user(session: Session, username: str) -> bool:
     """删除用户（名下密钥随 ORM 关系一并删除）。不存在返回 False。"""
-    row = find_row(session, username)
+    row = get_row(session, username)
     if row is None:
         return False
     session.delete(row)
@@ -109,7 +108,7 @@ def delete_user(session: Session, username: str) -> bool:
 
 def authenticate(session: Session, username: str, password: str, now: datetime | None = None) -> UserRecord | None:
     """校验口令。用户不存在与口令错误返回同一个 None，避免账号枚举。"""
-    row = find_row(session, username)
+    row = get_row(session, username)
     if row is None or row.disabled or row.hashed_password is None:
         return None
     if not verify_password(row.hashed_password, password):
@@ -132,7 +131,7 @@ def issue_key(
     默认永不过期（GitHub 官方允许 infinite lifetime；Stripe 密钥默认长期）：
     生命周期只有「签发 → 吊销」两态，长期不换是设计内的正常状态。
     """
-    row = find_row(session, username)
+    row = get_row(session, username)
     if row is None:
         return None
     token = KEY_PREFIX + generate_token()
@@ -166,7 +165,7 @@ def revoke_key(session: Session, username: str, key_id: int) -> bool:
     return True
 
 
-def find_key(session: Session, username: str, key_id: int) -> KeyRecord | None:
+def get_key(session: Session, username: str, key_id: int) -> KeyRecord | None:
     row = session.scalars(select(ApiKey).join(User).where(User.username == username, ApiKey.id == key_id)).one_or_none()
     return key_view(row) if row is not None else None
 
@@ -208,9 +207,9 @@ __all__: list[str] = [
     "authenticate",
     "create_user",
     "delete_user",
-    "find_key",
-    "find_row",
-    "find_user",
+    "get_key",
+    "get_row",
+    "get_user",
     "issue_key",
     "key_view",
     "list_keys",

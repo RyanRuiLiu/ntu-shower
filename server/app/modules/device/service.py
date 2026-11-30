@@ -19,9 +19,8 @@ from app.core.clock import now_rfc3339, parse_rfc3339
 from app.core.connections import manager
 from app.core.problems import DEVICE_NOT_FOUND, ApiProblemError
 from app.db.base import utcnow
-
-from . import crud
-from .schemas import DeviceFacts, DeviceRecord, DeviceSummary
+from app.modules.device import crud
+from app.modules.device.schemas import DeviceFacts, DeviceRecord, DeviceSummary
 
 
 def get_device(session: Session, device_id: str) -> DeviceRecord | None:

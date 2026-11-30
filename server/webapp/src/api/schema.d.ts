@@ -835,7 +835,7 @@ export interface paths {
          * 接口调用审计
          * @description 接口调用审计。
          */
-        get: operations["list_calls_endpoint_api_v1_audit_calls_get"];
+        get: operations["list_calls_api_v1_audit_calls_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -855,7 +855,7 @@ export interface paths {
          * 命令审计
          * @description 命令级审计：参数、结果与设备回报（与 calls 以 trace_id 关联）。
          */
-        get: operations["list_commands_endpoint_api_v1_audit_commands_get"];
+        get: operations["list_commands_api_v1_audit_commands_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -875,7 +875,7 @@ export interface paths {
          * 后台任务审计
          * @description 后台任务审计：自动化任务以谁的名义执行了何种操作及其依据（与 commands 按时间对照）。
          */
-        get: operations["list_job_runs_endpoint_api_v1_audit_job_runs_get"];
+        get: operations["list_job_runs_api_v1_audit_job_runs_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1369,7 +1369,7 @@ export interface components {
          *
          *     列即 api_call 表的列；可空字段对应"本行没有该事实"（如匿名调用没有 actor）。
          *     `request_body`/`response_body` 是 JSON 体原文（业主裁定如实落库），数据重型
-         *     响应为占位说明（见 audit_middleware.store_body）。
+         *     响应为占位说明（见 infrastructure/audit.store_body）。
          */
         ApiCallRecord: {
             /** Requested At */
@@ -5604,7 +5604,7 @@ export interface operations {
             };
         };
     };
-    list_calls_endpoint_api_v1_audit_calls_get: {
+    list_calls_api_v1_audit_calls_get: {
         parameters: {
             query?: {
                 /** @description 按调用方类型过滤 */
@@ -5655,7 +5655,7 @@ export interface operations {
             };
         };
     };
-    list_commands_endpoint_api_v1_audit_commands_get: {
+    list_commands_api_v1_audit_commands_get: {
         parameters: {
             query?: {
                 limit?: number;
@@ -5706,7 +5706,7 @@ export interface operations {
             };
         };
     };
-    list_job_runs_endpoint_api_v1_audit_job_runs_get: {
+    list_job_runs_api_v1_audit_job_runs_get: {
         parameters: {
             query?: {
                 limit?: number;

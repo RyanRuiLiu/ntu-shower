@@ -33,9 +33,8 @@ from app.core.message_types import CONFIG_UPDATE, DEVICE_COMMAND
 from app.core.problems import SERVER_OVERLOADED, ApiProblemError
 from app.core.protocol import JsonObject
 from app.db.base import utcnow
+from app.modules.device import service as devices_service
 from app.persistence import audit as command_audit
-
-from . import service as devices_service
 
 DEFAULT_TIMEOUT_S = 30.0
 

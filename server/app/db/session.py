@@ -18,7 +18,7 @@ from contextlib import contextmanager
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from .engine import create_db_engine
+from app.db.engine import create_db_engine
 
 
 class Database:

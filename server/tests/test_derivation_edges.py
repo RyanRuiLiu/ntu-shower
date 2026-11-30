@@ -19,7 +19,7 @@ from tests import door_link
 
 from app.core import device_clock
 from app.core.clock import shift_rfc3339
-from app.modules.doors import service
+from app.modules.door import service
 
 T0 = "2026-09-30T12:00:00.000Z"
 T1 = "2026-09-30T12:01:00.000Z"

@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from tests import door_link
 
-from app.modules.doors import service
+from app.modules.door import service
 
 T0 = "2026-09-30T12:00:00.000Z"
 T1 = "2026-09-30T12:01:00.000Z"

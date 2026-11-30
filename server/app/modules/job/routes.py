@@ -13,15 +13,14 @@ from typing import cast
 from fastapi import APIRouter, Depends, Security
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import caller
 from app.core.errors import problem_responses
 from app.db.deps import get_db
+from app.modules.auth.dependencies import caller
 from app.modules.config import store as config_store
+from app.modules.job import schemas
+from app.modules.job.spec import _TITLES, JOBS
 from app.modules.power import service as power_service
-from app.modules.sessions import scheduler as sessions_scheduler
-
-from . import schemas
-from .spec import _TITLES, JOBS
+from app.modules.session import scheduler as sessions_scheduler
 
 admin_router = APIRouter(
     prefix="/api/v1/jobs",

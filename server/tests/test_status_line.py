@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from tests import device_link, door_link, frames
 
 from app.core.connections import manager
-from app.modules.devices import service as devices_service
+from app.modules.device import service as devices_service
 from app.modules.status_line import service as status_line_service
 
 
@@ -42,7 +42,7 @@ def _report(device_id: str, doors: list[dict[str, Any]]) -> None:
 
 def _register(device_id: str, name: str, *, trusted: bool = True) -> None:
     from app.db.base import utcnow
-    from app.modules.devices import crud as devices_store
+    from app.modules.device import crud as devices_store
 
     with device_link.db() as session:
         devices_store.register(

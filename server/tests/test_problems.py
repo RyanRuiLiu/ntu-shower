@@ -66,7 +66,7 @@ def test_unhandled_exception_returns_500_and_logs_the_trace(monkeypatch: pytest.
     from fastapi.testclient import TestClient
 
     from app.core.errors import install_error_handlers
-    from app.modules.doors import service as doors_service
+    from app.modules.door import service as doors_service
 
     events: list[dict[str, object]] = []
     monkeypatch.setattr(

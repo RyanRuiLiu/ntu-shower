@@ -20,9 +20,9 @@ from app.core.clock import now_rfc3339
 from app.core.problems import INVALID_VOICE_RULE, ApiProblemError
 from app.db.base import utcnow
 from app.db.session import session_scope
-from app.modules.devices import actions as device_actions
-from app.modules.devices import service as devices_service
-from app.modules.doors.events import DoorEvent, DoorEventKind
+from app.modules.device import commands as device_actions
+from app.modules.device import service as devices_service
+from app.modules.door.events import DoorEvent, DoorEventKind
 from app.modules.voice import audio, matching, schemas, service
 from app.modules.voice import crud as repository
 
@@ -1582,7 +1582,7 @@ def test_dispatch_uses_device_reported_local_time(fresh_db: str, monkeypatch: py
 
     device_link.register_trusted_device("dev-voice")
     from app.db.session import session_scope
-    from app.modules.devices import service as devices_service
+    from app.modules.device import service as devices_service
 
     with session_scope() as session:
         devices_service.record_device_status(session, "dev-voice", "23:58", "10:55", 480, 20, 5, 5)

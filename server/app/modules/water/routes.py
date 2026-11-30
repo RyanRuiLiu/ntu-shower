@@ -31,14 +31,13 @@
 from fastapi import APIRouter, Depends, Security
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import caller, device_scope_guard
 from app.contracts import CommandOutcome
 from app.core import actions
 from app.core.errors import problem_responses
 from app.db.deps import get_db
-from app.modules.devices.dependencies import device_action
-
-from .schemas import WaterDoorRequest
+from app.modules.auth.dependencies import caller, device_scope_guard
+from app.modules.device.dependencies import device_action
+from app.modules.water.schemas import WaterDoorRequest
 
 #: 一次授权/断水是板子 TCP 请求-响应；一次状态是 F4 B1 + F4 B3 两次短连接。
 #: 设备端每步读 3 秒上限（状态是 B1+B3 两次短连接），服务端留整条动作的余量；

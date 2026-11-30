@@ -20,8 +20,8 @@ from app.contracts import DeviceLogKind, DeviceRecord, HoldSource, LinkEvent
 from app.core.clock import format_rfc3339
 from app.core.tokens import generate_token, hash_token
 from app.db.base import utcnow
-from app.modules.devices.models import Device, DeviceCredential, DeviceLinkEvent, DeviceLog
-from app.modules.devices.schemas import DeviceFacts
+from app.modules.device.models import Device, DeviceCredential, DeviceLinkEvent, DeviceLog
+from app.modules.device.schemas import DeviceFacts
 
 LOG_KEEP = 5
 

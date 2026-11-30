@@ -11,13 +11,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Security
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import caller, device_scope_filter
 from app.contracts import ActorKind
 from app.core.errors import problem_responses
 from app.db.deps import get_db
 from app.modules.audit.schemas import CommandAuditRecord, JobRun
+from app.modules.auth.dependencies import caller, device_scope_filter
 from app.persistence import audit as command_audit
-from app.persistence.api_calls import ApiCallRecord, list_calls
+from app.persistence.api_calls import ApiCallRecord
+from app.persistence.api_calls import list_calls as list_api_calls
 
 admin_router = APIRouter(
     prefix="/api/v1",
@@ -28,16 +29,16 @@ admin_router = APIRouter(
 
 
 @admin_router.get("/audit/calls", summary="接口调用审计")
-def list_calls_endpoint(
+def list_calls(
     actor_kind: Annotated[ActorKind | None, Query(description="按调用方类型过滤")] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[ApiCallRecord]:
     """接口调用审计。"""
-    return list_calls(actor_kind=actor_kind, limit=limit)
+    return list_api_calls(actor_kind=actor_kind, limit=limit)
 
 
 @admin_router.get("/audit/commands", summary="命令审计")
-def list_commands_endpoint(
+def list_commands(
     device_id: str | None = Depends(device_scope_filter),
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     session: Session = Depends(get_db),
@@ -47,7 +48,7 @@ def list_commands_endpoint(
 
 
 @admin_router.get("/audit/job-runs", summary="后台任务审计")
-def list_job_runs_endpoint(
+def list_job_runs(
     device_id: str | None = Depends(device_scope_filter),
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     session: Session = Depends(get_db),

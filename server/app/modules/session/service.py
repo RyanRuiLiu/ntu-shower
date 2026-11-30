@@ -10,7 +10,6 @@ devices.actions：那是设备 I/O，不属于任何单个业务功能。
 
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import require_trusted_online_device
 from app.contracts import CommandOutcome
 from app.core import actions
 from app.core.config import settings
@@ -21,9 +20,10 @@ from app.core.problems import (
     NO_OCCUPIED_DOOR,
     ApiProblemError,
 )
-from app.modules.devices import actions as device_actions
-from app.modules.doors import service as doors_service
-from app.modules.sessions.schemas import AssignRequest, SettleRequest
+from app.modules.auth.dependencies import require_trusted_online_device
+from app.modules.device import commands as device_actions
+from app.modules.door import service as doors_service
+from app.modules.session.schemas import AssignRequest, SettleRequest
 
 
 def _require_assignable_door(session: Session, device_id: str, door_no: int) -> None:

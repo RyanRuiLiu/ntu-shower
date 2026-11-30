@@ -1,9 +1,10 @@
 """审计横切层：api_call、command_audit、job_run 三张表的模型与存取。
 
 审计是横切基础设施，不是业务模块：写入方是全部模块与网关生命周期，读取方是
-audit 域的只读出口。三张表都是只追加的时间序列，因此每条都有时刻列与索引；
+audit 域的只读出口。本模块保留 CommandAudit 与 JobRun 两张表；ApiCall 的模型在
+models.py、写入与查询在 api_calls.py。三张表都是只追加的时间序列，因此每条都有时刻列与索引；
 保留期统一单一数值（全部表跟随 audit_retention_days，登记与执行见
-app/retention.py 的 RETENTIONS 与
+app/infrastructure/retention.py 的 RETENTIONS 与
 api_calls.prune）。设备网关的连接与断开事实的唯一出处是 devices 的
 device_link_events，本表不重复记录（同一事实一处）。
 
@@ -27,31 +28,7 @@ from app.core.clock import format_rfc3339
 from app.core.logging import log_event
 from app.db.base import Base, CreatedAtMixin, UtcDateTime, enum_column, utcnow
 from app.db.session import session_scope
-
-
-class ApiCall(CreatedAtMixin, Base):
-    """一次 HTTP 调用的审计行，保留期随 audit_retention_days（统一单一旋钮）。"""
-
-    __tablename__ = "api_calls"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    requested_at: Mapped[datetime] = mapped_column(UtcDateTime, index=True)
-    request_id: Mapped[str] = mapped_column(String(64), default="")
-    trace_id: Mapped[str] = mapped_column(String(64), default="", index=True)
-    actor_kind: Mapped[ActorKind] = mapped_column(enum_column(ActorKind, "actor_kind"))
-    actor: Mapped[str] = mapped_column(String(64), default="")
-    client_ip: Mapped[str | None] = mapped_column(String(45), default=None)
-    user_agent: Mapped[str | None] = mapped_column(String(255), default=None)
-    method: Mapped[str] = mapped_column(String(8))
-    path: Mapped[str] = mapped_column(String(255))
-    query: Mapped[str | None] = mapped_column(String(512), default=None)
-    #: 原文，不解析：非 JSON 请求体也要能存
-    request_body: Mapped[str | None] = mapped_column(Text, default=None)
-    status_code: Mapped[int] = mapped_column(Integer)
-    duration_ms: Mapped[int] = mapped_column(Integer)
-    problem_type: Mapped[str | None] = mapped_column(String(64), default=None)
-    detail: Mapped[str | None] = mapped_column(Text, default=None)
-    response_body: Mapped[str | None] = mapped_column(Text, default=None)
+from app.persistence.models import ApiCall
 
 
 class CommandAudit(CreatedAtMixin, Base):

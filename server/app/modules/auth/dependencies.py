@@ -26,9 +26,9 @@
 
 ## 会话生命周期（OWASP Session CS 的三项机制，全部服务端强制）
 
-- 空闲超时：Cookie `max_age = session_idle_seconds`，浏览器弃 + 签名端拒；
+- 空闲超时：Cookie `max_age = session_idle_s`，浏览器弃 + 签名端拒；
 - renewal：使用中每过 RENEW_AFTER_S 重签一次 Cookie，活跃用户不因空闲超时掉线；
-- 绝对超时：距首次登录超过 `session_absolute_seconds` 即失效，服务端以
+- 绝对超时：距首次登录超过 `session_absolute_s` 即失效，服务端以
   `first_iat` 强制。
 """
 
@@ -53,10 +53,9 @@ from app.core.problems import (
 )
 from app.core.tokens import extract_bearer
 from app.db.deps import get_db
-from app.modules.devices import crud as devices_crud
-
-from . import crud
-from .permissions import SCOPE_LABELS, Scope, scopes_satisfied
+from app.modules.auth import crud
+from app.modules.auth.permissions import SCOPE_LABELS, Scope, scopes_satisfied
+from app.modules.device import crud as devices_crud
 
 #: 使用中的会话每过这么久重签一次 Cookie（滑动续期）。1 天：活跃用户无感续期，
 #: 空闲超过 idle 的会话由 Cookie 寿命保证过期。
@@ -87,7 +86,7 @@ def _session_renew(request: Request) -> bool:
         request.session["first_iat"] = now
         request.session["iat"] = now
         return True
-    if now - first > settings.session_absolute_seconds:
+    if now - first > settings.session_absolute_s:
         request.session.clear()
         return False
     if now - request.session.get("iat", first) > RENEW_AFTER_S:
@@ -105,7 +104,7 @@ def current_user(request: Request, session: Session = Depends(get_db)) -> UserRe
         return None
     if not _session_renew(request):
         return None
-    user = crud.find_user(session, username)
+    user = crud.get_user(session, username)
     if user is None or user["disabled"]:
         return None
     return user

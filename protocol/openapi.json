@@ -3688,7 +3688,7 @@
     ],
     "summary": "接口调用审计",
     "description": "接口调用审计。",
-    "operationId": "list_calls_endpoint_api_v1_audit_calls_get",
+    "operationId": "list_calls_api_v1_audit_calls_get",
     "security": [
      {
       "ntu_shower_auth": [
@@ -3738,7 +3738,7 @@
          "items": {
           "$ref": "#/components/schemas/ApiCallRecord"
          },
-         "title": "Response List Calls Endpoint Api V1 Audit Calls Get"
+         "title": "Response List Calls Api V1 Audit Calls Get"
         }
        }
       }
@@ -3783,7 +3783,7 @@
     ],
     "summary": "命令审计",
     "description": "命令级审计：参数、结果与设备回报（与 calls 以 trace_id 关联）。",
-    "operationId": "list_commands_endpoint_api_v1_audit_commands_get",
+    "operationId": "list_commands_api_v1_audit_commands_get",
     "security": [
      {
       "ntu_shower_auth": [
@@ -3833,7 +3833,7 @@
          "items": {
           "$ref": "#/components/schemas/CommandAuditRecord"
          },
-         "title": "Response List Commands Endpoint Api V1 Audit Commands Get"
+         "title": "Response List Commands Api V1 Audit Commands Get"
         }
        }
       }
@@ -3878,7 +3878,7 @@
     ],
     "summary": "后台任务审计",
     "description": "后台任务审计：自动化任务以谁的名义执行了何种操作及其依据（与 commands 按时间对照）。",
-    "operationId": "list_job_runs_endpoint_api_v1_audit_job_runs_get",
+    "operationId": "list_job_runs_api_v1_audit_job_runs_get",
     "security": [
      {
       "ntu_shower_auth": [
@@ -3928,7 +3928,7 @@
          "items": {
           "$ref": "#/components/schemas/JobRun"
          },
-         "title": "Response List Job Runs Endpoint Api V1 Audit Job Runs Get"
+         "title": "Response List Job Runs Api V1 Audit Job Runs Get"
         }
        }
       }
@@ -6311,7 +6311,7 @@
      "response_body"
     ],
     "title": "ApiCallRecord",
-    "description": "一行调用审计（`GET /audit/calls` 的行）。\n\n列即 api_call 表的列；可空字段对应\"本行没有该事实\"（如匿名调用没有 actor）。\n`request_body`/`response_body` 是 JSON 体原文（业主裁定如实落库），数据重型\n响应为占位说明（见 audit_middleware.store_body）。"
+    "description": "一行调用审计（`GET /audit/calls` 的行）。\n\n列即 api_call 表的列；可空字段对应\"本行没有该事实\"（如匿名调用没有 actor）。\n`request_body`/`response_body` 是 JSON 体原文（业主裁定如实落库），数据重型\n响应为占位说明（见 infrastructure/audit.store_body）。"
    },
    "AssetSegment": {
     "properties": {

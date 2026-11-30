@@ -13,9 +13,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from tests import apk, frames
 
-from app import audit_middleware
-from app import retention as api_calls_record
 from app.db.base import utcnow
+from app.infrastructure import audit, retention
 from app.persistence import api_calls
 from app.persistence import audit as command_audit
 
@@ -175,7 +174,7 @@ def test_gateway_lifecycle_lands_in_link_events(client: TestClient, admin_header
 
     from sqlalchemy import select
 
-    from app.modules.devices.models import DeviceLinkEvent
+    from app.modules.device.models import DeviceLinkEvent
 
     with _svc() as session:
         device_id_fk = session.scalars(
@@ -206,23 +205,23 @@ def test_commands_lists_command_audit_rows(client: TestClient, admin_headers: di
 
 def test_device_of_removed_no_path_sniffing() -> None:
     """api_calls 不再从路径/查询串猜设备（自创关联已删）：中间件没有该函数。"""
-    assert not hasattr(audit_middleware, "_device_of")
+    assert not hasattr(audit, "_device_of")
 
 
 def test_data_heavy_paths_are_excluded_from_response_storage() -> None:
     """截图、拍照、UI 节点树端点的响应不落库（数据重型且可重取）。"""
-    assert audit_middleware._DATA_HEAVY_PATH.search("/api/v1/devices/dev-1/capture")
-    assert audit_middleware._DATA_HEAVY_PATH.search("/api/v1/devices/dev-1/ui-dump")
-    assert audit_middleware._DATA_HEAVY_PATH.search("/api/v1/devices/dev-1/photo")
-    assert audit_middleware._DATA_HEAVY_PATH.search("/api/v1/devices/dev-1/exec") is None
-    assert audit_middleware._DATA_HEAVY_PATH.search("/ota/manifest") is None
+    assert audit._DATA_HEAVY_PATH.search("/api/v1/devices/dev-1/capture")
+    assert audit._DATA_HEAVY_PATH.search("/api/v1/devices/dev-1/ui-dump")
+    assert audit._DATA_HEAVY_PATH.search("/api/v1/devices/dev-1/photo")
+    assert audit._DATA_HEAVY_PATH.search("/api/v1/devices/dev-1/exec") is None
+    assert audit._DATA_HEAVY_PATH.search("/ota/manifest") is None
 
 
 def test_prune_removes_only_expired_rows(client: TestClient, admin_headers: dict[str, str]) -> None:
     """保留期之内必须留，之外的可删（NIST SP 800-92）；清理幂等。"""
     assert client.get("/api/v1/ota/releases", headers=admin_headers).status_code == 200
     with _svc() as session:
-        assert api_calls.prune(session, 90, api_calls_record.RETENTIONS) == 0
+        assert api_calls.prune(session, 90, retention.RETENTIONS) == 0
     assert len(_calls(client, admin_headers, limit=500)) == 1
 
     # 保留期语义直接对表造数据验证
@@ -231,7 +230,7 @@ def test_prune_removes_only_expired_rows(client: TestClient, admin_headers: dict
     from sqlalchemy import select
 
     from app.db.base import utcnow
-    from app.persistence.audit import ApiCall
+    from app.persistence.models import ApiCall
 
     with _svc() as session:
         stale = ApiCall(
@@ -253,21 +252,21 @@ def test_prune_removes_only_expired_rows(client: TestClient, admin_headers: dict
         session.add(stale)
         session.add(fresh)
         session.commit()
-        assert api_calls.prune(session, 90, api_calls_record.RETENTIONS) == 1
+        assert api_calls.prune(session, 90, retention.RETENTIONS) == 1
         remaining = session.scalars(select(ApiCall.id)).all()
         # 过期的那行删掉；中间件记下的与刚造的保留期内各行都留
         assert stale.id not in remaining
         assert fresh.id in remaining
     with _svc() as session:
-        assert api_calls.prune(session, 90, api_calls_record.RETENTIONS) == 0
+        assert api_calls.prune(session, 90, retention.RETENTIONS) == 0
 
 
 def test_store_body_replaces_oversize_payload() -> None:
     """超限的体以占位说明入库，绝不截断；限内原文返回。"""
-    body = "x" * (audit_middleware.BODY_MAX_BYTES + 1)
+    body = "x" * (audit.BODY_MAX_BYTES + 1)
 
-    assert audit_middleware.store_body("compact") == "compact"
-    assert audit_middleware.store_body(body).startswith("[JSON 体")
+    assert audit.store_body("compact") == "compact"
+    assert audit.store_body(body).startswith("[JSON 体")
 
 
 @contextmanager

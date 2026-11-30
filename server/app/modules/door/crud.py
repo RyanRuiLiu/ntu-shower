@@ -1,6 +1,6 @@
 """门域：现态、状态流水、会话与出水段。
 
-读写原语。状态派生、会话判定、盲区推断属于业务逻辑，留在 `modules/doors/service`。
+读写原语。状态派生、会话判定、盲区推断属于业务逻辑，留在 `modules/door/service`。
 时刻序列化成 RFC 3339，设备标识用业务字符串。
 """
 
@@ -15,14 +15,14 @@ from sqlalchemy.orm import Session
 from app.contracts import OCCUPIED_STATES, DoorView, ObservedSpan, SegmentSource
 from app.contracts import DoorState as DoorStateEnum
 from app.core.clock import format_rfc3339, parse_rfc3339, seconds_between
-from app.modules.devices.models import Device
-from app.modules.doors.models import (
+from app.modules.device.models import Device
+from app.modules.door.models import (
     DoorSegment,
     DoorSession,
     DoorState,
     DoorStateEvent,
 )
-from app.modules.doors.schemas import DoorLiveView, DoorSegmentView, DoorSessionView
+from app.modules.door.schemas import DoorLiveView, DoorSegmentView, DoorSessionView
 
 _RUN_WALK_LIMIT = 50
 

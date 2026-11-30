@@ -16,11 +16,11 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 from tests import frames
 
-from app.auth import crud
 from app.core.config import settings
 from app.db.session import Database
 from app.main import SESSION_COOKIE_NAME
-from app.modules.devices import crud as devices
+from app.modules.auth import crud
+from app.modules.device import crud as devices
 
 USER = "admin-web"
 PASSWORD = "correct-horse-battery-staple"
@@ -83,7 +83,7 @@ def test_expired_token_is_rejected(client: TestClient, account: None, monkeypatc
     with monkeypatch.context() as m:
         m.setattr(
             "itsdangerous.timed.TimestampSigner.get_timestamp",
-            lambda _self: int(time.time()) - settings.session_idle_seconds - 60,
+            lambda _self: int(time.time()) - settings.session_idle_s - 60,
         )
         # sign(bytes) 返回 bytes，与 SessionMiddleware 落 Cookie 前的 decode 一致
         stale = TimestampSigner(settings.session_secret).sign(payload).decode("ascii")
@@ -115,7 +115,7 @@ def test_absolute_timeout_is_enforced_server_side(
 
     # 把会话字典里的 first_iat 拨回绝对上限之外：直接构造签名 Cookie 太绕，
     # 用真实中间件语义在服务端验证——把 settings 的 absolute 收紧到已超过。
-    monkeypatch.setattr(settings, "session_absolute_seconds", 0)
+    monkeypatch.setattr(settings, "session_absolute_s", 0)
     assert client.get("/api/v1/users/me").status_code == 401
 
 

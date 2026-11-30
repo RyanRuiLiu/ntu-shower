@@ -21,7 +21,6 @@ import uuid
 from fastapi import APIRouter, Depends, Security, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import caller, device_scope_guard, require_trusted_online_device
 from app.contracts import CommandStatus
 from app.core import actions, outcomes, protocol, reason_codes
 from app.core.config import settings
@@ -33,15 +32,15 @@ from app.core.problems import DEVICE_OFFLINE, ApiProblemError
 from app.db.base import utcnow
 from app.db.deps import get_db
 from app.db.session import session_scope
-from app.modules.bridge.schemas import BridgeClosed, BridgeOpened, BridgeStatus
-from app.persistence import audit as command_audit
-
-from .manager import (
+from app.modules.auth.dependencies import caller, device_scope_guard, require_trusted_online_device
+from app.modules.bridge.manager import (
     BRIDGE_BUFFER_SIZE,
     PENDING_MAX,
     AdbBridge,
     registry,
 )
+from app.modules.bridge.schemas import BridgeClosed, BridgeOpened, BridgeStatus
+from app.persistence import audit as command_audit
 
 router = APIRouter(tags=["bridge"])
 

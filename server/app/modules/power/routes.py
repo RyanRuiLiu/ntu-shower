@@ -12,13 +12,12 @@ hold 不要求设备在线：意图持久在影子行上，离线错过触发窗
 from fastapi import APIRouter, Depends, Security
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import caller, device_scope_guard
 from app.contracts import HoldSource
 from app.core.errors import problem_responses
 from app.db.deps import get_db
-
-from . import service
-from .schemas import HoldStatus, ResumeResult
+from app.modules.auth.dependencies import caller, device_scope_guard
+from app.modules.power import service
+from app.modules.power.schemas import HoldStatus, ResumeResult
 
 router = APIRouter(
     prefix="/api/v1/devices",

@@ -20,9 +20,9 @@ from app.contracts import DeviceLogKind
 from app.core import events
 from app.core.clock import now_rfc3339, rfc3339_ago
 from app.db.session import session_scope
-from app.modules.devices import crud as devices_store
-from app.modules.devices.models import Device, DeviceLinkEvent, DeviceLog
-from app.modules.devices.schemas import LINK_OFFLINE, LINK_ONLINE
+from app.modules.device import crud as devices_store
+from app.modules.device.models import Device, DeviceLinkEvent, DeviceLog
+from app.modules.device.schemas import LINK_OFFLINE, LINK_ONLINE
 
 
 def test_first_frame_must_be_hello(client: TestClient, fresh_db: str) -> None:
@@ -352,7 +352,7 @@ def test_server_ping_refreshes_last_seen(client: TestClient, fresh_db: str, monk
     """服务端 ping 循环刷新 last_seen_at：设备对 ping 的 pong 应答是服务端眼里的
     存活证据（touch_seen）；先改成显然过期的值再验证推进。"""
     from app.gateway import routes as gateway_routes
-    from app.modules.devices import service as devices_service
+    from app.modules.device import service as devices_service
 
     device_id = "dev-heartbeat"
     monkeypatch.setattr(gateway_routes, "PING_INTERVAL_S", 0.2)
@@ -362,7 +362,7 @@ def test_server_ping_refreshes_last_seen(client: TestClient, fresh_db: str, monk
 
         from datetime import UTC, datetime
 
-        from app.modules.devices import crud as devices_store
+        from app.modules.device import crud as devices_store
 
         with _svc_session() as session:
             devices_store.touch_seen(session, device_id, datetime(2020, 1, 1, tzinfo=UTC))
@@ -384,7 +384,7 @@ def test_server_ping_refreshes_last_seen(client: TestClient, fresh_db: str, monk
 
 def _next_published_update() -> dict[str, Any]:
     """在本线程的事件循环里订阅事件总线，发布一次 device.update 并取回消息。"""
-    from app.modules.devices import service as devices_service
+    from app.modules.device import service as devices_service
 
     async def flow() -> dict[str, Any]:
         sid, queue = events.subscribe()
@@ -402,7 +402,7 @@ def test_device_update_push_is_trimmed_summary(fresh_db: str) -> None:
     """device.update 推送是精简档案：IP、版本、时钟偏差等运维字段不进公开推送。"""
 
     from app.db.base import utcnow
-    from app.modules.devices import crud as devices_store
+    from app.modules.device import crud as devices_store
 
     with device_link.db() as session:
         devices_store.register(
@@ -430,7 +430,7 @@ def test_device_update_with_missing_record_keeps_minimal_payload(fresh_db: str) 
 
     async def flow() -> None:
         sid, queue = events.subscribe()
-        from app.modules.devices import service as devices_service
+        from app.modules.device import service as devices_service
 
         with _svc_session() as session:
             devices_service.publish_device_update(session, "dev-never-registered")
@@ -450,7 +450,7 @@ def test_online_reflects_connection_not_storage(fresh_db: str) -> None:
     from fastapi import WebSocket
 
     from app.core.connections import manager
-    from app.modules.devices import service
+    from app.modules.device import service
 
     device_id = "dev-online-src"
     device_link.register_device_raw(device_id)
@@ -755,7 +755,7 @@ def _ota_call(name: str, *args: object) -> object:
 
 def _skew(device_id: str) -> float:
     """读设备的持久化钟偏差。"""
-    from app.modules.devices import crud as devices_store
+    from app.modules.device import crud as devices_store
 
     with _svc_session() as session:
         return devices_store.get_clock_skew(session, device_id)

@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 from app.contracts import DoorState, SegmentSource
 from app.db.base import Base
 from app.db.session import Database
-from app.modules.devices import crud as devices
-from app.modules.doors import crud as doors
+from app.modules.device import crud as devices
+from app.modules.door import crud as doors
 
 T0 = datetime(2026, 11, 7, 12, 0, 0, tzinfo=UTC)
 

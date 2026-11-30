@@ -15,13 +15,12 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.auth.dependencies import caller
 from app.core.errors import problem_responses
 from app.core.problems import INVALID_VOICE_ASSET, INVALID_VOICE_RULE, VOICE_ASSET_NOT_FOUND, ApiProblemError
 from app.db.deps import get_db
 from app.db.session import session_scope
-
-from . import schemas, service
+from app.modules.auth.dependencies import caller
+from app.modules.voice import schemas, service
 
 admin_router = APIRouter(prefix="/api/v1", tags=["voice"])
 router = APIRouter(tags=["voice"])

@@ -12,7 +12,7 @@ from enum import StrEnum
 
 from typing_extensions import TypedDict
 
-from .core.protocol import JsonObject
+from app.core.protocol import JsonObject
 
 
 class DoorState(StrEnum):

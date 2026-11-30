@@ -11,7 +11,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.modules.config.models import AppSettings
-from app.modules.devices.models import Device
+from app.modules.device.models import Device
 
 GLOBAL_ROW_ID = 1
 #: 库里还没有这一行时（全新安装、尚未写过任何覆盖）对外呈现的修订号：

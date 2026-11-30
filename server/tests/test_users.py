@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from tests.conftest import ADMIN_USER
 
-from app.auth.permissions import ALL_SCOPES
+from app.modules.auth.permissions import ALL_SCOPES
 
 
 @contextmanager

@@ -46,7 +46,7 @@ from app.core.problems import (
     ApiProblemError,
 )
 from app.db.session import session_scope
-from app.modules.devices.models import Device
+from app.modules.device.models import Device
 from app.modules.ota import apk_manifest, crud
 from app.modules.ota.models import OtaRelease
 

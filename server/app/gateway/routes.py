@@ -40,15 +40,15 @@ from app.core.tokens import extract_bearer
 from app.db.session import Database
 from app.modules.config import store as config_store
 from app.modules.config.spec import parse_time
-from app.modules.devices import actions as device_actions
-from app.modules.devices import crud as devices_crud
-from app.modules.devices import service as devices_service
-from app.modules.devices.schemas import LINK_OFFLINE, LINK_ONLINE
-from app.modules.doors import service as doors_service
-from app.modules.doors.events import SnapshotResult
+from app.modules.device import commands as device_actions
+from app.modules.device import crud as devices_crud
+from app.modules.device import service as devices_service
+from app.modules.device.schemas import LINK_OFFLINE, LINK_ONLINE
+from app.modules.door import service as doors_service
+from app.modules.door.events import SnapshotResult
 from app.modules.ota import crud as ota_crud
 from app.modules.power import service as power_service
-from app.modules.sessions import scheduler as sessions_scheduler
+from app.modules.session import scheduler as sessions_scheduler
 from app.modules.voice import service as voice_service
 
 router = APIRouter()

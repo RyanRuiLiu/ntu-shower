@@ -4,7 +4,7 @@
 放任何一边都会造成循环导入。
 """
 
-from . import time_windows as time_rules
+from app.modules.voice import time_windows as time_rules
 
 
 def rule_priority(

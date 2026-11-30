@@ -7,7 +7,7 @@
 from dataclasses import replace
 
 from app.contracts import DoorState
-from app.modules.sessions.decision import (
+from app.modules.session.policies import (
     JOB_AUTO_SETTLE,
     JOB_RENEW_SESSION,
     JOB_RENEW_WAIT,

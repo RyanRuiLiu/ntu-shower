@@ -14,7 +14,7 @@ from app.contracts import ReleaseRecord
 from app.core.clock import format_rfc3339
 from app.core.protocol import JsonObject
 from app.db.base import utcnow
-from app.modules.devices.models import Device
+from app.modules.device.models import Device
 from app.modules.ota.models import OtaRelease, OtaReleaseInstall
 from app.modules.ota.schemas import InstallKind, OtaInstallRow
 

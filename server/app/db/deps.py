@@ -13,7 +13,7 @@ from typing import cast
 from fastapi import Request
 from sqlalchemy.orm import Session
 
-from .session import Database
+from app.db.session import Database
 
 
 def get_db(request: Request) -> Iterator[Session]:

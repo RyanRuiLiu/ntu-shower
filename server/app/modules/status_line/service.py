@@ -37,8 +37,8 @@ from app.core.connections import manager
 from app.core.logging import log_event
 from app.core.message_types import STATUS_LINE_UPDATE
 from app.db.session import session_scope
-from app.modules.devices import service as devices_service
-from app.modules.doors import service as doors_service
+from app.modules.device import service as devices_service
+from app.modules.door import service as doors_service
 
 #: 汇总间隔。门的迁移本身是秒级事件，一轮一秒足够新；更密只会重复算同一份现态。
 PUSH_INTERVAL_S = 1.0

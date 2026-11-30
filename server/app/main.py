@@ -43,45 +43,45 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 from typing_extensions import TypedDict
 
-from . import audit_middleware, retention
-from .auth.routes import admin_router as users_admin_router
-from .auth.routes import identity_router as users_identity_router
-from .auth.routes import router as auth_router
-from .core.background import Background
-from .core.config import settings
-from .core.errors import install_error_handlers, problem_responses
-from .core.logging import configure_logging, log_event
-from .core.problems import REGISTRY
-from .core.version import APP_VERSION
-from .db.base import utcnow
-from .db.session import Database
-from .gateway.routes import router as gateway_router
-from .modules.audit.routes import admin_router as audit_admin_router
-from .modules.bridge.routes import admin_router as bridge_admin_router
-from .modules.bridge.routes import router as bridge_router
-from .modules.config import notifier as config_notifier
-from .modules.config.routes import admin_router as config_admin_router
-from .modules.devices import push as devices_push
-from .modules.devices.routes import admin_router as devices_admin_router
-from .modules.devices.routes import device_history_router as devices_device_history_router
-from .modules.devices.routes import device_read_router as devices_device_read_router
-from .modules.devices.routes import device_router as devices_device_router
-from .modules.devices.routes import router as devices_router
-from .modules.doors.routes import router as doors_router
-from .modules.freelist.routes import router as freelist_router
-from .modules.jobs.routes import admin_router as jobs_admin_router
-from .modules.ota.routes import admin_router as ota_admin_router
-from .modules.ota.routes import device_router as ota_device_router
-from .modules.ota.routes import router as ota_router
-from .modules.power import service as power_service
-from .modules.power.routes import router as power_router
-from .modules.sessions import scheduler as sessions_scheduler
-from .modules.sessions.routes import router as sessions_router
-from .modules.status_line import service as status_line_service
-from .modules.voice.routes import admin_router as voice_admin_router
-from .modules.voice.routes import router as voice_router
-from .modules.water.routes import router as water_router
-from .persistence import audit as command_audit_store
+from app.core.background import Background
+from app.core.config import settings
+from app.core.errors import install_error_handlers, problem_responses
+from app.core.logging import configure_logging, log_event
+from app.core.problems import REGISTRY
+from app.core.version import APP_VERSION
+from app.db.base import utcnow
+from app.db.session import Database
+from app.gateway.routes import router as gateway_router
+from app.infrastructure import audit, retention
+from app.modules.audit.routes import admin_router as audit_admin_router
+from app.modules.auth.routes import admin_router as users_admin_router
+from app.modules.auth.routes import identity_router as users_identity_router
+from app.modules.auth.routes import router as auth_router
+from app.modules.bridge.routes import admin_router as bridge_admin_router
+from app.modules.bridge.routes import router as bridge_router
+from app.modules.config import notifier as config_notifier
+from app.modules.config.routes import admin_router as config_admin_router
+from app.modules.device import push as devices_push
+from app.modules.device.routes import admin_router as devices_admin_router
+from app.modules.device.routes import device_history_router as devices_device_history_router
+from app.modules.device.routes import device_read_router as devices_device_read_router
+from app.modules.device.routes import device_router as devices_device_router
+from app.modules.device.routes import router as devices_router
+from app.modules.door.routes import router as doors_router
+from app.modules.freelist.routes import router as freelist_router
+from app.modules.job.routes import admin_router as jobs_admin_router
+from app.modules.ota.routes import admin_router as ota_admin_router
+from app.modules.ota.routes import device_router as ota_device_router
+from app.modules.ota.routes import router as ota_router
+from app.modules.power import service as power_service
+from app.modules.power.routes import router as power_router
+from app.modules.session import scheduler as sessions_scheduler
+from app.modules.session.routes import router as sessions_router
+from app.modules.status_line import service as status_line_service
+from app.modules.voice.routes import admin_router as voice_admin_router
+from app.modules.voice.routes import router as voice_router
+from app.modules.water.routes import router as water_router
+from app.persistence import audit as command_audit_store
 
 #: 要求浏览器每次回来验证的前端资源后缀。
 STATIC_SUFFIXES = (".html", ".js", ".css")
@@ -128,7 +128,7 @@ def _abort_pending_commands() -> None:
     在 lifespan 里调而不是 init_schema：新表的建立归 Alembic（compose 的 migrate
     服务先于应用启动），init_schema 的旧建表阶段它们还不存在。
     """
-    from .db.session import session_scope
+    from app.db.session import session_scope
 
     with session_scope() as session:
         aborted = command_audit_store.abort_pending(session, utcnow())
@@ -215,7 +215,7 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
         redoc_url=None,
     )
     install_error_handlers(app)
-    audit_middleware.install_audit(app)
+    audit.install_audit(app)
     # 配置保存 → 设备推送 + 定时器重算：两个订阅者各司一职，组合根装配（写侧
     # 不 import 任何订阅方，见 modules/config/notifier.py 的模块注释）。
     config_notifier.register(devices_push.on_config_change)
@@ -302,7 +302,7 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
         SessionMiddleware,
         secret_key=settings.session_secret,
         session_cookie=SESSION_COOKIE_NAME,
-        max_age=settings.session_idle_seconds,
+        max_age=settings.session_idle_s,
         same_site="lax",
         https_only=_cookie_secure(),
     )

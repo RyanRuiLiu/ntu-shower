@@ -14,7 +14,7 @@ import json
 import threading
 from dataclasses import dataclass
 
-from .protocol import JsonObject
+from app.core.protocol import JsonObject
 
 QUEUE_MAX_SIZE = 256
 

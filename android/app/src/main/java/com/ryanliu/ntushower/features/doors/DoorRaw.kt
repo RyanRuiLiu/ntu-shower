@@ -61,7 +61,7 @@ data class DoorRaw(
     /**
      * 这个喷头是否有人占用。
      *
-     * 与 `server/app/modules/doors/service.py` 的七态判据一致：维修中（1）与已禁用（3）
+     * 与 `server/app/modules/door/service.py` 的七态判据一致：维修中（1）与已禁用（3）
      * 先排除；其余看 `cardno` 或 `accno`。`certno` 是占用者标识，不参与“有没有人”。
      */
     fun isOccupied(): Boolean = status != STATUS_REPAIR &&

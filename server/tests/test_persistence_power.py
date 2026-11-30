@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from app.contracts import HoldSource
 from app.db.base import utcnow
 from app.db.session import session_scope
-from app.modules.devices import crud as devices_store
+from app.modules.device import crud as devices_store
 
 DEVICE = "dev-persist"
 

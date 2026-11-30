@@ -18,15 +18,14 @@
 from fastapi import APIRouter, Depends, Security
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import caller, device_scope_guard
 from app.contracts import CommandOutcome
 from app.core import actions, outcomes
 from app.core.errors import problem_responses
 from app.db.deps import get_db
-from app.modules.devices.dependencies import DEVICE_ACTION_TIMEOUT_S, device_action
-
-from .schemas import FreelistRead, FreelistRequest
-from .service import parse, render
+from app.modules.auth.dependencies import caller, device_scope_guard
+from app.modules.device.dependencies import DEVICE_ACTION_TIMEOUT_S, device_action
+from app.modules.freelist.schemas import FreelistRead, FreelistRequest
+from app.modules.freelist.service import parse, render
 
 router = APIRouter(
     prefix="/api/v1/devices",

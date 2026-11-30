@@ -1,4 +1,4 @@
-"""后台任务的调度与执行：把判据（`decision.py`）接到真实的时钟、队列与设备上。
+"""后台任务的调度与执行：把判据（`policies.py`）接到真实的时钟、队列与设备上。
 
 ## 为什么不是定时扫描
 
@@ -14,7 +14,7 @@
 ## 为什么每喷头一个定时器
 
 一个喷头会随会话推进依次落到不同的判据上；任一时刻它处于哪个状态、该由哪个功能动手，
-判据只有一个出处（`decision.py` 的互不相交认领——一个状态只有一个主人）。每喷头只留
+判据只有一个出处（`policies.py` 的互不相交认领——一个状态只有一个主人）。每喷头只留
 **一个**定时器、指着「下一个该动手的时刻」：状态一变就重算，它自己会纠正。
 
 ## 串行
@@ -65,11 +65,9 @@ from app.core.problems import ApiProblemError
 from app.db.session import session_scope
 from app.modules.config import store as config_store
 from app.modules.config.schemas import ConfigPushNotice
-from app.modules.doors import service as doors_service
-from app.persistence import audit as audit_store
-
-from . import service as sessions_service
-from .decision import (
+from app.modules.door import service as doors_service
+from app.modules.session import service as sessions_service
+from app.modules.session.policies import (
     JOBS_BY_KEY,
     Candidate,
     Trigger,
@@ -78,7 +76,8 @@ from .decision import (
     recheck,
     still_allowed,
 )
-from .schemas import AssignRequest, SettleRequest
+from app.modules.session.schemas import AssignRequest, SettleRequest
+from app.persistence import audit as audit_store
 
 #: 结算成功之后等"门变空闲"的那一帧，最多等这么久。没有它的话，设备离线几小时再上线，
 #: 第一帧会去执行一条陈旧的待分配——**给一个早已走掉的学生开一场会话**。

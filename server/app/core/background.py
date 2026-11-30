@@ -19,7 +19,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 
-from .logging import exc_info_text, log_event
+from app.core.logging import exc_info_text, log_event
 
 
 class Background:

@@ -15,8 +15,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .config import settings
-from .problems import INTERNAL, VALIDATION_FAILED, ApiProblemError, Problem
+from app.core.config import settings
+from app.core.problems import INTERNAL, VALIDATION_FAILED, ApiProblemError, Problem
 
 PROBLEM_MEDIA_TYPE = "application/problem+json"
 PROBLEM_TYPE_PATH = "/problems/"
@@ -94,7 +94,7 @@ def install_error_handlers(app: FastAPI) -> None:
         没有这一层时，未捕获异常走框架默认 500（{"detail": ...}），栈只在服务器
         标准输出里闪一次——排障时无从关联到请求。类型统一为 internal，栈进日志。
         """
-        from .logging import log_event
+        from app.core.logging import log_event
 
         log_event(
             "ERROR",

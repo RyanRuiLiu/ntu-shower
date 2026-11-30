@@ -32,13 +32,12 @@ from app.core.problems import (
     ApiProblemError,
 )
 from app.db.base import utcnow
-from app.modules.devices import actions as device_actions
-from app.modules.devices import service as devices_service
-from app.modules.doors.events import DoorEvent, DoorEventKind
-
-from . import audio, crud, matching, numbers, schemas
-from . import time_windows as time_rules
-from .priority import rule_priority
+from app.modules.device import commands as device_actions
+from app.modules.device import service as devices_service
+from app.modules.door.events import DoorEvent, DoorEventKind
+from app.modules.voice import audio, crud, matching, numbers, schemas
+from app.modules.voice import time_windows as time_rules
+from app.modules.voice.priority import rule_priority
 
 #: 投递记录的过期秒数：超过它的事件不再补播。曾是配置键（运维从未改过，
 #: 2026-11-17 精简收编为常量）。

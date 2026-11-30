@@ -26,16 +26,16 @@ from app.core.clock import now_rfc3339, parse_rfc3339, rfc3339_ago, shift_rfc333
 from app.core.problems import ApiProblemError, Problem
 from app.core.protocol import JsonObject
 from app.db.session import session_scope
-from app.modules.devices import actions as device_actions
+from app.modules.device import commands as device_actions
 from app.modules.power import service as power_service
-from app.modules.sessions import scheduler
-from app.modules.sessions.decision import (
+from app.modules.session import scheduler
+from app.modules.session.policies import (
     JOB_AUTO_SETTLE,
     JOB_RENEW_SESSION,
     JOB_RENEW_WAIT,
     Candidate,
 )
-from app.modules.sessions.schemas import AssignRequest, SettleRequest
+from app.modules.session.schemas import AssignRequest, SettleRequest
 from app.persistence import audit as audit_repository
 
 
@@ -51,7 +51,7 @@ AUDIT_PATH = Path(audit_repository.__file__)
 
 #: 这一层测的是**编排**，所以把时长上限放得极大：下面那些夹具动辄是"一小时前分配"，
 #: 撞上真实默认值（900 秒）的话判据会先停手，测到的是"没动手"而不是"编排对不对"。
-#: 时长上限本身由 test_decision.py 的专用用例盯。
+#: 时长上限本身由 test_policies.py 的专用用例盯。
 CONFIG: dict[str, object] = {
     "renew_wait_enabled": True,
     "renew_wait_students": {"9999999001": "000000"},
@@ -111,7 +111,7 @@ def _seed_session(candidate: Candidate) -> None:
     from sqlalchemy import text
     from sqlalchemy.exc import OperationalError
 
-    from app.modules.doors.models import DoorSession
+    from app.modules.door.models import DoorSession
 
     with session_scope() as session:
         try:
@@ -829,13 +829,13 @@ def _lift_renew_wait_cap(monkeypatch: pytest.MonkeyPatch, seconds: int = 86_400)
     判据表。"""
     from dataclasses import replace
 
-    import app.modules.sessions.decision as decision
+    import app.modules.session.policies as policies
 
     jobs = tuple(
-        replace(spec, max_duration_s=seconds) if spec.key == JOB_RENEW_WAIT else spec for spec in decision.JOBS
+        replace(spec, max_duration_s=seconds) if spec.key == JOB_RENEW_WAIT else spec for spec in policies.JOBS
     )
-    monkeypatch.setattr(decision, "JOBS", jobs)
-    monkeypatch.setattr(decision, "JOBS_BY_KEY", {s.key: s for s in jobs})
+    monkeypatch.setattr(policies, "JOBS", jobs)
+    monkeypatch.setattr(policies, "JOBS_BY_KEY", {s.key: s for s in jobs})
     monkeypatch.setattr(scheduler, "JOBS_BY_KEY", {s.key: s for s in jobs})
 
 

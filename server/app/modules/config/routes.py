@@ -11,15 +11,14 @@ from fastapi import APIRouter, Depends, Security
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import caller, device_scope_guard, require_trusted_online_device
 from app.core.connections import manager
 from app.core.errors import problem_responses
 from app.core.logging import log_event
 from app.core.problems import INVALID_CONFIG, ApiProblemError
 from app.db.deps import get_db
-
-from . import notifier, store
-from .schemas import (
+from app.modules.auth.dependencies import caller, device_scope_guard, require_trusted_online_device
+from app.modules.config import notifier, store
+from app.modules.config.schemas import (
     ConfigPushNotice,
     ConfigSpecCatalog,
     ConfigValues,
@@ -28,7 +27,7 @@ from .schemas import (
     GlobalConfigUpdateReport,
     GlobalConfigView,
 )
-from .spec import GROUPS, SECTIONS, SERVER, SPECS_BY_KEY
+from app.modules.config.spec import GROUPS, SECTIONS, SERVER, SPECS_BY_KEY
 
 admin_router = APIRouter(prefix="/api/v1", tags=["config"], responses=problem_responses(401, 403, 422))
 

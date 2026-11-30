@@ -30,8 +30,6 @@ import hmac
 from fastapi import APIRouter, Depends, Query, Request, Security
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import caller, device_scope_filter, device_scope_guard, optional_caller
-from app.auth.permissions import allowed_actions
 from app.contracts import Caller, CommandOutcome, DeviceLogKind
 from app.core import actions
 from app.core.clock import now_rfc3339
@@ -51,11 +49,12 @@ from app.core.protocol import as_int
 from app.core.tokens import extract_bearer, hash_token
 from app.db.base import utcnow
 from app.db.deps import get_db
-
-from . import crud, schemas, service
-from .actions import reject_overloaded
-from .dependencies import DEVICE_ACTION_TIMEOUT_S, device_action
-from .schemas import (
+from app.modules.auth.dependencies import caller, device_scope_filter, device_scope_guard, optional_caller
+from app.modules.auth.permissions import allowed_actions
+from app.modules.device import crud, schemas, service
+from app.modules.device.commands import reject_overloaded
+from app.modules.device.dependencies import DEVICE_ACTION_TIMEOUT_S, device_action
+from app.modules.device.schemas import (
     DeviceClockSetRequest,
     DeviceExecRequest,
     DeviceListItem,

@@ -14,7 +14,7 @@ from typing import Any
 
 from tests import door_link
 
-from app.modules.doors import service
+from app.modules.door import service
 
 
 def _door(door_no: int, **overrides: object) -> dict[str, Any]:

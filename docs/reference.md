@@ -15,7 +15,7 @@
 
 ## 喷头状态：七个取值
 
-由设备报的**四个原始整数**派生。判定的唯一实现是 `app/modules/doors/service.py` 的
+由设备报的**四个原始整数**派生。判定的唯一实现是 `app/modules/door/service.py` 的
 `derive_state`——判定顺序、占用判据、对任意输入的满射性，以及「报修/停用排在占用之前」
 的原因，都在该模块注释里，此处不复述。
 
@@ -23,7 +23,7 @@
 可分配一组**正着列**（列出谁是可分配的）而不是反着列排除项：新增状态默认落到不可分配一侧，
 这是枚举注释没有说的那条理由。
 
-中文名的唯一数据源是 `app/modules/doors/schemas.py` 的 `_STATE_LABELS`，与小程序展示文案一致。
+中文名的唯一数据源是 `app/modules/door/schemas.py` 的 `_STATE_LABELS`，与小程序展示文案一致。
 
 ## 易混字段对照
 
@@ -54,11 +54,11 @@
 6. **`segments_complete` 在有 `derived` 段时恒为假**。
 7. **对外只出服务端轴**。
 8. **一个喷头同一时刻只有一个占用者**（换人先结旧账再开新账）。
-9. **喷头状态中文名只有一个数据源**：`app/modules/doors/schemas.py` 的 `_STATE_LABELS`。
+9. **喷头状态中文名只有一个数据源**：`app/modules/door/schemas.py` 的 `_STATE_LABELS`。
 
 > 第 1 与第 2 条是**浴室 App 的规则**（`DoorStatusConfirmThread` 每秒轮询、四条超时判定、
 > 同一句清零 SQL），不是本项目的算法。它们与 `SESSION_MAX_S` 的关系见
-> `app/modules/doors/service.py` 的常量注释。
+> `app/modules/door/service.py` 的常量注释。
 
 ## 注意事项
 
@@ -69,10 +69,10 @@
 ### 数据
 
 - **盲区不等于故障**：它只说"本项目没看见"。
-- **段长来源强度不同**（`app/models/enums.py` 的 `SegmentSource`：measured / observed / capped / derived），统计必须分开看。
+- **段长来源强度不同**（`app/contracts.py` 的 `SegmentSource`：measured / observed / capped / derived），统计必须分开看。
 - **截断过的段（`capped`）不等于"真的洗了那么久"**。
 - **结束原因不可判**，别写"这是超时释放/主动出门"（"算不出来的三样"的完整清单在
-  `app/modules/doors/service.py` 模块注释里）。
+  `app/modules/door/service.py` 模块注释里）。
 - **DDL 只走 Alembic**：应用不建表，库结构变更经迁移（compose 的 migrate 服务先于应用
   执行 `upgrade head`）。本地库报"没有某一列"是它落后了，跑 `alembic upgrade head`；
   流程见 [`runbook.md`](runbook.md) 的「数据库迁移」。
@@ -82,7 +82,7 @@
 - 推送是尽力而为（队列满即丢），**现态以 REST 为准**。
 - 命令是**同步**的：服务端等到设备答复或超时。时限是环境值（`assign_timeout_s` /
   `settle_timeout_s` / `config_ack_timeout_s`，默认值与语义见 `app/core/config.py`）。
-- 设备声明的能力集决定能下发什么：**声明了、但不含这个动作**就拒发，而不是等它回 unknown_action；**空能力集不据此拦截**（那表示还没升级过的老设备，拦了会把在网设备锁死——见 `app/modules/sessions/service.py` 里那一处的说明）。
+- 设备声明的能力集决定能下发什么：**声明了、但不含这个动作**就拒发，而不是等它回 unknown_action；**空能力集不据此拦截**（那表示还没升级过的老设备，拦了会把在网设备锁死——见 `app/modules/session/service.py` 里那一处的说明）。
 - 同通道的命令排队执行，**队满才拒**（那说明积压已多，该换个时间再来），与"设备正忙"不是一回事。
 
 ### 契约

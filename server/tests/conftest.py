@@ -56,8 +56,8 @@ def _reset_process_singletons() -> Iterator[None]:
     from app.core import device_clock, events
     from app.core.connections import manager
     from app.modules.bridge.manager import registry
-    from app.modules.devices import actions as device_actions
-    from app.modules.doors import service as doors_service
+    from app.modules.device import commands as device_actions
+    from app.modules.door import service as doors_service
     from app.modules.power import service as power_service
     from app.modules.voice import service as voice_service
 
@@ -190,8 +190,8 @@ def fresh_db(
 @pytest.fixture
 def admin_headers(fresh_db: str) -> dict[str, str]:
     """管理台调用方：全部权限密钥（*）——面板即操作台，代操作全部动作。"""
-    from app.auth import crud
     from app.db.session import Database
+    from app.modules.auth import crud
 
     database = Database(f"sqlite:///{Path(fresh_db).as_posix()}")
     try:
@@ -212,10 +212,10 @@ def ops_headers(fresh_db: str) -> dict[str, str]:
     同时登记一台已信任设备 dev-test-0001：用户面操作类接口的守卫链要求设备
     存在且已信任，需要现成目标的用例直接用常量 TRUSTED_DEVICE_ID。
     """
-    from app.auth import crud
     from app.db.base import utcnow
     from app.db.session import Database
-    from app.modules.devices import crud as devices_store
+    from app.modules.auth import crud
+    from app.modules.device import crud as devices_store
 
     database = Database(f"sqlite:///{Path(fresh_db).as_posix()}")
     try:

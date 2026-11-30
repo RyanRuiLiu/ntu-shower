@@ -9,7 +9,7 @@
 体原文全有或全无、不截断、不脱敏（2026-11-22 业主裁定维持 2026-10-01 的「如实
 记录」：审计的价值在于如实，这是对 OWASP 禁记清单的显式偏离，ADR-0014 记录在案；
 stdout 日志不写这些字段）。数据重型且可重取的截图、拍照、UI 节点树与 multipart
-上传体除外。过期行的清理与各表保留期登记在 app/retention.py（横切运维，不属
+上传体除外。过期行的清理与各表保留期登记在 app/infrastructure/retention.py（横切运维，不属
 HTTP 采集）。
 
 存储在 persistence/api_calls.py：采集归 HTTP 侧，落库归持久化层——core 保持

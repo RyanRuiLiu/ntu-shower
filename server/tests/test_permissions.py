@@ -7,7 +7,14 @@ scopes 必须出自字典；字典里每个 scope 必须至少有一个端点在
 
 from __future__ import annotations
 
-from app.auth.permissions import ALL_SCOPES, SCOPE_ACTIONS, SCOPE_LABELS, Scope, allowed_actions, scopes_satisfied
+from app.modules.auth.permissions import (
+    ALL_SCOPES,
+    SCOPE_ACTIONS,
+    SCOPE_LABELS,
+    Scope,
+    allowed_actions,
+    scopes_satisfied,
+)
 
 #: 已知公开面（无 security 要求）：设备硬编码契约与 security.md 既定的查看类。
 #: 清单不在其中——它不是设备的消费面（设备走 manifest），已收回管理面（ota:read）。

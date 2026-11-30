@@ -7,9 +7,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.auth import crud
 from app.core.config import settings
 from app.db.session import Database
+from app.modules.auth import crud
 
 
 def register_key(

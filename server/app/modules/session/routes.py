@@ -14,13 +14,12 @@
 from fastapi import APIRouter, Depends, Security
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import caller, device_scope_guard
 from app.contracts import CommandOutcome
 from app.core.errors import problem_responses
 from app.db.deps import get_db
-from app.modules.sessions.schemas import AssignRequest, SettleRequest
-
-from . import service
+from app.modules.auth.dependencies import caller, device_scope_guard
+from app.modules.session import service
+from app.modules.session.schemas import AssignRequest, SettleRequest
 
 router = APIRouter(prefix="/api/v1", tags=["sessions"])
 

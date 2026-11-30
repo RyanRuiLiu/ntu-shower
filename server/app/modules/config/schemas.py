@@ -7,7 +7,7 @@
 
 from typing_extensions import TypedDict
 
-from .spec import ConfigKind, ConfigScope
+from app.modules.config.spec import ConfigKind, ConfigScope
 
 #: 有效配置的形状：键 → 标量或字符串映射。
 ConfigValues = dict[str, int | bool | str | dict[str, str]]

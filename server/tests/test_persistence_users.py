@@ -13,9 +13,9 @@ from pathlib import Path
 import pytest
 from sqlalchemy.orm import Session
 
-from app.auth import crud
 from app.db.base import Base
 from app.db.session import Database
+from app.modules.auth import crud
 
 NOW = datetime(2026, 11, 15, 12, 0, 0, tzinfo=UTC)
 
@@ -44,7 +44,7 @@ def test_user_lifecycle(session: Session) -> None:
     assert updated["disabled"] is False  # 未传不动
 
     assert crud.update_user(session, "dorm-01", disabled=True) is not None
-    assert crud.find_row(session, "dorm-01") is not None
+    assert crud.get_row(session, "dorm-01") is not None
     assert crud.delete_user(session, "dorm-01") is True
     assert crud.delete_user(session, "dorm-01") is False
     assert crud.update_user(session, "ghost", name="x") is None

@@ -18,9 +18,8 @@ from sqlalchemy.orm import Session
 from app.core import events
 from app.core.errors import problem_responses
 from app.db.deps import get_db
-from app.modules.doors import service
-
-from .schemas import DoorView
+from app.modules.door import service
+from app.modules.door.schemas import DoorView
 
 router = APIRouter(prefix="/api/v1", tags=["doors"], responses=problem_responses(422))
 

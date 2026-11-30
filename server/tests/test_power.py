@@ -26,8 +26,8 @@ from app.db.base import utcnow
 from app.db.session import session_scope
 from app.modules.config import store as config_store
 from app.modules.config.spec import parse_time
-from app.modules.devices import crud as devices_store
-from app.modules.devices import service as devices_service
+from app.modules.device import crud as devices_store
+from app.modules.device import service as devices_service
 from app.modules.power import service as power
 
 DEVICE = "dev-hold"

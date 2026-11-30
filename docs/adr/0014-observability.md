@@ -9,7 +9,7 @@
 
 > 后记 2026-11-14：文中 `/ops` 路由与设备端 `audit.log` 是 v1 时代机制；v2 起可观测性为
 > stdout JSON 事件流 + `api_calls`/`command_audits`/`job_runs` 三张审计表（见
-> `app/audit_middleware.py` 与 `docs/adr/` 本篇其余部分），决策本体不变。
+> `app/infrastructure/audit.py` 与 `docs/adr/` 本篇其余部分），决策本体不变。
 >
 > 后记 2026-11-22：本篇按官方现文逐条对账后修订（OWASP Logging Cheat Sheet、
 > NIST SP 800-92、OpenTelemetry Logs Data Model、W3C Trace Context 均为当日现抓）。

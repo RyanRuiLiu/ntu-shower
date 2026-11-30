@@ -13,10 +13,9 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.logging import log_event
-
-from . import crud
-from . import time_windows as time_rules
-from .priority import rule_priority
+from app.modules.voice import crud
+from app.modules.voice import time_windows as time_rules
+from app.modules.voice.priority import rule_priority
 
 
 def matching_rules(

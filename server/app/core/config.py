@@ -60,10 +60,10 @@ class Settings(BaseSettings):
     # 会话空闲超时（秒）：即 SessionMiddleware 的 max_age。活跃使用中每过
     # RENEW_AFTER_S（见 auth.dependencies）重签一次 Cookie，所以它只惩罚"连续
     # 这么久没用"，不影响活跃用户——OWASP Session CS 的 idle timeout + renewal。
-    session_idle_seconds: int = 30 * 24 * 60 * 60
+    session_idle_s: int = 30 * 24 * 60 * 60
     # 会话绝对超时（秒）：距首次登录超过它即失效，服务端按会话里的 first_iat
     # 强制（OWASP absolute timeout）。自用面板按风险取宽值，两个数值都可调。
-    session_absolute_seconds: int = 90 * 24 * 60 * 60
+    session_absolute_s: int = 90 * 24 * 60 * 60
     # 设备接入令牌校验默认强制开启。只在测试夹具里显式关闭——生产不留
     # 「不带凭据也能连」的旁路，这是安全默认值而不是长期双轨。
     require_device_token: bool = True

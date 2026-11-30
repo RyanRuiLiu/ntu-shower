@@ -27,7 +27,7 @@
   空数组表示未声明（升级前的旧版本），此时不拦截——否则升级服务端会把在网设备锁死。
 - **配置经 `link.hello_ack` 与 `config.update` 下发合并后的有效配置，未知键设备忽略**。
   新增配置键不影响旧设备，靠"忽略不认识的键"实现。
-- **喷头状态是受约束的枚举而非裸字符串**：`DoorState`（`modules/doors/schemas.py`）由设备上报的
+- **喷头状态是受约束的枚举而非裸字符串**：`DoorState`（`app/contracts.py`）由设备上报的
   4 个原始整数派生，定义成 `str, Enum` 让 OpenAPI 生成 `enum`，客户端据此生成联合类型，
   不必手抄一份状态清单。
 - **动作名与失败原因码是封闭集合**，登记在 `core/actions.py` 与 `core/reason_codes.py`，

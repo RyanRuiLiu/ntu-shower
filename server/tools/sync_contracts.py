@@ -5,7 +5,7 @@
 | 内容 | 定义处 |
 |---|---|
 | 动作名与执行通道 | `app/core/actions.py` |
-| 喷头状态取值 | `app/modules/doors/schemas.py` 的 `DoorState` |
+| 喷头状态取值 | `app/modules/door/schemas.py` 的 `DoorState` |
 | 配置键规格 | `app/modules/config/spec.py` |
 | 版本号形状 | `app/modules/ota/service.py` 的 `VERSION_PATTERN` |
 | 消息类型 | `protocol/schema/` 的文件名（每个 schema 一个消息类型） |

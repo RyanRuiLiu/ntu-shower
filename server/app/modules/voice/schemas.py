@@ -15,10 +15,9 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.contracts import DeliveryStatus, DoorState
-from app.modules.doors.events import DoorEventKind
-from app.modules.doors.schemas import state_label
-
-from . import time_windows as time_rules
+from app.modules.door.events import DoorEventKind
+from app.modules.door.schemas import state_label
+from app.modules.voice import time_windows as time_rules
 
 # ── 边界 ──
 

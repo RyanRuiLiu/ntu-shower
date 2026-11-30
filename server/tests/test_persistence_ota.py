@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.db.base import Base
 from app.db.session import Database
-from app.modules.devices import crud as devices
+from app.modules.device import crud as devices
 from app.modules.ota import crud as ota
 
 NOW = datetime(2026, 11, 7, 12, 0, 0, tzinfo=UTC)

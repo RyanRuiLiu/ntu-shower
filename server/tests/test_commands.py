@@ -14,7 +14,7 @@ from tests import device_link
 from app.core import actions, outcomes, protocol, reason_codes
 from app.core.connections import manager
 from app.db.base import utcnow
-from app.modules.devices import actions as service
+from app.modules.device import commands as service
 from app.persistence import audit as command_audit
 
 
@@ -150,7 +150,7 @@ def test_silent_device_timeout_keeps_registry_reason(fresh_db: str, monkeypatch:
 
 def test_unsupported_action_fails_before_sending(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """设备声明的能力集不含该动作时，下发前即 failed，不产生设备流量。"""
-    from app.modules.devices import crud as devices_store
+    from app.modules.device import crud as devices_store
 
     device_id = "dev-caps-narrow"
     with device_link.db() as session:

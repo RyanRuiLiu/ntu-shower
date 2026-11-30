@@ -20,10 +20,11 @@ from typing import Any
 from app.core.config import settings
 from app.core.logging import log_event
 from app.db.session import session_scope
-from app.modules.devices.models import DeviceLinkEvent
+from app.modules.device.models import DeviceLinkEvent
 from app.modules.voice.models import VoiceDelivery
 from app.persistence import api_calls
-from app.persistence.audit import ApiCall, CommandAudit, JobRun
+from app.persistence.audit import CommandAudit, JobRun
+from app.persistence.models import ApiCall
 
 PRUNE_INTERVAL_S = 6 * 3600.0
 VACUUM_INTERVAL_S = 3600.0

@@ -18,13 +18,13 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.auth.dependencies import caller, device_scope_filter, device_scope_guard
 from app.contracts import Caller
 from app.core.errors import problem_responses
 from app.core.logging import log_event
 from app.core.problems import RELEASE_NOT_FOUND, VALIDATION_FAILED, ApiProblemError
 from app.db.deps import get_db
-from app.modules.ota import service
+from app.modules.auth.dependencies import caller, device_scope_filter, device_scope_guard
+from app.modules.ota import crud, service
 from app.modules.ota.schemas import (
     OtaInstallRow,
     OtaManifest,
@@ -35,8 +35,6 @@ from app.modules.ota.schemas import (
     ReleaseRemoved,
 )
 from app.modules.ota.service import VERSION_PATTERN
-
-from . import crud
 
 router = APIRouter(prefix="/api/v1/ota", tags=["ota"])
 

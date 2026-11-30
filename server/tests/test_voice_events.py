@@ -9,8 +9,8 @@ from typing import Any
 from tests import door_link
 
 from app.core import device_clock
-from app.modules.doors import service
-from app.modules.doors.events import DoorEvent, DoorEventKind
+from app.modules.door import service
+from app.modules.door.events import DoorEvent, DoorEventKind
 
 
 def _door(door_no: int, **overrides: object) -> dict[str, Any]:

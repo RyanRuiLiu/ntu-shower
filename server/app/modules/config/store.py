@@ -14,9 +14,9 @@ from typing import NoReturn
 
 from sqlalchemy.orm import Session
 
-from . import crud
-from .schemas import ConfigSpecView, ConfigValues
-from .spec import (
+from app.modules.config import crud
+from app.modules.config.schemas import ConfigSpecView, ConfigValues
+from app.modules.config.spec import (
     CONFIG_SPECS,
     SPECS_BY_KEY,
     ConfigKind,

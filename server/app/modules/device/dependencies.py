@@ -8,11 +8,10 @@ sessions 的写路径也要过同一道闸，放这里会与 devices → config 
 
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import require_trusted_online_device
 from app.contracts import CommandOutcome
 from app.core.protocol import JsonObject
-
-from . import actions
+from app.modules.auth.dependencies import require_trusted_online_device
+from app.modules.device import commands
 
 #: 设备动作的默认超时：覆盖 root shell 执行、截图编解码这类耗时动作。
 DEVICE_ACTION_TIMEOUT_S = 30.0
@@ -23,4 +22,4 @@ async def device_action(
 ) -> CommandOutcome:
     """远程动作的公共路径：设备须已信任在线，命令经统一下发与等待取回结果。"""
     require_trusted_online_device(device_id, session)
-    return await actions.send_command_and_wait(session, device_id, action, params, timeout_s=timeout_s)
+    return await commands.send_command_and_wait(session, device_id, action, params, timeout_s=timeout_s)

@@ -9,13 +9,13 @@ from sqlalchemy import Table
 
 from app.db.base import Base
 from app.modules.config.models import AppSettings  # noqa: F401
-from app.modules.devices.models import (  # noqa: F401
+from app.modules.device.models import (  # noqa: F401
     Device,
     DeviceCredential,
     DeviceLinkEvent,
     DeviceLog,
 )
-from app.modules.doors.models import (  # noqa: F401
+from app.modules.door.models import (  # noqa: F401
     DoorSegment,
     DoorSession,
     DoorState,
@@ -28,7 +28,8 @@ from app.modules.voice.models import (  # noqa: F401
     VoiceRule,
     VoiceUnit,
 )
-from app.persistence.audit import ApiCall, CommandAudit, JobRun  # noqa: F401
+from app.persistence.audit import CommandAudit, JobRun  # noqa: F401
+from app.persistence.models import ApiCall  # noqa: F401
 
 #: created_at 豁免清单（各表 docstring 声明了理由）。
 CREATED_AT_EXEMPT = {"app_settings", "voice_units", "ota_release_installs"}

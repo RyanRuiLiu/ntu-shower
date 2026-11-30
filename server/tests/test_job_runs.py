@@ -19,9 +19,9 @@ from app.contracts import DoorState
 from app.core import device_clock, outcomes
 from app.core.clock import now_rfc3339, seconds_between
 from app.db.session import session_scope
-from app.modules.devices import actions as device_actions
-from app.modules.sessions import scheduler
-from app.modules.sessions.decision import (
+from app.modules.device import commands as device_actions
+from app.modules.session import scheduler
+from app.modules.session.policies import (
     JOB_AUTO_SETTLE,
     JOB_RENEW_SESSION,
     JOB_RENEW_WAIT,
@@ -147,22 +147,22 @@ _OLDEST_ASSIGNED_AT = min(row[2] for row in REAL_SESSIONS)
 #: 固定的上限迟早被"现在"追上（2026-10-05 就追上过一次：行的年龄跨过了当时的
 #: 86400 秒上限，判据停手、测到的是"没动手"）。上限取"最老一场分配到此刻"的距离
 #: 再加一小时余量，每次导入重算——行龄以天计，余量以小时计，永远够用。
-#: 上限本身由 test_decision.py 盯。
+#: 上限本身由 test_policies.py 盯。
 _RUN_AGE_S = seconds_between(_OLDEST_ASSIGNED_AT, now_rfc3339()) + 3600
 
 
 def _lift_renew_wait_cap(monkeypatch: pytest.MonkeyPatch) -> None:
     """时长上限收编为常量后，真实行（月龄）需要把 renew_wait 上限抬到 _RUN_AGE_S。
-    上限本身的取值逻辑由 test_decision.py 盯。"""
+    上限本身的取值逻辑由 test_policies.py 盯。"""
     from dataclasses import replace
 
-    import app.modules.sessions.decision as decision
+    import app.modules.session.policies as policies
 
     jobs = tuple(
-        replace(spec, max_duration_s=_RUN_AGE_S) if spec.key == JOB_RENEW_WAIT else spec for spec in decision.JOBS
+        replace(spec, max_duration_s=_RUN_AGE_S) if spec.key == JOB_RENEW_WAIT else spec for spec in policies.JOBS
     )
-    monkeypatch.setattr(decision, "JOBS", jobs)
-    monkeypatch.setattr(decision, "JOBS_BY_KEY", {s.key: s for s in jobs})
+    monkeypatch.setattr(policies, "JOBS", jobs)
+    monkeypatch.setattr(policies, "JOBS_BY_KEY", {s.key: s for s in jobs})
 
 
 CONFIG: dict[str, object] = {
@@ -226,7 +226,7 @@ def _moment(text: str) -> datetime:
 def _device_pk() -> int | None:
     from sqlalchemy import select
 
-    from app.modules.devices.models import Device
+    from app.modules.device.models import Device
 
     with session_scope() as session:
         return session.scalar(select(Device.id).where(Device.id == "dev-1"))
@@ -234,7 +234,7 @@ def _device_pk() -> int | None:
 
 def _seed() -> None:
     """把上面这些真实行原样插进库。段通过 (设备, 喷头, 学号) 认领它所属的那一场会话。"""
-    from app.modules.doors.models import DoorSegment, DoorSession
+    from app.modules.door.models import DoorSegment, DoorSession
 
     pk = _device_pk()
     ids_by_key: dict[tuple[int, str], int] = {}
@@ -350,7 +350,7 @@ def test_run_started_at_on_the_real_consecutive_run(real_rows: None) -> None:
     差别只在间隔量级——我们自己的续期是秒级，真人走了再回来是分钟级；而这里隔了 92 秒，
     仍落在 300 秒那条线以内。
     """
-    from app.modules.doors import crud as doors_store
+    from app.modules.door import crud as doors_store
 
     with session_scope() as session:
         # 同一喷头同一学号：间隔 92 秒仍落在 300 秒那条线以内，起点是最早那场
@@ -432,7 +432,7 @@ def test_snapshots_walks_real_rows_and_the_live_view(real_rows: None) -> None:
     帧按真实形状给：**本机无卡，占用是靠 `acc_no` 判出来的**（`card_no` 恒为 0），
     只给 `cert_no` 会被判成空闲——这是真实帧里才看得到的事。
     """
-    from app.modules.doors.models import DoorSession
+    from app.modules.door.models import DoorSession
 
     with session_scope() as session:
         session.add(

@@ -82,17 +82,16 @@ from app.core.protocol import JsonObject
 from app.db.session import session_scope
 from app.modules.config import store as config_store
 from app.modules.config.spec import HOLD_ENABLED_KEY, HOLD_STUDENTS_KEY, parse_time
-from app.modules.devices import actions as device_actions
-from app.modules.devices import crud as devices_crud
-from app.modules.devices import service as devices_service
-from app.modules.devices.schemas import DeviceFacts
-from app.modules.doors import service as doors_service
-from app.modules.sessions import service as sessions_service
-from app.modules.sessions.decision import students_of
-from app.modules.sessions.schemas import AssignRequest
+from app.modules.device import commands as device_actions
+from app.modules.device import crud as devices_crud
+from app.modules.device import service as devices_service
+from app.modules.device.schemas import DeviceFacts
+from app.modules.door import service as doors_service
+from app.modules.power.schemas import DoorAssignment, HoldState, HoldStatus, ResumeOutcome, ResumeResult
+from app.modules.session import service as sessions_service
+from app.modules.session.policies import students_of
+from app.modules.session.schemas import AssignRequest
 from app.persistence import audit as audit_store
-
-from .schemas import DoorAssignment, HoldState, HoldStatus, ResumeOutcome, ResumeResult
 
 #: 对账间隔（秒）。触发窗（close − 10 分钟起、到 close 止）按 30 秒一轮有约二十次机会。
 TICK_INTERVAL_S = 30.0

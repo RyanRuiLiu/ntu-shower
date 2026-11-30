@@ -80,7 +80,7 @@ class SerialCommandQueue<T>(private val maxPending: Int = DEFAULT_MAX_PENDING) {
         /**
          * 等待上限。
          *
-         * 与服务端 `CHANNEL_QUEUE_MAX`（modules/devices/actions.py）同值：两边看法
+         * 与服务端 `CHANNEL_QUEUE_MAX`（modules/device/commands.py）同值：两边看法
          * 一致，排障时不必换算。
          */
         // 同通道排队上限两端同值。语音风暴时一扇门一条播报，喷头最多的设备同时

@@ -118,10 +118,9 @@ from app.core import device_clock, events
 from app.core.clock import now_rfc3339, parse_rfc3339, seconds_between, shift_rfc3339
 from app.core.logging import exc_info_text, log_event
 from app.core.protocol import JsonObject, as_int, text_of
-from app.modules.doors.events import DoorEvent, DoorEventKind, SnapshotResult
-from app.modules.doors.schemas import DoorLiveView, DoorSegmentView, DoorSessionView, DoorView
-
-from . import crud
+from app.modules.door import crud
+from app.modules.door.events import DoorEvent, DoorEventKind, SnapshotResult
+from app.modules.door.schemas import DoorLiveView, DoorSegmentView, DoorSessionView, DoorView
 
 # t_doorlist.status 的原始值（设备上报的 int，仅作辅助判据）
 RAW_STATUS_REPAIR = 1

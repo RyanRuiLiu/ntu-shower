@@ -1,8 +1,8 @@
 """HTTP 调用审计的存储：写行、查询、保留期清理。
 
 审计的存储归持久化层（核心层不向上依赖 auth/db/models），HTTP 侧的采集与装配在
-app/audit_middleware.py。全部保留表的清理共用一个事务，见 [prune]——登记清单
-（retention.py 的 RETENTIONS）横跨各域，不止审计两表。
+app/infrastructure/audit.py。全部保留表的清理共用一个事务，见 [prune]——登记清单
+（infrastructure/retention.py 的 RETENTIONS）横跨各域，不止审计两表。
 """
 
 from __future__ import annotations
@@ -17,8 +17,7 @@ from typing_extensions import TypedDict
 from app.core.logging import request_id_var, trace_id_var
 from app.db.base import utcnow
 from app.db.session import session_scope
-
-from . import audit as audit_store
+from app.persistence import audit as audit_store
 
 
 class ApiCallRecord(TypedDict):
@@ -26,7 +25,7 @@ class ApiCallRecord(TypedDict):
 
     列即 api_call 表的列；可空字段对应"本行没有该事实"（如匿名调用没有 actor）。
     `request_body`/`response_body` 是 JSON 体原文（业主裁定如实落库），数据重型
-    响应为占位说明（见 audit_middleware.store_body）。
+    响应为占位说明（见 infrastructure/audit.store_body）。
     """
 
     requested_at: str

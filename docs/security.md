@@ -52,7 +52,7 @@
 - 会话生命周期：空闲超时 + 滑动续期 + 绝对超时，全部服务端强制（OWASP Session CS）。
 - 凭据不可枚举；只通过 TLS 传输；不写入日志与文档。
 
-授权实现入口：`server/app/auth/`。权限字典：`server/app/auth/permissions.py`（唯一出处）。
+授权实现入口：`server/app/modules/auth/`。权限字典：`server/app/modules/auth/permissions.py`（唯一出处）。
 
 ## 密钥与凭据
 

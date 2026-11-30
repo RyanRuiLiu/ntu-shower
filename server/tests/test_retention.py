@@ -14,13 +14,14 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import retention
 from app.core.config import settings
 from app.core.connections import manager
-from app.modules.devices.models import DeviceCredential, DeviceLinkEvent, DeviceLog
+from app.infrastructure import retention
+from app.modules.device.models import DeviceCredential, DeviceLinkEvent, DeviceLog
 from app.modules.voice.models import VoiceDelivery
 from app.persistence import api_calls
-from app.persistence.audit import ApiCall, CommandAudit, JobRun
+from app.persistence.audit import CommandAudit, JobRun
+from app.persistence.models import ApiCall
 
 DECLARED_TABLES = {ApiCall, CommandAudit, JobRun, DeviceLinkEvent, VoiceDelivery}
 

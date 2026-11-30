@@ -21,7 +21,7 @@ import sys
 import traceback
 from typing import Any
 
-from .clock import now_rfc3339
+from app.core.clock import now_rfc3339
 
 #: 应用 logger 的根名称。各模块用 `ntu-shower.<域>[.<模块>]` 作为子 logger。
 ROOT_LOGGER_NAME = "ntu-shower"
