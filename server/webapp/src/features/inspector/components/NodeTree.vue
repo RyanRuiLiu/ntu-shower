@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
+import { useEventListener } from '@vueuse/core'
 import { copyText } from '@/composables/copyText'
 import { childMapOf, boundsOf, matchesSearch, parseSearch, shortClass, type UiNode } from '../composables/tree'
 
@@ -29,6 +30,10 @@ const treeBody = useTemplateRef<HTMLDivElement>('treeBody')
 const childMap = computed(() => childMapOf(props.nodes))
 const parsedSearch = computed(() => parseSearch(search.value))
 const filtering = computed(() => parsedSearch.value.term !== '')
+/** 搜索时展开全部：命中节点可能在折叠分支里，不展开就看不到结果。 */
+watch(parsedSearch, (value) => {
+  if (value.term) collapsed.value = new Set()
+})
 const hits = computed(() => {
   if (!filtering.value) return null
   return new Set(props.nodes.filter((node) => matchesSearch(node, parsedSearch.value)).map((node) => node.index))
@@ -205,6 +210,11 @@ function openContextMenu(index: number, event: MouseEvent) {
 function closeContextMenu() {
   menu.value = null
 }
+
+// 菜单打开后点页面其它位置即收起；菜单自身的点击由 @click.stop 截住
+useEventListener(document, 'click', () => {
+  if (menu.value) closeContextMenu()
+})
 
 function onMenuKeydown(event: KeyboardEvent) {
   const buttons = menuItems.value ?? []
