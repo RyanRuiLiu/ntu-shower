@@ -68,6 +68,9 @@ const emit = defineEmits<{ retry: [] }>()
   gap: var(--sp-2);
   padding: var(--sp-6) var(--sp-5);
   text-align: center;
+  /* 撑满所在容器（.page 为列向 flex）：所有页面的加载/错误块统一垂直居中 */
+  flex: 1 1 auto;
+  align-self: stretch;
 }
 
 .state-icon {
@@ -78,7 +81,7 @@ const emit = defineEmits<{ retry: [] }>()
 .state-title {
   color: var(--text);
   font-size: var(--fs-body);
-  font-weight: 550;
+  font-weight: 600;
 }
 
 .state-desc {

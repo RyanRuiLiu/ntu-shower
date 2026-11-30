@@ -170,9 +170,9 @@ textarea::placeholder {
    主题色走 accent-color（原生渲染的标准做法） */
 input[type='checkbox'] {
   appearance: auto;
-  width: 15px;
-  height: 15px;
-  min-height: 15px;
+  width: 13px;
+  height: 13px;
+  min-height: 13px;
   padding: 0;
   border: none;
   background: none;
@@ -253,7 +253,6 @@ option {
 
 .mono {
   font-family: var(--font-mono);
-  font-size: var(--fs-small);
 }
 
 .nowrap {
@@ -318,7 +317,9 @@ option {
 .table {
   width: 100%;
   min-width: var(--table-min-width);
-  border-collapse: collapse;
+  /* separate + 零间距：sticky 表头的分隔线在滚动中稳定（collapse 会把边界归并给滚走的行） */
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: var(--fs-body);
 }
 
@@ -331,16 +332,30 @@ option {
   letter-spacing: 0.3px;
   text-align: left;
   white-space: nowrap;
+  /* 表头吸顶：内滚表格下滑时表头恒在 */
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
 }
 
 .table td {
   padding: var(--sp-2) var(--sp-3);
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
+  /* 单行不折行：行高在任何宽度下恒定一致；长内容由各表的横向内滚承接 */
+  white-space: nowrap;
 }
 
 .table tbody tr {
   transition: background var(--t-fast);
+}
+
+/* 表格横向内滚原语：单行表格内容超宽时在面板内滚动，不撑破布局；
+   内滚容器统一底部呼吸间距——滚动到底时末行不贴死底缘 */
+.table-scroll {
+  overflow-x: auto;
+  padding-bottom: var(--sp-2);
 }
 
 .table tbody tr:hover {
@@ -351,8 +366,12 @@ option {
   background: var(--accent-bg-strong);
 }
 
-.col-actions {
+/* 提权到 th.col-actions：与 .table th（0-1-1）同级且靠后，左对齐才不会压过右对齐 */
+th.col-actions {
   text-align: right;
+}
+
+.col-actions {
   white-space: nowrap;
 }
 

@@ -1,9 +1,10 @@
 """跨端契约生成物与来源的一致性。
 
-契约的唯一来源是服务端的 Python 定义（动作名、状态取值、配置键），另两端的常量
-由 `tools/sync_contracts.py` 生成。"改了来源却忘了重新生成"是这套做法的唯一失效
-方式：生成物与重新生成的结果逐字节相同才算过。`test_action_names.py` 等对账测试
-防的是"两端内容不一致"，这条防的是"根本没人去改另一端"。
+契约的唯一来源是服务端的 Python 定义（动作名、状态取值、配置键），设备端的常量
+由 `tools/sync_contracts.py` 生成；网页端的接口类型走 OpenAPI 生成链，实时事件
+类型与 `app/core/events.py` 在这里对账。"改了来源却忘了重新生成"是这套做法的唯一
+失效方式：生成物与重新生成的结果逐字节相同才算过。`test_action_names.py` 等对账
+测试防的是"跨端内容不一致"，这条防的是"根本没人去改另一端"。
 """
 
 from pathlib import Path
@@ -86,6 +87,24 @@ def test_bridge_action_names_match_their_message_types() -> None:
 
     assert actions.BRIDGE_OPEN == message_types.BRIDGE_OPEN
     assert actions.BRIDGE_CLOSE == message_types.BRIDGE_CLOSE
+
+
+def test_web_stream_event_types_match_events_module() -> None:
+    """网页端实时通道的事件字面量必须与服务端 events.py 一致。
+
+    WS 帧不在 OpenAPI 里，schema.d.ts 覆盖不到；旧版由生成的 contract.js 守卫，
+    退役后在入口处对账，服务端改名时这里先红，而不是网页端静默收不到更新。
+    """
+    import re
+
+    from app.core import events
+
+    source = (REPO_ROOT / "server" / "webapp" / "src" / "stores" / "stream.ts").read_text(
+        encoding="utf-8",
+    )
+    for wire_type in (events.DEVICE_UPDATE, events.DOOR_UPDATE):
+        pattern = re.compile(rf"message\.type === ['\"]{re.escape(wire_type)}['\"]")
+        assert pattern.search(source), f"网页端未引用事件类型：{wire_type}"
 
 
 def test_committed_openapi_spec_matches_the_app() -> None:

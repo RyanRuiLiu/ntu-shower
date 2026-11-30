@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
+import { ArrowDown, ArrowUp } from 'lucide-vue-next'
 import type {
   DoorEventKind,
   TimeWindow,
@@ -494,7 +495,10 @@ onUnmounted(stopPreview)
               :aria-label="`上移第 ${index + 1} 段`"
               @click="moveSegment(index, -1)"
             >
-              ↑
+              <ArrowUp
+                :size="14"
+                aria-hidden="true"
+              />
             </button>
             <button
               type="button"
@@ -503,7 +507,10 @@ onUnmounted(stopPreview)
               :aria-label="`下移第 ${index + 1} 段`"
               @click="moveSegment(index, 1)"
             >
-              ↓
+              <ArrowDown
+                :size="14"
+                aria-hidden="true"
+              />
             </button>
             <button
               type="button"

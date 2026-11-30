@@ -3,8 +3,8 @@
 跨线程语义：publish 可能来自事件循环线程或工作线程，而 asyncio.Queue 只能在其
 所属循环上操作，投递一律经 loop.call_soon_threadsafe 回到订阅者所在循环。
 
-事件类型常量在此登记，网页端 core/contract.js 由 tools/sync_contracts.py 从本
-模块生成；命名用点号，与设备协议一致。
+事件类型常量在此登记；命名用点号，与设备协议一致。网页端在
+stores/stream.ts 引用同名取值，由 tests/test_contract_sync.py 对账。
 """
 
 import asyncio

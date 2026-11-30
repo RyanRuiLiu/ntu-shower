@@ -50,7 +50,7 @@ function toggleWeekday(day: string, on: boolean) {
 function onNumber(event: Event) {
   const raw = (event.target as HTMLInputElement).value
   const parsed = Number(raw)
-  // 清空 = 不提交该键（服务端保留现值），与登记表的省略语义一致
+  // 清空 = 保留现值：载荷始终含全部键（覆盖式写入，缺键会被当成删除覆盖）
   emit('update', raw !== '' && Number.isFinite(parsed) ? parsed : undefined)
 }
 
@@ -280,7 +280,7 @@ function onMapInput(event: Event) {
 .weekday-option {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--sp-1);
   padding: 2px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);

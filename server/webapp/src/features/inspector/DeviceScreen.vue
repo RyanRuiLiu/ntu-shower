@@ -480,7 +480,7 @@ watch(
   width: var(--width);
   height: var(--height);
   border: 2px solid var(--accent);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--accent-bg);
 }
 

@@ -13,6 +13,8 @@ import { useStreamStore } from '@/stores/stream'
 import { useToastStore } from '@/stores/toast'
 
 const session = useSessionStore()
+const devices = useDevicesStore()
+const doors = useDoorsStore()
 const toast = useToastStore()
 const route = useRoute()
 const loginDialog = useTemplateRef<HTMLDialogElement>('loginDialog')
@@ -56,14 +58,34 @@ watch(
   },
 )
 
+/**
+ * 设备上下文的两条从属数据随选择变化：喷头现态（公开）与当前设备的运维档案（admin）。
+ * 放在 App 层而不是各页面里：顶栏切设备在任何页面都可用，页面内的 watcher 会漏掉
+ * 「在别的页面切完再回来」的路径。
+ */
+watch(
+  () => devices.deviceId,
+  (deviceId) => {
+    if (!deviceId) return
+    void doors.refresh().catch(() => {})
+    if (session.active) void devices.refreshCurrentRuntime().catch(() => {})
+  },
+  { immediate: true },
+)
+
+/** 会话建立或恢复后补当前设备档案；全量档案由设备页按需装载。 */
+watch(
+  () => session.active,
+  (active) => {
+    if (active) void devices.refreshCurrentRuntime().catch(() => {})
+  },
+)
+
 onMounted(async () => {
   session.listen()
   await session.ensureReady()
-  // 公开数据对访客同样装载；运维档案只在已登录时装载，缺失不打断公开视图
-  const devices = useDevicesStore()
+  // 公开数据对访客同样装载；运维档案按会话与设备选择由上方 watcher 装载
   await devices.refresh().catch(() => {})
-  await useDoorsStore().refresh().catch(() => {})
-  if (session.active) void devices.refreshRuntime().catch(() => {})
   useStreamStore().start()
 })
 </script>

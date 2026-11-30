@@ -117,7 +117,7 @@ async function pickDevice(online: { device_id: string; name?: string }[]): Promi
 </script>
 
 <template>
-  <div class="panel-body">
+  <div class="panel-body rule-body">
     <div class="rule-table">
       <div
         v-if="visible.length === 0"
@@ -155,7 +155,7 @@ async function pickDevice(online: { device_id: string; name?: string }[]): Promi
               >全部设备</span>
               <span
                 v-else
-                class="nowrap"
+                class="cell-wrap"
               >{{ rule.devices.map(deviceName).join('、') }}</span>
             </td>
             <td>
@@ -165,7 +165,7 @@ async function pickDevice(online: { device_id: string; name?: string }[]): Promi
               >全部学号</span>
               <span
                 v-else
-                class="mono"
+                class="mono cell-wrap"
               >{{ rule.certs.join('、') }}</span>
               <div
                 v-if="rule.exempt && rule.exempt.length > 0"
@@ -176,12 +176,14 @@ async function pickDevice(online: { device_id: string; name?: string }[]): Promi
               </div>
             </td>
             <td>
-              <span
-                v-for="value in rule.events"
-                :key="value"
-                class="badge badge-blue"
-                :title="events.find((item) => item.value === value)?.description"
-              >{{ events.find((item) => item.value === value)?.label ?? value }}</span>
+              <div class="event-badges">
+                <span
+                  v-for="value in rule.events"
+                  :key="value"
+                  class="badge badge-blue"
+                  :title="events.find((item) => item.value === value)?.description"
+                >{{ events.find((item) => item.value === value)?.label ?? value }}</span>
+              </div>
               <div class="rule-time">
                 时段：{{ rule.time_summary || '不限' }}
               </div>
@@ -195,7 +197,7 @@ async function pickDevice(online: { device_id: string; name?: string }[]): Promi
               </div>
             </td>
             <td class="mono">
-              音量 {{ rule.volume }}
+              {{ rule.volume }}
             </td>
             <td>
               <span
@@ -222,6 +224,8 @@ async function pickDevice(online: { device_id: string; name?: string }[]): Promi
                 <button
                   type="button"
                   class="btn btn-ghost btn-sm"
+                  :disabled="rule.segments.length === 0"
+                  :title="rule.segments.length === 0 ? '该规则还没有分段' : undefined"
                   @click="emit('preview', rule)"
                 >
                   预览
@@ -251,16 +255,27 @@ async function pickDevice(online: { device_id: string; name?: string }[]): Promi
 
 <style scoped>
 
+.panel-body {
+  display: flex;
+  flex-direction: column;
+}
+
 .rule-table {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  padding-bottom: var(--sp-2);
 }
 
 .rule-table table {
   min-width: 1080px;
   /* 列宽按内容配比：分段摘要最长吃剩余空间，操作列固定放下五个按钮 */
   table-layout: fixed;
+}
+
+/* fixed 定宽列内恢复折行：多徽章与长名单在列内折行展示（行高随内容） */
+.rule-table td {
+  white-space: normal;
 }
 
 .rule-table th:nth-child(1),
@@ -302,6 +317,19 @@ async function pickDevice(online: { device_id: string; name?: string }[]): Promi
   color: var(--muted);
   font-size: var(--fs-micro);
   margin-top: 2px;
+}
+
+/* 定宽列内的长名单：折行展示，行高随内容 */
+.cell-wrap {
+  display: block;
+  white-space: normal;
+}
+
+/* 多事件徽章折行排列，不越出列界压相邻列 */
+.event-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
 }
 
 tbody tr.is-selected {

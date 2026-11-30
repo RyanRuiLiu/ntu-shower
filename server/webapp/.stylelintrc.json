@@ -1,19 +1,56 @@
 {
   "$schema": "https://json.schemastore.org/stylelintrc.json",
-  "ignoreFiles": ["dist/**", "node_modules/**"],
+  "ignoreFiles": [
+    "dist/**",
+    "node_modules/**"
+  ],
   "rules": {
     "declaration-property-value-disallowed-list": {
-      "/.*/": ["/#[0-9a-fA-F]{3,8}/", "/rgba?\\(/"],
-      "font-size": ["/^(?!.*var\\(--fs-)/"],
-      "border-radius": ["/^(?=(?:(?!var\\(--radius).)*$)(?=(?:(?!\\b0\\b).)*$)/"],
-      "transition": ["/^(?!.*var\\(--t-)/"]
+      "/.*/": [
+        "/#[0-9a-fA-F]{3,8}/",
+        "/rgba?\\(/"
+      ],
+      "font-size": [
+        "/^(?!.*var\\(--fs-)/"
+      ],
+      "border-radius": [
+        "/^(?=(?:(?!var\\(--radius).)*$)(?=(?:(?!\\b0\\b).)*$)/"
+      ],
+      "transition": [
+        "/^(?!.*var\\(--t-)/"
+      ]
     }
   },
   "overrides": [
     {
-      "files": ["**/tokens.css"],
+      "files": [
+        "**/tokens.css"
+      ],
       "rules": {
         "declaration-property-value-disallowed-list": null
+      }
+    },
+    {
+      "files": [
+        "**/*.vue"
+      ],
+      "customSyntax": "postcss-html",
+      "rules": {
+        "declaration-property-value-disallowed-list": {
+          "/.*/": [
+            "/#[0-9a-fA-F]{3,8}/",
+            "/rgba?\\(/"
+          ],
+          "font-size": [
+            "/^(?!.*var\\(--fs-)/"
+          ],
+          "border-radius": [
+            "/^(?=(?:(?!var\\(--radius).)*$)(?=(?:(?!\\b0\\b).)*$)/"
+          ],
+          "transition": [
+            "/^(?!.*var\\(--t-)/"
+          ]
+        }
       }
     }
   ]

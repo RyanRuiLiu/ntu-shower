@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { useEventListener, useIntervalFn } from '@vueuse/core'
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import DeviceInfoPanel from '@/components/DeviceInfoPanel.vue'
 import { COPY } from '@/shared/copy'
 import { fmtServerTimeNow } from '@/shared/time'
 import { useDevicesStore } from '@/stores/devices'
 import { useDoorsStore } from '@/stores/doors'
 import { useSessionStore } from '@/stores/session'
 import { useStreamStore } from '@/stores/stream'
+import { useWaterStore } from '@/features/water/store'
 import { NAV_GROUPS } from '@/router'
 
 const emit = defineEmits<{ login: [] }>()
@@ -15,6 +17,7 @@ const session = useSessionStore()
 const devices = useDevicesStore()
 const doors = useDoorsStore()
 const stream = useStreamStore()
+const water = useWaterStore()
 
 /** 已登录点按即退出；未登录才向 App 请求打开登录框。 */
 function onIdentityButton() {
@@ -54,6 +57,53 @@ const clock = ref(fmtServerTimeNow())
 useIntervalFn(() => {
   clock.value = fmtServerTimeNow()
 }, 1000)
+
+// ── 设备信息浮层 ──
+// 「设备信息」是按钮而不是常驻显示：里面是排障时才看的字段。点按钮开合，
+// 点面板外或 Esc 收起；首次展开且本设备还没读过水控状态时拉一次。
+// 面板位置运行时算得：锚点不一定贴视口右缘（窄屏顶栏重排），CSS 定不了。
+const infoOpen = ref(false)
+const infoAnchor = useTemplateRef<HTMLDivElement>('infoAnchor')
+const infoPos = ref<{ left: number; top: number } | null>(null)
+
+/** 面板宽度与样式表同一算式：右缘对齐锚点，双侧夹到视口内。 */
+function measureInfoPos() {
+  const rect = infoAnchor.value?.getBoundingClientRect()
+  if (!rect) return
+  const width = Math.min(340, window.innerWidth - 2 * 16)
+  const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))
+  infoPos.value = { left, top: rect.bottom + 8 }
+}
+
+async function toggleInfo() {
+  infoOpen.value = !infoOpen.value
+  if (!infoOpen.value) {
+    infoPos.value = null
+    return
+  }
+  await nextTick()
+  measureInfoPos()
+  if (!water.at && !water.loading) void water.refresh().catch(() => {})
+}
+
+useEventListener(window, 'resize', () => {
+  if (infoOpen.value) measureInfoPos()
+})
+
+useEventListener(document, 'click', () => {
+  infoOpen.value = false
+})
+
+useEventListener(document, 'keydown', (event: KeyboardEvent) => {
+  if (event.key === 'Escape') infoOpen.value = false
+})
+
+watch(
+  () => session.active,
+  (active) => {
+    if (!active) infoOpen.value = false
+  },
+)
 </script>
 
 <template>
@@ -129,6 +179,24 @@ useIntervalFn(() => {
         {{ stream.connected ? COPY.connected : COPY.disconnected }}
       </span>
       <span class="bar-mono">{{ clock }}</span>
+      <div
+        v-if="session.active"
+        ref="infoAnchor"
+        class="info-anchor"
+      >
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          :aria-expanded="infoOpen"
+          @click.stop="toggleInfo"
+        >
+          设备信息
+        </button>
+        <DeviceInfoPanel
+          v-if="infoOpen && infoPos"
+          :style="{ '--info-left': `${infoPos.left}px`, '--info-top': `${infoPos.top}px` }"
+        />
+      </div>
       <button
         type="button"
         class="btn btn-ghost btn-sm"
@@ -139,3 +207,10 @@ useIntervalFn(() => {
     </div>
   </header>
 </template>
+
+<style scoped>
+.info-anchor {
+  position: relative;
+  display: inline-flex;
+}
+</style>

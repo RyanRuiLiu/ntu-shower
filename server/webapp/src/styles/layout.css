@@ -24,7 +24,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 2px;
+  gap: var(--sp-1) 2px;
   min-width: 0;
 }
 
@@ -79,6 +79,7 @@
 
 .device-picker select {
   min-width: 0;
+  text-overflow: ellipsis;
 }
 
 /* 清单为空时选择器收缩到极窄，占位文案读不出：给空态一个可读宽度 */
@@ -115,7 +116,9 @@
 
 .content {
   flex: 1 1 auto;
-  min-height: 0;
+  /* 不钳 min-height：普通页内容高于视口时容器随内容生长，底部内边距
+     始终在最后一块内容之后（溢出绘制会把它甩到视口外）；
+     工具型页的定高由 .page 自身的 flex 链（flex 1 1 0）承接，不受影响 */
   max-width: 1600px;
   margin: 0 auto;
   padding: var(--sp-4);
@@ -134,6 +137,19 @@
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
+}
+
+/* 整页状态块（加载/错误）：普通页装载时占满顶栏之下的剩余高度，块内内容
+   垂直居中——与工具型页（flush 定高）形态一致，加载不再孤零零顶在内容区顶部。
+   窄屏顶栏行数不定，退为固定高度的居中块 */
+.page > .state-block {
+  min-height: calc(100vh - var(--bar-h) - 2 * var(--sp-4));
+}
+
+@media (max-width: 1150px) {
+  .page > .state-block {
+    min-height: 60vh;
+  }
 }
 
 /* ── 窄屏：三行网格，每个元素有确定位置 ── */

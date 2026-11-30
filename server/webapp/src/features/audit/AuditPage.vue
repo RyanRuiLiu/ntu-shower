@@ -2,13 +2,14 @@
 import { computed, onMounted, ref } from 'vue'
 import type { CommandAuditRecord, JobRun, OtaInstallRow } from '@/api/types'
 import { api } from '@/api'
-import { COPY } from '@/shared/copy'
 import { deviceCell, codeCell } from '@/shared/cells'
 import { esc } from '@/shared/dom'
 import { PLACEHOLDER } from '@/shared/constants'
-import { problemText } from '@/shared/outcome'
+import { problemText, statusLabel } from '@/shared/outcome'
+import StateViews from '@/shared/StateViews.vue'
 import { fmtFullDateTime } from '@/shared/time'
 import { useDevicesStore } from '@/stores/devices'
+import { useToastStore } from '@/stores/toast'
 
 /**
  * 审计：五类记录共用一个骨架——差异只写在 TABS（标题、取数、列头、每格怎么显示），
@@ -29,16 +30,11 @@ interface Tab {
 }
 
 const devices = useDevicesStore()
+const toast = useToastStore()
 
 const mono = (text: unknown) => `<span class="mono">${esc(text ?? '')}</span>`
 const muted = (text: unknown) => `<span class="muted">${esc(text ?? PLACEHOLDER)}</span>`
 
-const OUTCOME_LABELS: Record<string, string> = {
-  ok: '成功',
-  failed: '失败',
-  timeout: '超时',
-  rejected: '被拒',
-}
 const OUTCOME_BADGE: Record<string, string> = {
   ok: 'badge-green',
   failed: 'badge-red',
@@ -48,7 +44,7 @@ const OUTCOME_BADGE: Record<string, string> = {
 
 function statusBadge(status: string | null): string {
   if (status === null || status === undefined) return PLACEHOLDER
-  return `<span class="badge ${OUTCOME_BADGE[status] ?? 'badge-red'}">${esc(OUTCOME_LABELS[status] ?? status)}</span>`
+  return `<span class="badge ${OUTCOME_BADGE[status] ?? 'badge-red'}">${esc(statusLabel(status))}</span>`
 }
 
 /** API 以 JSON 文本携带参数：解析成 k=v 平铺，超长截断（完整原文在详情面板）。 */
@@ -74,8 +70,8 @@ const TABS: Record<string, Tab> = {
     headers: ['调用方', '请求', '状态', '耗时', '问题'],
     time: (row) => String(row.requested_at ?? ''),
     cells: (row) => [
-      `${mono(row.actor_kind)}${row.client_ip ? `<div class="muted" title="来源 IP">${esc(row.client_ip)}</div>` : ''}`,
-      `${mono(`${row.method} ${row.path}`)}${row.query ? `<span class="muted">?${esc(row.query)}</span>` : ''}`,
+      `${mono(row.actor_kind)}${row.client_ip ? ` <span class="muted">${esc(row.client_ip)}</span>` : ''}`,
+      `${mono(`${row.method} ${row.path}`)}${row.query ? ` <span class="muted">?${esc(row.query)}</span>` : ''}`,
       mono(row.status_code),
       mono(`${row.duration_ms} ms`),
       muted(row.problem_type),
@@ -230,176 +226,209 @@ function detailText(value: unknown): string {
 async function copyDetail(value: string) {
   try {
     await navigator.clipboard.writeText(value)
+    toast.show('已复制', 'success')
   } catch {
-    /* 剪贴板未授权时静默：详情文本仍在面板上可手动选择 */
+    toast.show('复制失败', 'error')
   }
 }
 </script>
 
 <template>
-  <div class="page">
-    <div class="audit-split">
-      <section class="panel">
-        <div class="panel-head">
-          <div
-            class="audit-tabs"
-            role="tablist"
-            aria-label="审计类别"
-          >
-            <button
-              v-for="(def, key) in TABS"
-              :key="key"
-              type="button"
-              class="audit-tab"
-              :class="{ 'is-active': tab === key }"
-              role="tab"
-              :aria-selected="tab === key"
-              :title="def.title"
-              @click="activate(key as TabKey)"
+  <div class="page audit">
+    <StateViews
+      :status="loading ? 'loading' : errorText ? 'error' : 'ready'"
+      :error-text="errorText"
+      @retry="reload"
+    >
+      <div class="audit-split">
+        <section class="panel">
+          <div class="panel-head">
+            <div
+              class="audit-tabs"
+              role="tablist"
+              aria-label="审计类别"
             >
-              {{ def.label }}
-            </button>
-          </div>
-          <span class="panel-note">点击或回车查看详情</span>
-          <div class="panel-tools">
-            <select
-              v-model="scopeAll"
-              aria-label="审计范围"
-              class="scope-select"
-              @change="reload"
-            >
-              <option :value="true">
-                全部设备
-              </option>
-              <option :value="false">
-                当前设备
-              </option>
-            </select>
-            <input
-              v-model.number="limit"
-              type="number"
-              min="1"
-              max="500"
-              aria-label="审计条数上限"
-              @change="reload"
-            >
-            <button
-              type="button"
-              class="btn btn-ghost btn-sm"
-              @click="reload"
-            >
-              刷新
-            </button>
-          </div>
-        </div>
-        <div class="panel-body flush">
-          <div
-            v-if="loading"
-            class="empty"
-          >
-            {{ COPY.loading }}
-          </div>
-          <div
-            v-else-if="errorText"
-            class="empty"
-          >
-            {{ errorText }}
-            <div class="btn-row">
+              <button
+                v-for="(def, key) in TABS"
+                :key="key"
+                type="button"
+                class="audit-tab"
+                :class="{ 'is-active': tab === key }"
+                role="tab"
+                :aria-selected="tab === key"
+                :title="def.title"
+                @click="activate(key as TabKey)"
+              >
+                {{ def.label }}
+              </button>
+            </div>
+            <span class="panel-note">点击或回车查看详情</span>
+            <div class="panel-tools">
+              <select
+                v-model="scopeAll"
+                aria-label="审计范围"
+                class="scope-select"
+                @change="reload"
+              >
+                <option :value="true">
+                  全部设备
+                </option>
+                <option :value="false">
+                  当前设备
+                </option>
+              </select>
+              <input
+                v-model.number="limit"
+                type="number"
+                min="1"
+                max="500"
+                aria-label="审计条数上限"
+                @change="reload"
+              >
               <button
                 type="button"
-                class="btn btn-sm"
+                class="btn btn-ghost btn-sm"
                 @click="reload"
               >
-                重试
+                刷新
               </button>
             </div>
           </div>
+          <div class="panel-body flush">
+            <div
+              v-if="currentRows.length === 0"
+              class="empty"
+            >
+              暂无匹配记录
+            </div>
+            <!-- 单元格是受控 HTML：动态内容在 cells 内统一经 esc() 转义，此处关闭 v-html 告警 -->
+            <!-- eslint-disable vue/no-v-html -->
+            <table
+              v-else
+              class="table audit-table"
+              role="tabpanel"
+            >
+              <thead>
+                <tr>
+                  <th>时间</th>
+                  <th
+                    v-for="title in currentTab.headers"
+                    :key="title"
+                  >
+                    {{ title }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="(row, index) in currentRows"
+                  :key="index"
+                  class="audit-row"
+                  :class="{ 'is-selected': index === selectedIndex }"
+                  :data-row="index"
+                  tabindex="0"
+                  @click="selectRow(index)"
+                  @keydown="onTableKeydown"
+                >
+                  <td class="mono">
+                    {{ fmtFullDateTime(currentTab.time ? currentTab.time(row) : undefined) }}
+                  </td>
+                  <td
+                    v-for="(cell, ci) in currentTab.cells(row)"
+                    :key="ci"
+                    v-html="cell"
+                  />
+                </tr>
+              </tbody>
+            </table>
+          <!-- eslint-enable vue/no-v-html -->
+          </div>
+        </section>
+
+        <section class="panel detail-panel">
+          <template v-if="detailRow">
+            <div class="panel-head">
+              <span class="panel-title">详情</span>
+            </div>
+            <div class="panel-body detail-grid">
+              <button
+                v-for="[key, value] in detailEntries(detailRow)"
+                :key="key"
+                type="button"
+                class="detail-card"
+                :title="key"
+                @click="copyDetail(detailText(value))"
+              >
+                <span class="k">{{ key }}</span>
+                <span class="v mono">{{ detailText(value) }}</span>
+              </button>
+            </div>
+          </template>
           <div
-            v-else-if="currentRows.length === 0"
+            v-else
             class="empty"
           >
-            暂无匹配记录
+            点击任一行查看全部字段
           </div>
-          <!-- 单元格是受控 HTML：动态内容在 cells 内统一经 esc() 转义，此处关闭 v-html 告警 -->
-          <!-- eslint-disable vue/no-v-html -->
-          <table
-            v-else
-            class="table audit-table"
-            role="tabpanel"
-          >
-            <thead>
-              <tr>
-                <th>时间</th>
-                <th
-                  v-for="title in currentTab.headers"
-                  :key="title"
-                >
-                  {{ title }}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="(row, index) in currentRows"
-                :key="index"
-                class="audit-row"
-                :class="{ 'is-selected': index === selectedIndex }"
-                :data-row="index"
-                tabindex="0"
-                @click="selectRow(index)"
-                @keydown="onTableKeydown"
-              >
-                <td class="mono">
-                  {{ fmtFullDateTime(currentTab.time ? currentTab.time(row) : undefined) }}
-                </td>
-                <td
-                  v-for="(cell, ci) in currentTab.cells(row)"
-                  :key="ci"
-                  v-html="cell"
-                />
-              </tr>
-            </tbody>
-          </table>
-          <!-- eslint-enable vue/no-v-html -->
-        </div>
-      </section>
-
-      <section class="panel detail-panel">
-        <template v-if="detailRow">
-          <div class="panel-head">
-            <span class="panel-title">详情</span>
-          </div>
-          <div class="panel-body detail-grid">
-            <button
-              v-for="[key, value] in detailEntries(detailRow)"
-              :key="key"
-              type="button"
-              class="detail-card"
-              :title="key"
-              @click="copyDetail(detailText(value))"
-            >
-              <span class="k">{{ key }}</span>
-              <span class="v mono">{{ detailText(value) }}</span>
-            </button>
-          </div>
-        </template>
-        <div
-          v-else
-          class="empty"
-        >
-          点击左侧任一行查看全部字段
-        </div>
-      </section>
-    </div>
+        </section>
+      </div>
+    </StateViews>
   </div>
 </template>
 
 <style scoped>
+/* 工具型布局（路由 meta.flush）：恰好占满顶栏之下的剩余高度——
+   页面不滚动，表格与详情各自内滚；窄屏改为上下两栏（表格上、详情下），
+   详情不需要滚到表格底部才能看到 */
+.audit {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  /* 面板卡片型工具页：保留与顶栏和视口边缘的呼吸间距（画布贴边型如检视页不在此列） */
+  padding: var(--sp-4);
+}
+
 .audit-split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
   gap: var(--sp-4);
-  align-items: start;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.audit-split > .panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.audit-split > .panel > .panel-body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: var(--sp-2);
+}
+
+/* 审计行一律单行：列内不折行，超宽走容器横向滚动；请求列过长省略，
+   完整原文在详情面板 */
+.audit-table th,
+.audit-table td {
+  white-space: nowrap;
+}
+
+/* 表格内徽章压到与行文本同高：命令流水的状态徽章不再把本页签行高撑到
+   与其他页签不一致 */
+.audit-table :deep(.badge) {
+  height: 18px;
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-micro);
+}
+
+.audit-table td:nth-child(3) {
+  max-width: 460px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .audit-tabs {
@@ -432,10 +461,20 @@ async function copyDetail(value: string) {
   font-size: var(--fs-small);
 }
 
+/* 详情面板空态在定高列内垂直居中，不再孤零零顶在一角 */
+.detail-panel > .empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+}
+
 .detail-grid {
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--sp-2);
+  /* 卡片按内容堆叠：字段少的行不被 grid 拉伸成离谱高度 */
+  align-content: start;
 }
 
 .detail-card {
@@ -464,6 +503,7 @@ async function copyDetail(value: string) {
 @media (max-width: 1080px) {
   .audit-split {
     grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1.2fr) minmax(0, 0.8fr);
   }
 }
 </style>

@@ -42,7 +42,15 @@ export function fmtFullDateTime(value: string | null | undefined): string {
     : PLACEHOLDER
 }
 
-/** 已运行时长（天/小时/分）。秒级跳动在"点开扫一眼"的面板里没有意义。 */
+/** 秒 → `2m30s` / `45s`，与小程序 `formatDuration` 同形。零值给 `0s`：刚分配的喷头确实是 0。 */
+export function fmtDuration(seconds: number): string {
+  const total = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0
+  const minutes = Math.floor(total / 60)
+  const rest = total % 60
+  return minutes > 0 ? `${minutes}m${pad2(rest)}s` : `${rest}s`
+}
+
+/** 从开机时刻算"已运行多久"，给到分钟。面板是点开扫一眼的东西，秒级跳动没有意义。 */
 export function fmtUptime(bootedAt: string | null | undefined): string {
   const at = parse(bootedAt)
   if (!at) return PLACEHOLDER
@@ -55,10 +63,30 @@ export function fmtUptime(bootedAt: string | null | undefined): string {
   return `${minutes} 分`
 }
 
-/** 秒 → `2m30s` / `45s`，与小程序 `formatDuration` 同形。零值给 `0s`：刚分配的喷头确实是 0。 */
-export function fmtDuration(seconds: number): string {
-  const total = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0
-  const minutes = Math.floor(total / 60)
-  const rest = total % 60
-  return minutes > 0 ? `${minutes}m${pad2(rest)}s` : `${rest}s`
+/**
+ * 设备端墙钟此刻的读数（毫秒）。偏差的符号约定是「服务端时刻 − 设备时刻」
+ * （服务端 `core/device_clock.py`），所以设备此刻 = 服务端此刻 − 偏差。
+ * 用服务端此刻推算而不是设备报来的原值：原值只在那一帧到达时有效。
+ */
+export function deviceNowMs(skewSeconds: number | null | undefined): number {
+  return serverNowMs() - (Number(skewSeconds) || 0) * 1000
+}
+
+/**
+ * 偏差的人读说法：`准` / `慢 6 秒` / `快 1 分 30 秒`。正值表示设备慢——
+ * 它落在服务端时刻之前。小于 1 秒当对准：这个量级以下显示小数没有意义。
+ */
+export function fmtSkew(skewSeconds: number | null | undefined): string {
+  const skew = Number(skewSeconds) || 0
+  const total = Math.round(Math.abs(skew))
+  if (total < 1) return '准'
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const seconds = total % 60
+  const parts: string[] = []
+  if (hours > 0) parts.push(`${hours} 小时`)
+  if (minutes > 0) parts.push(`${minutes} 分`)
+  // 小时级偏差下秒没有意义，省掉它免得行太长
+  if (seconds > 0 && hours === 0) parts.push(`${seconds} 秒`)
+  return `${skew > 0 ? '慢' : '快'} ${parts.join(' ')}`
 }

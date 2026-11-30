@@ -77,9 +77,9 @@ async function upload() {
   }
 }
 
-async function audition(asset: VoiceAssetView) {
+function audition(asset: VoiceAssetView) {
   const clip = new Audio(asset.url)
-  clip.play().catch(() => toast.show('试听失败', 'error'))
+  clip.play().catch(() => toast.show('失败 · 音频无法播放', 'error'))
 }
 
 async function rename(asset: VoiceAssetView) {

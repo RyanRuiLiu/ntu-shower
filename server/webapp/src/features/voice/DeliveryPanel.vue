@@ -2,6 +2,7 @@
 import type { VoiceDeliveryView, VoiceEventView } from '@/api/types'
 import { fmtFullDateTime } from '@/shared/time'
 import { deviceName } from '@/shared/cells'
+import { OUTCOME_BADGE, statusLabel } from '@/shared/outcome'
 import { fmtMs } from './format'
 
 /**
@@ -15,27 +16,14 @@ const props = defineProps<{
 }>()
 
 
-const OUTCOME_CLASS: Record<string, string> = {
-  ok: 'badge-green',
-  failed: 'badge-red',
-  rejected: 'badge-amber',
-  timeout: 'badge-amber',
-}
-const OUTCOME_LABEL: Record<string, string> = {
-  ok: '成功',
-  failed: '失败',
-  rejected: '被拒',
-  timeout: '超时',
-}
-
 function badgeClass(status: string): string {
   if (status === 'pending') return 'badge-amber'
-  return OUTCOME_CLASS[status] ?? 'badge-red'
+  return OUTCOME_BADGE[status] ?? 'badge-red'
 }
 
 function badgeLabel(status: string): string {
   if (status === 'pending') return '进行中'
-  return OUTCOME_LABEL[status] ?? status
+  return statusLabel(status)
 }
 
 function eventLabel(value: string): string {
@@ -122,10 +110,16 @@ function eventLabel(value: string): string {
 </template>
 
 <style scoped>
-/* 九列的投递表：限高内滚（横向放不下也在这块里滚），不把页面撑宽 */
+/* 九列的投递表：限高内滚（横向放不下也在这块里滚），不把页面撑宽；
+   容器即滚动边界，滚动条贴面板底缘 */
 .delivery-table {
   max-height: 460px;
   overflow: auto;
+  padding-bottom: var(--sp-2);
+}
+
+.delivery-table .table {
+  margin-bottom: 0;
 }
 
 .delivery-table table {

@@ -137,8 +137,9 @@ async function revoke(key: KeyView) {
 async function copyIssued() {
   try {
     await navigator.clipboard.writeText(issuedToken.value)
+    toast.show('已复制', 'success')
   } catch {
-    /* 剪贴板未授权时静默：输入框仍可手动全选复制 */
+    toast.show('复制失败', 'error')
   }
 }
 </script>
@@ -234,69 +235,70 @@ async function copyIssued() {
       </div>
 
       <div class="key-form">
-        <div
-          v-if="editingKey"
-          class="field"
-        >
-          <span class="field-label">正在编辑（令牌不变，保存即生效）</span>
-          <code class="mono">#{{ editingKey.id }}（{{ editingKey.token_hint }}）</code>
-        </div>
-        <div class="field">
-          <label for="inKeyName">密钥名称（用途）</label>
-          <input
-            id="inKeyName"
-            v-model="keyName"
-            type="text"
-          >
-        </div>
-        <div class="field">
-          <span class="field-label">权限</span>
-          <div class="scope-checks">
-            <label
-              v-for="item in scopes"
-              :key="item.scope"
-              class="check-line"
-              :title="item.label"
-            >
-              <input
-                type="checkbox"
-                :checked="keyScopes.includes(item.scope)"
-                :disabled="wildcardOn && item.scope !== '*'"
-                @change="toggleScope(item.scope, ($event.target as HTMLInputElement).checked)"
-              >
-              <span>{{ item.label }}</span>
-            </label>
-          </div>
-        </div>
-        <div class="field">
-          <span class="field-label">设备作用域</span>
-          <DeviceScopeEditor
-            :devices="devices"
-            :model-value="keyDeviceScope"
-            @update="keyDeviceScope = $event"
-          />
-        </div>
-        <div class="btn-row">
-          <button
-            type="button"
-            class="btn btn-sm"
-            :disabled="saving"
-            @click="submitKey"
-          >
-            {{ saving ? '正在保存…' : editingKey ? '保存修改' : '签发密钥' }}
-          </button>
-          <button
+        <form @submit.prevent="submitKey">
+          <div
             v-if="editingKey"
-            type="button"
-            class="btn btn-ghost btn-sm"
-            @click="
-              exitKeyEdit();
-              seedKeyForm(null);
-            "
+            class="field"
           >
-            取消编辑
-          </button>
-        </div>
+            <span class="field-label">正在编辑（令牌不变，保存即生效）</span>
+            <code class="mono">#{{ editingKey.id }}（{{ editingKey.token_hint }}）</code>
+          </div>
+          <div class="field">
+            <label for="inKeyName">密钥名称（用途）</label>
+            <input
+              id="inKeyName"
+              v-model="keyName"
+              type="text"
+            >
+          </div>
+          <div class="field">
+            <span class="field-label">权限</span>
+            <div class="scope-checks">
+              <label
+                v-for="item in scopes"
+                :key="item.scope"
+                class="check-line"
+                :title="item.label"
+              >
+                <input
+                  type="checkbox"
+                  :checked="keyScopes.includes(item.scope)"
+                  :disabled="wildcardOn && item.scope !== '*'"
+                  @change="toggleScope(item.scope, ($event.target as HTMLInputElement).checked)"
+                >
+                <span>{{ item.label }}</span>
+              </label>
+            </div>
+          </div>
+          <div class="field">
+            <span class="field-label">设备作用域</span>
+            <DeviceScopeEditor
+              :devices="devices"
+              :model-value="keyDeviceScope"
+              @update="keyDeviceScope = $event"
+            />
+          </div>
+          <div class="btn-row">
+            <button
+              type="submit"
+              class="btn btn-sm"
+              :disabled="saving"
+            >
+              {{ saving ? '正在保存…' : editingKey ? '保存修改' : '签发密钥' }}
+            </button>
+            <button
+              v-if="editingKey"
+              type="button"
+              class="btn btn-ghost btn-sm"
+              @click="
+                exitKeyEdit();
+                seedKeyForm(null);
+              "
+            >
+              取消编辑
+            </button>
+          </div>
+        </form>
         <div
           v-if="showIssued"
           class="field issued"
@@ -340,11 +342,17 @@ async function copyIssued() {
 <style scoped>
 .key-table {
   overflow-x: auto;
+  padding-bottom: var(--sp-2);
 }
 
 .key-table table {
   min-width: 860px;
   table-layout: fixed;
+}
+
+/* fixed 定宽列内恢复折行：徽章与设备作用域名单在列内折行 */
+.key-table td {
+  white-space: normal;
 }
 
 .key-table th:nth-child(1),
@@ -354,12 +362,14 @@ async function copyIssued() {
 
 .key-table th:nth-child(3),
 .key-table td:nth-child(3) {
-  width: 140px;
+  width: 110px;
 }
 
+/* 时间戳跨行比对要完整可读：列宽给足且不换行 */
 .key-table th:nth-child(5),
 .key-table td:nth-child(5) {
-  width: 150px;
+  width: 155px;
+  white-space: nowrap;
 }
 
 .key-table th:nth-child(6),

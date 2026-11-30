@@ -3,9 +3,11 @@ import { computed, ref, watch } from 'vue'
 import { api } from '@/api'
 import { COPY, NEED_DEVICE, REBOOT_CONFIRM } from '@/shared/copy'
 import { confirmModal, promptModal } from '@/shared/modal'
+import { ArrowDown, ArrowUp } from 'lucide-vue-next'
 import { fmtFullDateTime } from '@/shared/time'
 import { serverNowMs } from '@/api/client'
 import { outcomeText, problemText } from '@/shared/outcome'
+import StateViews from '@/shared/StateViews.vue'
 import { HOLD_COPY } from '@/features/hold/copy'
 import { useHold } from '@/features/hold/hold'
 import { PLACEHOLDER } from '@/shared/constants'
@@ -80,6 +82,8 @@ async function moveDevice(deviceId: string, direction: 'up' | 'down') {
   ;[ids[from], ids[to]] = [ids[to], ids[from]]
   try {
     await api.saveDeviceOrder(ids)
+    // 清单顺序决定两份档案的渲染顺序：只刷 runtime 会沿用旧清单顺序，行位置不动
+    await devices.refresh()
     await devices.refreshRuntime()
   } catch (error) {
     toast.show(problemText(error), 'error')
@@ -103,11 +107,6 @@ const logBody = ref('')
 const logIsState = ref(true)
 const logBusy = ref(false)
 
-const LOG_KIND_LABEL: Record<string, string> = {
-  device: 'device.log（运行事件）',
-  crash: 'crash.log（未捕获异常）',
-  ota: 'ota-install.log（安装脚本输出）',
-}
 const LOG_ABSENT: Record<string, string> = {
   device: '设备上暂无 device.log',
   crash: '设备上暂无 crash.log：该设备自上次安装以来没有崩溃过',
@@ -147,7 +146,12 @@ async function loadStoredLog() {
     setLogContent(`上次上送于 ${fmtFullDateTime(result.uploaded_at)}`, result.content)
   } catch (error) {
     if (deviceId !== devices.deviceId) return
-    setLogState('读取失败', `${LOG_KIND_LABEL[kind]} 尚无上送记录：${problemText(error)}`)
+    // 没有上送记录不是故障：与实时读取同一句话，不伪装成错误
+    if ((error as { status?: number }).status === 404) {
+      setLogState('', LOG_ABSENT[kind])
+      return
+    }
+    setLogState('读取失败', problemText(error))
   } finally {
     logBusy.value = false
   }
@@ -463,7 +467,9 @@ const currentLabel = computed(() => {
 const holdStatusLine = computed(() => hold.statusLine())
 const holdButtonText = computed(() => hold.buttonText())
 
-/** 挂载即装载一次；切设备：命令、日志、名单、桥全部回到"新设备的未操作态"。 */
+/** 挂载即装载一次；切设备：命令、名单、桥全部回到"新设备的未操作态"。
+ *  日志不随进入/切设备自动读取——设备上没有上送记录时每次都会撞出一次提示；
+ *  读哪份、何时读，交给面板上的按钮。 */
 watch(
   () => devices.deviceId,
   () => {
@@ -472,7 +478,7 @@ watch(
     execOutputVisible.value = false
     closeFreelist()
     bridgeStatusText.value = ''
-    void loadStoredLog().catch(() => {})
+    setLogState('', '尚未读取：点「上次上送」或「拉取最新」读取')
   },
   { immediate: true },
 )
@@ -483,9 +489,9 @@ watch(
     if (active) {
       void devices.refreshRuntime().catch(() => {})
       void hold.refresh()
-      void loadStoredLog().catch(() => {})
     }
   },
+  { immediate: true },
 )
 </script>
 
@@ -505,127 +511,143 @@ watch(
         </div>
       </div>
       <div class="panel-body flush">
-        <div
-          v-if="!session.active"
-          class="empty"
+        <StateViews
+          :status="devices.runtimeStatus"
+          :error-text="devices.runtimeError"
+          @retry="reloadAll"
         >
-          运维档案需要登录
-        </div>
-        <div
-          v-else-if="devices.runtime.length === 0"
-          class="empty"
-        >
-          暂无设备接入
-        </div>
-        <table
-          v-else
-          class="table"
-        >
-          <thead>
-            <tr>
-              <th>设备</th>
-              <th>应用版本</th>
-              <th>系统版本</th>
-              <th>状态</th>
-              <th>信任</th>
-              <th>设备动作</th>
-              <th>顺序</th>
-              <th class="col-actions">
-                操作
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="(device, index) in devices.runtime"
-              :key="device.device_id"
-              :data-id="device.device_id"
+          <div
+            v-if="!session.active"
+            class="empty"
+          >
+            运维档案需要登录
+          </div>
+          <div
+            v-else-if="devices.runtime.length === 0"
+            class="empty"
+          >
+            暂无设备接入
+          </div>
+          <div
+            v-else
+            class="table-scroll"
+          >
+            <table
+              class="table"
             >
-              <td>
-                <div class="nowrap">
-                  {{ device.name || PLACEHOLDER }}
-                </div>
-                <code class="nowrap">{{ device.device_id }}</code>
-              </td>
-              <td class="mono">
-                {{ device.app_version }} <span class="muted">({{ device.version_code }})</span>
-              </td>
-              <td class="mono">
-                {{ device.os_version }}
-              </td>
-              <td>
-                <span
-                  class="badge"
-                  :class="device.online ? 'badge-green' : 'badge-red'"
+              <thead>
+                <tr>
+                  <th>设备</th>
+                  <th>应用版本</th>
+                  <th>系统版本</th>
+                  <th>状态</th>
+                  <th>信任</th>
+                  <th>设备动作</th>
+                  <th>顺序</th>
+                  <th class="col-actions">
+                    操作
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="(device, index) in devices.runtime"
+                  :key="device.device_id"
+                  :data-id="device.device_id"
                 >
-                  {{ device.online ? '在线' : '离线' }}
-                </span>
-              </td>
-              <td>
-                <span
-                  class="badge"
-                  :class="device.trusted ? 'badge-green' : 'badge-amber'"
-                >
-                  {{ device.trusted ? '已信任' : '未信任' }}
-                </span>
-                <span
-                  v-if="device.retired"
-                  class="badge badge-red"
-                >已停用</span>
-              </td>
-              <td
-                class="mono"
-                :title="(device.capabilities || []).join(', ')"
-              >
-                {{ (device.capabilities || []).length > 0 ? device.capabilities.length : '未声明' }}
-              </td>
-              <td class="mono">
-                {{ index + 1 }}
-              </td>
-              <td class="col-actions">
-                <div class="btn-row">
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-sm"
-                    :disabled="index === 0"
-                    @click="moveDevice(device.device_id, 'up')"
+                  <td>
+                    <div class="nowrap">
+                      {{ device.name || PLACEHOLDER }}
+                    </div>
+                    <code class="nowrap">{{ device.device_id }}</code>
+                  </td>
+                  <td class="mono">
+                    {{ device.app_version }} <span class="muted">({{ device.version_code }})</span>
+                  </td>
+                  <td class="mono">
+                    {{ device.os_version }}
+                  </td>
+                  <td>
+                    <span
+                      class="badge"
+                      :class="device.online ? 'badge-green' : 'badge-red'"
+                    >
+                      {{ device.online ? '在线' : '离线' }}
+                    </span>
+                  </td>
+                  <td>
+                    <span
+                      class="badge"
+                      :class="device.trusted ? 'badge-green' : 'badge-amber'"
+                    >
+                      {{ device.trusted ? '已信任' : '未信任' }}
+                    </span>
+                    <span
+                      v-if="device.retired"
+                      class="badge badge-red"
+                    >已停用</span>
+                  </td>
+                  <td
+                    class="mono"
+                    :title="(device.capabilities || []).join(', ')"
                   >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-sm"
-                    :disabled="index === devices.runtime.length - 1"
-                    @click="moveDevice(device.device_id, 'down')"
-                  >
-                    ↓
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-sm"
-                    @click="rename(device.device_id)"
-                  >
-                    重命名
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-sm"
-                    @click="toggleTrust(device.device_id)"
-                  >
-                    {{ device.trusted ? '撤销信任' : '授予信任' }}
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-sm"
-                    @click="toggleRetired(device.device_id)"
-                  >
-                    {{ device.retired ? '恢复' : '停用' }}
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+                    {{ (device.capabilities || []).length > 0 ? device.capabilities.length : '未声明' }}
+                  </td>
+                  <td class="mono">
+                    {{ index + 1 }}
+                  </td>
+                  <td class="col-actions">
+                    <div class="btn-row">
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        :disabled="index === 0"
+                        @click="moveDevice(device.device_id, 'up')"
+                      >
+                        <ArrowUp
+                          :size="14"
+                          aria-hidden="true"
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        :disabled="index === devices.runtime.length - 1"
+                        @click="moveDevice(device.device_id, 'down')"
+                      >
+                        <ArrowDown
+                          :size="14"
+                          aria-hidden="true"
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        @click="rename(device.device_id)"
+                      >
+                        重命名
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        @click="toggleTrust(device.device_id)"
+                      >
+                        {{ device.trusted ? '撤销信任' : '授予信任' }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        @click="toggleRetired(device.device_id)"
+                      >
+                        {{ device.retired ? '恢复' : '停用' }}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </StateViews>
       </div>
     </section>
 

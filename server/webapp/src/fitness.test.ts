@@ -134,6 +134,18 @@ describe('组件体系契约', () => {
 })
 
 describe('跨面钉子', () => {
+  it('错误一律经 problemText 出「失败 · 」口径，禁止裸 error.message 直出', () => {
+    const offenders: string[] = []
+    for (const { file, text } of sources('.vue')) {
+      if (/error instanceof Error \? error\.message/.test(text)) offenders.push(file)
+    }
+    for (const { file, text } of sources('.ts')) {
+      if (file.includes('shared/outcome')) continue
+      if (/error instanceof Error \? error\.message/.test(text)) offenders.push(file)
+    }
+    expect(offenders).toEqual([])
+  })
+
   it('看板按 ScheduledAction.job 分组（字段改名时前端漏改的表现是四个任务段永远为空）', () => {
     const board = readFileSync(join(SRC, 'features/overview/TaskBoard.vue'), 'utf-8')
     expect(board).toContain('row.job')

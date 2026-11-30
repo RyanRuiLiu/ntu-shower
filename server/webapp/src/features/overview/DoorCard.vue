@@ -5,7 +5,7 @@ import { serverNowMs } from '@/api/client'
 import { PLACEHOLDER } from '@/shared/constants'
 import { fmtDateTime, fmtDuration, fmtTime } from '@/shared/time'
 import { useToastStore } from '@/stores/toast'
-import { useDevicesStore } from '@/stores/devices'
+import { useSessionStore } from '@/stores/session'
 import { useWaterStore } from '@/features/water/store'
 import {
   WATER_COPY,
@@ -62,7 +62,7 @@ const STATE_LABELS: Record<string, string> = {
   repair: '维修中',
 }
 
-const devices = useDevicesStore()
+const session = useSessionStore()
 const water = useWaterStore()
 const toast = useToastStore()
 
@@ -77,8 +77,8 @@ const occupied = computed(() => OCCUPIED.has(props.door.state))
 const fields = computed(() => FIELDS[props.door.state] ?? [])
 const stateLabel = computed(() => STATE_LABELS[props.door.state] ?? props.door.state)
 
-/** 水控行是管理面：访客不渲染，也不该看到控制按钮。 */
-const admin = computed(() => devices.runtime.length > 0)
+/** 水控行是管理面：登录后才渲染，访客不渲染，也不该看到控制按钮。 */
+const admin = computed(() => session.active)
 const found = computed(() => water.doorFor(props.door.door_no))
 const pending = ref<'' | 'open' | 'close'>('')
 const authEnabled = computed(() => canAuthorize(found.value?.door.status))
@@ -101,13 +101,13 @@ function refreshWater() {
   void water.refresh().catch(() => {})
 }
 
-// 管理身份到位且本设备还没读过水控状态：拉一次（store 内对同设备并发去重）
+// 管理身份到位且本设备还没读过水控状态：拉一次
 if (admin.value && !water.at) void water.refresh()
 
 watch(
-  () => devices.runtime.length,
-  (count) => {
-    if (count > 0 && !water.at) void water.refresh().catch(() => {})
+  () => admin.value,
+  (active) => {
+    if (active && !water.at) void water.refresh().catch(() => {})
   },
 )
 

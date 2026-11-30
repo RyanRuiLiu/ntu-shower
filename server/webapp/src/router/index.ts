@@ -29,7 +29,7 @@ export const NAV_GROUPS: {
     { path: 'voice', title: '语音播报', public: false, component: VoicePage },
     { path: 'users', title: '用户', public: false, component: UsersPage },
     { path: 'releases', title: '发布', public: false, component: ReleasesPage },
-    { path: 'audit', title: '审计', public: false, component: AuditPage },
+    { path: 'audit', title: '审计', public: false, flush: true, component: AuditPage },
   ],
 ]
 

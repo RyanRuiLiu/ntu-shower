@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { api } from '@/api'
+import { problemText } from '@/shared/outcome'
 import type { DeviceListItem, DeviceRecord } from '@/api/types'
 
 const DEVICE_KEY = 'ntu-shower.device'
@@ -17,6 +18,9 @@ export const useDevicesStore = defineStore('devices', {
     devices: [] as DeviceListItem[],
     runtime: [] as DeviceRecord[],
     deviceId: localStorage.getItem(DEVICE_KEY) || '',
+    /** 运维档案的面三态：档案表据此区分"还没装上"与"装上了但没有"。 */
+    runtimeStatus: 'loading' as 'loading' | 'ready' | 'error',
+    runtimeError: '',
   }),
   getters: {
     currentDevice(state): DeviceListItem | null {
@@ -43,19 +47,45 @@ export const useDevicesStore = defineStore('devices', {
     /**
      * 运维档案整表装载（admin）。未登录或已过期（401/403）清空并返回 false：
      * 管理数据的缺失不打断公开视图，登录由顶栏主动发起。
+     *
+     * 设备页是唯一需要全量的视图；清单尚未到达时先补一次，调用方不再关心顺序。
      */
     async refreshRuntime(): Promise<boolean> {
+      this.runtimeStatus = 'loading'
+      this.runtimeError = ''
       try {
+        if (this.devices.length === 0) await this.refresh()
         this.runtime = await Promise.all(this.devices.map((item) => api.deviceRuntime(item.device_id)))
+        this.runtimeStatus = 'ready'
       } catch (error) {
         const status = (error as { status?: number }).status
         if (status === 401 || status === 403) {
           this.runtime = []
+          this.runtimeStatus = 'ready'
           return false
         }
+        this.runtimeStatus = 'error'
+        this.runtimeError = problemText(error)
         throw error
       }
       return true
+    },
+    /**
+     * 当前设备的运维档案（admin）。概览与顶栏只需要这一条；全量由设备页取。
+     * 读取失败只让浮层回落占位符：管理数据的缺失不打断公开视图。
+     */
+    async refreshCurrentRuntime(): Promise<void> {
+      const deviceId = this.deviceId
+      if (!deviceId) return
+      try {
+        const record = await api.deviceRuntime(deviceId)
+        if (deviceId !== this.deviceId) return
+        const index = this.runtime.findIndex((item) => item.device_id === deviceId)
+        if (index === -1) this.runtime.push(record)
+        else this.runtime[index] = record
+      } catch {
+        // 会话失效由客户端的 401 广播处理；其余失败由设备信息浮层显示占位符
+      }
     },
     selectDevice(deviceId: string) {
       if (this.deviceId === deviceId) return

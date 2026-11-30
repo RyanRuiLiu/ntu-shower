@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 
 export type ToastKind = 'info' | 'success' | 'error'
 
-export interface ToastItem {
+interface ToastItem {
   id: number
   kind: ToastKind
   message: string

@@ -23,7 +23,7 @@ const loading = ref(true)
 const now = ref(serverNowMs())
 
 const OVERVIEW_COPY = {
-  empty: '当前没有设备在延长中',
+  empty: '当前没有设备在今晚延长服务中',
   state: (state: string) => (state === 'applied' ? '生效中' : '尚未施加'),
   pending: (state: string) => (state === 'arming' ? '布防已写入，拨钟未完成' : '等待触发窗'),
   pastClose: { yes: '恢复时刻已过', no: '恢复时刻未到' },

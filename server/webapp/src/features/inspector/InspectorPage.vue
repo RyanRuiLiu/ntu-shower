@@ -17,11 +17,10 @@ import { boundsOf, parseTree, type NodeBounds, type UiNode } from './tree'
 /**
  * 界面检视：查看设备当前界面并对它做原始注入。
  *
- * 画面与结构都不轮询——定时拉取会让设备持续编码、挤占采集通道。操作后按
- * 两个开关决定要不要重截画面/重读树：在飞时不重发，期间的刷新并成一次
- * 尾随重取；failed/rejected 未落到界面不重取，timeout 结果未知照旧重取。
- * 进入页面/切设备的首次装载不受开关约束。操作结果走全局通知，成功且结果
- * 已在画面/树里呈现的不再额外播报。
+ * 画面与结构都由按钮触发，进入页面或切设备只清空上一台的内容，不自动请求。
+ * 操作后按两个开关决定要不要重截画面/重读树：在飞时不重发，期间的刷新并成
+ * 一次尾随重取；failed/rejected 未落到界面不重取，timeout 结果未知照旧重取。
+ * 操作结果走全局通知，成功且结果已在画面/树里呈现的不再额外播报。
  */
 const devices = useDevicesStore()
 const toast = useToastStore()
@@ -130,28 +129,24 @@ async function refreshTree() {
 }
 
 /** 画面与树一起刷新：只刷一边会看到不匹配的两份状态；单飞加尾随合并，连点只补一轮。
- *  跟随刷新受开关约束；进页装载走 force，不受开关约束。 */
+ *  只在自动刷新开关开启时由操作结果触发；两个按钮自己直接调用 capture/refreshTree。 */
 let refreshInFlight = false
 let refreshPending = false
 
-async function refreshBoth(options?: { force?: boolean }) {
-  const force = options?.force === true
-  if (!force && !autoCapture.value && !autoTree.value) return
+async function refreshBoth() {
+  if (!autoCapture.value && !autoTree.value) return
   if (refreshInFlight) {
     refreshPending = true
     return
   }
   refreshInFlight = true
   try {
-    await Promise.all([
-      (force || autoCapture.value) && capture(),
-      (force || autoTree.value) && refreshTree(),
-    ].filter(Boolean))
+    await Promise.all([autoCapture.value && capture(), autoTree.value && refreshTree()].filter(Boolean))
   } finally {
     refreshInFlight = false
     if (refreshPending) {
       refreshPending = false
-      void refreshBoth(options)
+      void refreshBoth()
     }
   }
 }
@@ -275,14 +270,10 @@ function longTapNode(index: number) {
 
 // ── 设备联动 ──
 
+// 切设备只清空上一台的画面与树；采集由按钮触发，不在进页时自动请求
 watch(
   () => devices.deviceId,
-  () => {
-    reset()
-    // 进入页面或切设备先装载一次：开本页的意图就是看当前界面，不受开关约束
-    void refreshBoth({ force: true })
-  },
-  { immediate: true },
+  () => reset(),
 )
 </script>
 
@@ -293,19 +284,19 @@ watch(
         <div class="inspector-tools">
           <button
             type="button"
-            class="btn btn-sm"
+            class="btn btn-sm tool-fixed"
             :disabled="!hasCurrent || capturing"
             @click="capture"
           >
-            {{ capturing ? '正在截图…' : '截图' }}
+            {{ capturing ? '截图中' : '截图' }}
           </button>
           <button
             type="button"
-            class="btn btn-ghost btn-sm"
+            class="btn btn-ghost btn-sm tool-fixed"
             :disabled="!hasCurrent || treeBusy"
             @click="refreshTree"
           >
-            {{ treeBusy ? '正在读取…' : '界面树' }}
+            {{ treeBusy ? '读取中' : '界面树' }}
           </button>
           <span
             class="tools-sep"
@@ -503,7 +494,7 @@ watch(
 .tools-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--sp-1);
   color: var(--dim);
   font-size: var(--fs-small);
   cursor: pointer;
@@ -515,6 +506,11 @@ watch(
   height: 14px;
   padding: 0;
   accent-color: var(--accent);
+}
+
+/* 截图/界面树在忙碌态换文案：固定最小宽度，点按时后续按钮不重排 */
+.inspector-tools .tool-fixed {
+  min-width: 5.5em;
 }
 
 /* 方向键钮是图形符号：收紧内边距，整条工具条才排得进单行 */

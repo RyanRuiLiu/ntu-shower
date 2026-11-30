@@ -173,70 +173,74 @@ onMounted(initialLoad)
           >
             暂无用户；使用下方表单登记用户
           </div>
-          <table
+          <div
             v-else
-            class="table"
+            class="table-scroll"
           >
-            <thead>
-              <tr>
-                <th>用户名</th>
-                <th>显示名</th>
-                <th>状态</th>
-                <th>登录方式</th>
-                <th>最近登录</th>
-                <th class="col-actions">
-                  操作
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="item in users"
-                :key="item.username"
-                :class="{ 'is-selected': editingUser === item.username }"
-              >
-                <td class="mono">
-                  {{ item.username }}
-                </td>
-                <td>{{ item.name || '—' }}</td>
-                <td>
-                  <span
-                    class="badge"
-                    :class="item.disabled ? 'badge-red' : 'badge-green'"
-                  >{{ item.disabled ? '已禁用' : '在用' }}</span>
-                </td>
-                <td>{{ hasPasswordText(item) }}</td>
-                <td class="mono">
-                  {{ fmtFullDateTime(item.last_login_at) }}
-                </td>
-                <td class="col-actions">
-                  <div class="btn-row">
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-sm"
-                      @click="enterEdit(item)"
-                    >
-                      编辑
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-sm"
-                      @click="openKeys(item)"
-                    >
-                      密钥
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-danger btn-sm"
-                      @click="removeUser(item)"
-                    >
-                      删除
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+            <table
+              class="table"
+            >
+              <thead>
+                <tr>
+                  <th>用户名</th>
+                  <th>显示名</th>
+                  <th>状态</th>
+                  <th>登录方式</th>
+                  <th>最近登录</th>
+                  <th class="col-actions">
+                    操作
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="item in users"
+                  :key="item.username"
+                  :class="{ 'is-selected': editingUser === item.username }"
+                >
+                  <td class="mono">
+                    {{ item.username }}
+                  </td>
+                  <td>{{ item.name || '—' }}</td>
+                  <td>
+                    <span
+                      class="badge"
+                      :class="item.disabled ? 'badge-red' : 'badge-green'"
+                    >{{ item.disabled ? '已禁用' : '在用' }}</span>
+                  </td>
+                  <td>{{ hasPasswordText(item) }}</td>
+                  <td class="mono">
+                    {{ fmtFullDateTime(item.last_login_at) }}
+                  </td>
+                  <td class="col-actions">
+                    <div class="btn-row">
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        @click="enterEdit(item)"
+                      >
+                        编辑
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        @click="openKeys(item)"
+                      >
+                        密钥
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-danger btn-sm"
+                        @click="removeUser(item)"
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
 
@@ -256,62 +260,63 @@ onMounted(initialLoad)
             </div>
           </div>
           <div class="panel-body">
-            <div
-              v-if="!editingUser"
-              class="field"
-            >
-              <label for="inUsername">用户名（唯一；外部系统登记一个专用名，管理员登台用另取）</label>
-              <input
-                id="inUsername"
-                v-model="formUsername"
-                type="text"
-                class="mono"
-                spellcheck="false"
+            <form @submit.prevent="submitUserForm">
+              <div
+                v-if="!editingUser"
+                class="field"
               >
-            </div>
-            <div
-              v-else
-              class="field"
-            >
-              <span class="field-label">用户名（不可修改）</span>
-              <code class="mono">{{ editingUser }}</code>
-            </div>
-            <div class="field">
-              <label for="inName">显示名（用途或人名）</label>
-              <input
-                id="inName"
-                v-model="formName"
-                type="text"
-              >
-            </div>
-            <div class="field">
-              <label for="inPassword">口令（留空不动；设置后该用户即可登录管理台）</label>
-              <input
-                id="inPassword"
-                v-model="formPassword"
-                type="password"
-                autocomplete="new-password"
-              >
-            </div>
-            <div class="field">
-              <label class="check-line">
+                <label for="inUsername">用户名（唯一；外部系统登记一个专用名，管理员登台用另取）</label>
                 <input
-                  v-model="formDisabled"
-                  type="checkbox"
+                  id="inUsername"
+                  v-model="formUsername"
+                  type="text"
+                  class="mono"
+                  spellcheck="false"
                 >
-                <span>禁用该用户（其全部密钥与会话立即失效）</span>
-              </label>
-            </div>
-            <div class="btn-row">
-              <button
-                type="button"
-                class="btn btn-sm"
-                :disabled="saving"
-                @click="submitUserForm"
+              </div>
+              <div
+                v-else
+                class="field"
               >
-                {{ saving ? '正在保存…' : editingUser ? '保存修改' : '登记' }}
-              </button>
-            </div>
+                <span class="field-label">用户名（不可修改）</span>
+                <code class="mono">{{ editingUser }}</code>
+              </div>
+              <div class="field">
+                <label for="inName">显示名（用途或人名）</label>
+                <input
+                  id="inName"
+                  v-model="formName"
+                  type="text"
+                >
+              </div>
+              <div class="field">
+                <label for="inPassword">口令（留空不动；设置后该用户即可登录管理台）</label>
+                <input
+                  id="inPassword"
+                  v-model="formPassword"
+                  type="password"
+                  autocomplete="new-password"
+                >
+              </div>
+              <div class="field">
+                <label class="check-line">
+                  <input
+                    v-model="formDisabled"
+                    type="checkbox"
+                  >
+                  <span>禁用该用户（其全部密钥与会话立即失效）</span>
+                </label>
+              </div>
+              <div class="btn-row">
+                <button
+                  type="submit"
+                  class="btn btn-sm"
+                  :disabled="saving"
+                >
+                  {{ saving ? '正在保存…' : editingUser ? '保存修改' : '登记' }}
+                </button>
+              </div>
+            </form>
           </div>
         </section>
 
@@ -336,7 +341,7 @@ onMounted(initialLoad)
 <style scoped>
 .users-lower {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  grid-template-columns: minmax(300px, 420px) minmax(0, 1fr);
   gap: var(--sp-4);
   align-items: start;
 }

@@ -216,7 +216,7 @@ watch(
   },
 )
 
-/** 数值清空 = 不提交该键（服务端保留现值），与登记表的省略语义一致。 */
+/** 数值清空 = 控件发 undefined，这里不更新——载荷里保持现值。 */
 function setConfigValue(key: string, value: ConfigValue | undefined) {
   if (value === undefined) return
   values.value = { ...values.value, [key]: value }

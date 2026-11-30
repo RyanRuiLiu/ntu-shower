@@ -13,6 +13,7 @@ import { problemText } from '@/shared/outcome'
 import StateViews from '@/shared/StateViews.vue'
 import { useDevicesStore } from '@/stores/devices'
 import { useSessionStore } from '@/stores/session'
+import { useToastStore } from '@/stores/toast'
 import AssetPanel from './AssetPanel.vue'
 import DeliveryPanel from './DeliveryPanel.vue'
 import RuleEditor from './RuleEditor.vue'
@@ -27,6 +28,7 @@ import { playResolved } from './preview'
  * 规则保存后在线设备会预下载用到的素材。数据五路并行装载，失败走错误重试。
  */
 const devices = useDevicesStore()
+const toast = useToastStore()
 const session = useSessionStore()
 
 const spec = ref<VoiceSpecView | null>(null)
@@ -100,8 +102,7 @@ async function previewRule(rule: VoiceRuleView) {
     })
     await playResolved(result.segments)
   } catch (error) {
-    // 试听失败不打断页面：静默即可，音频错误已由播放器兜底
-    void error
+    toast.show(problemText(error), 'error')
   }
 }
 </script>
@@ -231,5 +232,6 @@ async function previewRule(rule: VoiceRuleView) {
 
 .voice-main > .panel:last-child {
   flex: 1 1 420px;
+  max-width: 560px;
 }
 </style>

@@ -4,6 +4,8 @@ import type { ReleaseRecord } from '@/api/types'
 import { api } from '@/api'
 import { NEED_DEVICE } from '@/shared/copy'
 import { confirmModal } from '@/shared/modal'
+import { problemText } from '@/shared/outcome'
+import { PLACEHOLDER } from '@/shared/constants'
 import { fmtFullDateTime } from '@/shared/time'
 import StateViews from '@/shared/StateViews.vue'
 import { useDevicesStore } from '@/stores/devices'
@@ -34,7 +36,7 @@ async function reload() {
   try {
     releases.value = await api.releases()
   } catch (error) {
-    loadError.value = error instanceof Error ? error.message : String(error)
+    loadError.value = problemText(error)
   } finally {
     loading.value = false
   }
@@ -70,7 +72,7 @@ async function upload() {
     if (fileInput.value) fileInput.value.value = ''
     await reload()
   } catch (error) {
-    toast.show(error instanceof Error ? error.message : String(error), 'error')
+    toast.show(problemText(error), 'error')
   } finally {
     uploading.value = false
   }
@@ -83,7 +85,7 @@ async function remove(version: string) {
     toast.show('已下架', 'success')
     await reload()
   } catch (error) {
-    toast.show(error instanceof Error ? error.message : String(error), 'error')
+    toast.show(problemText(error), 'error')
   }
 }
 
@@ -96,7 +98,7 @@ async function rearm(item: ReleaseRecord) {
     const result = await api.rearmRelease(item.version, devices.deviceId)
     toast.show(result.rearmed ? '已清除该设备的安装确认，该强制发布将对其重新生效' : '该设备无安装确认记录', result.rearmed ? 'success' : 'info')
   } catch (error) {
-    toast.show(error instanceof Error ? error.message : String(error), 'error')
+    toast.show(problemText(error), 'error')
   }
 }
 
@@ -105,166 +107,188 @@ onMounted(reload)
 
 <template>
   <div class="page">
-    <section class="panel">
-      <div class="panel-head">
-        <span class="panel-title">已发布版本</span>
-        <div class="panel-tools">
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm"
-            @click="reload"
-          >
-            刷新
-          </button>
+    <StateViews
+      :status="viewStatus"
+      :error-text="loadError"
+      @retry="reload"
+    >
+      <section class="panel">
+        <div class="panel-head">
+          <span class="panel-title">已发布版本</span>
+          <div class="panel-tools">
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              @click="reload"
+            >
+              刷新
+            </button>
+          </div>
         </div>
-      </div>
-      <div class="panel-body flush">
-        <StateViews
-          :status="viewStatus"
-          :error-text="loadError"
-          @retry="reload"
-        >
+        <div class="panel-body flush">
           <div
             v-if="releases.length === 0"
             class="empty"
           >
             暂无发布记录
           </div>
-          <table
+          <div
             v-else
-            class="table"
+            class="release-table"
           >
-            <thead>
-              <tr>
-                <th>版本名</th>
-                <th>版本号</th>
-                <th>标记</th>
-                <th>目标</th>
-                <th>摘要</th>
-                <th>发布时间</th>
-                <th class="col-actions">
-                  操作
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="item in releases"
-                :key="item.version"
-              >
-                <td class="mono">
-                  {{ item.version }}
-                </td>
-                <td class="mono">
-                  {{ item.version_code }}
-                </td>
-                <td>
-                  <span
-                    v-if="item.force"
-                    class="badge badge-amber"
-                  >强制</span>
-                </td>
-                <td>{{ item.target.join('、') }}</td>
-                <td
-                  class="mono"
-                  :title="item.sha256"
+            <table
+              class="table"
+            >
+              <thead>
+                <tr>
+                  <th>版本名</th>
+                  <th>版本号</th>
+                  <th>标记</th>
+                  <th>目标</th>
+                  <th>摘要</th>
+                  <th>发布时间</th>
+                  <th class="col-actions">
+                    操作
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="item in releases"
+                  :key="item.version"
                 >
-                  {{ item.sha256.slice(0, 12) }}…
-                </td>
-                <td class="mono">
-                  {{ fmtFullDateTime(item.created_at) }}
-                </td>
-                <td class="col-actions">
-                  <div class="btn-row">
-                    <button
+                  <td class="mono">
+                    {{ item.version }}
+                  </td>
+                  <td class="mono">
+                    {{ item.version_code }}
+                  </td>
+                  <td>
+                    <span
                       v-if="item.force"
-                      type="button"
-                      class="btn btn-ghost btn-sm"
-                      @click="rearm(item)"
-                    >
-                      清除安装确认
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-danger btn-sm"
-                      @click="remove(item.version)"
-                    >
-                      下架
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </StateViews>
-      </div>
-    </section>
+                      class="badge badge-amber"
+                    >强制</span>
+                    <span
+                      v-else
+                      class="muted"
+                    >{{ PLACEHOLDER }}</span>
+                  </td>
+                  <td :title="item.target.join('、')">
+                    {{ item.target.join('、') }}
+                  </td>
+                  <td
+                    class="mono"
+                    :title="item.sha256"
+                  >
+                    {{ item.sha256.slice(0, 12) }}
+                  </td>
+                  <td class="mono">
+                    {{ fmtFullDateTime(item.created_at) }}
+                  </td>
+                  <td class="col-actions">
+                    <div class="btn-row">
+                      <button
+                        v-if="item.force"
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        @click="rearm(item)"
+                      >
+                        清除安装确认
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-danger btn-sm"
+                        @click="remove(item.version)"
+                      >
+                        下架
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
 
-    <section class="panel">
-      <div class="panel-head">
-        <span class="panel-title">上传新版本</span>
-      </div>
-      <div class="panel-body">
-        <div class="grid-3">
-          <div class="field">
-            <label for="inVersion">版本名（形如 0.3.16）</label>
-            <input
-              id="inVersion"
-              v-model="version"
-              type="text"
-            >
-          </div>
-          <div class="field">
-            <label for="inVersionCode">版本号（整数，必须递增）</label>
-            <input
-              id="inVersionCode"
-              v-model="versionCode"
-              type="number"
-              min="1"
-            >
-          </div>
-          <div class="field">
-            <label for="apkFile">APK 文件</label>
-            <input
-              id="apkFile"
-              ref="apkFile"
-              type="file"
-              accept=".apk"
-            >
-          </div>
+      <section class="panel">
+        <div class="panel-head">
+          <span class="panel-title">上传新版本</span>
         </div>
-        <div class="field">
-          <label for="inTarget">目标设备（留空表示全部设备，或填写设备 ID）</label>
-          <input
-            id="inTarget"
-            v-model="target"
-            type="text"
-            placeholder="留空表示全部设备"
-          >
+        <div class="panel-body">
+          <form @submit.prevent="upload">
+            <div class="grid-3">
+              <div class="field">
+                <label for="inVersion">版本名（形如 0.3.16）</label>
+                <input
+                  id="inVersion"
+                  v-model="version"
+                  type="text"
+                >
+              </div>
+              <div class="field">
+                <label for="inVersionCode">版本号（整数，必须递增）</label>
+                <input
+                  id="inVersionCode"
+                  v-model="versionCode"
+                  type="number"
+                  min="1"
+                >
+              </div>
+              <div class="field">
+                <label for="apkFile">APK 文件</label>
+                <input
+                  id="apkFile"
+                  ref="apkFile"
+                  type="file"
+                  accept=".apk"
+                >
+              </div>
+            </div>
+            <div class="field">
+              <label for="inTarget">目标设备（留空表示全部设备，或填写设备 ID）</label>
+              <input
+                id="inTarget"
+                v-model="target"
+                type="text"
+                placeholder="留空表示全部设备"
+              >
+            </div>
+            <label class="check-line">
+              <input
+                v-model="force"
+                type="checkbox"
+              >
+              <span>强制推送<span class="muted"> · 忽略版本号，仅用于调试</span></span>
+            </label>
+            <div class="btn-row">
+              <button
+                type="submit"
+                class="btn"
+                :disabled="uploading"
+              >
+                {{ uploading ? '正在上传…' : '发布' }}
+              </button>
+            </div>
+          </form>
         </div>
-        <label class="check-line">
-          <input
-            v-model="force"
-            type="checkbox"
-          >
-          <span>强制推送<span class="muted"> · 忽略版本号，仅用于调试</span></span>
-        </label>
-        <div class="btn-row">
-          <button
-            type="button"
-            class="btn"
-            :disabled="uploading"
-            @click="upload"
-          >
-            {{ uploading ? '正在上传…' : '发布' }}
-          </button>
-        </div>
-      </div>
-    </section>
+      </section>
+    </StateViews>
   </div>
 </template>
 
 <style scoped>
+.release-table {
+  overflow-x: auto;
+}
+
+/* 文件输入是复合控件：套用 32px 定高会把内部「选择文件」按钮压偏，恢复其自然高度 */
+input[type='file'] {
+  height: auto;
+  padding: 4px;
+  font-size: var(--fs-small);
+}
+
 .grid-3 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));

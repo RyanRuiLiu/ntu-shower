@@ -1,29 +1,22 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed } from 'vue'
 import DoorCard from './DoorCard.vue'
 import TaskBoard from './TaskBoard.vue'
 import SessionActions from './SessionActions.vue'
 import EmptyState from '@/shared/EmptyState.vue'
 import StateViews from '@/shared/StateViews.vue'
-import { useDevicesStore } from '@/stores/devices'
 import { useDoorsStore } from '@/stores/doors'
 import { useSessionStore } from '@/stores/session'
 
 /**
  * 概览：喷头状态的公开展示面（KPI 六格 + 喷头卡片墙）。
  * 访客与登录者看到同一份数据；管理操作在各自的 feature 里。
+ *
+ * 设备切换后的门状态重拉在 App 层统一处理：顶栏切设备在任何页面都可用，
+ * 本页在别的页面切完再进入时不会收到一次新的 deviceId 变化。
  */
 const doors = useDoorsStore()
-const devices = useDevicesStore()
 const session = useSessionStore()
-
-// 切设备立即重拉现态：store 里的 doors 是"当前设备"的，不重拉会张冠李戴
-watch(
-  () => devices.deviceId,
-  () => {
-    void doors.refresh().catch(() => {})
-  },
-)
 
 const KPI = [
   { key: 'total', label: '总喷头', tone: 'tone-gray' },

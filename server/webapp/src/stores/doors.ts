@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { problemText } from '@/shared/outcome'
 import { api } from '@/api'
 import type { DoorView } from '@/api/types'
 import { useDevicesStore } from './devices'
@@ -40,8 +41,7 @@ export const useDoorsStore = defineStore('doors', {
         if (devices.deviceId === id) this.setAll(doors)
       } catch (error) {
         if (devices.deviceId === id) {
-          const message = error instanceof Error ? error.message : String(error)
-          this.fail(message)
+          this.fail(problemText(error))
         }
         throw error
       }

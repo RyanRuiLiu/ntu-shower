@@ -21,7 +21,7 @@ URL 只表达资源，不表达权限——谁能调用由 scope 守卫决定（
 - /problems/{code}                   RFC 9457 问题类型登记表（type URI 的可解析目标）
 
 模块按领域划分（modules/<域>），URL 按资源组织：/devices/* 由 devices、
-sessions、bridge、config 各域按资源归属提供端点。网页端（web/）挂在根路径，
+sessions、bridge、config 各域按资源归属提供端点。网页端（webapp/dist）挂在根路径，
 API 路由先注册，不会被静态文件抢走。
 """
 

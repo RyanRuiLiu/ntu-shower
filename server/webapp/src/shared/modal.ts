@@ -7,7 +7,7 @@
  */
 import { reactive } from 'vue'
 
-export interface ModalRequest {
+interface ModalRequest {
   title: string
   message: string
   /** 破坏性操作：确认按钮用危险着色。 */
