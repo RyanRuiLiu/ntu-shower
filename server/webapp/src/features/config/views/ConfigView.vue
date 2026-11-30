@@ -37,6 +37,12 @@ const overridesCount = ref(0)
 const loading = ref(true)
 const loadError = ref('')
 const saving = ref(false)
+/** 配置值本身是否已成功装载：未装载时禁止保存，避免空值覆盖。 */
+const valuesReady = ref(false)
+const valuesLoading = ref(false)
+const valuesError = ref('')
+/** 读取请求序号：切换分区、目标或设备后，旧响应不得写回。 */
+let valuesRequest = 0
 /** text_map 解析未通过的键：存在时保存被拦下。 */
 const invalidKeys = ref(new Set<string>())
 
@@ -87,6 +93,7 @@ function seedValues(config: Record<string, ConfigValue>) {
 async function loadCatalog() {
   loading.value = true
   loadError.value = ''
+  valuesReady.value = false
   try {
     const catalog = await api.configSpec()
     sections.value = catalog.sections
@@ -104,27 +111,43 @@ async function loadCatalog() {
 
 async function reloadValues() {
   // 换分区/换目标/重载都是新的编辑起点：上一视图的格式错误不跨视图拦截保存
+  const request = ++valuesRequest
   invalidKeys.value = new Set()
+  valuesReady.value = false
+  valuesLoading.value = true
+  valuesError.value = ''
   try {
     if (sectionIsPerDevice.value && target.value === 'device') {
       if (!hasCurrent.value) {
         values.value = {}
         overriddenKeys.value = new Set()
+        overridesCount.value = 0
+        valuesReady.value = true
         return
       }
       const view = await api.deviceConfig(deviceId.value)
+      if (request !== valuesRequest) return
       overriddenKeys.value = new Set(Object.keys(view.overrides ?? {}))
       overridesCount.value = overriddenKeys.value.size
       seedValues(view.config)
+      valuesReady.value = true
       return
     }
     const view = await api.globalConfig()
+    if (request !== valuesRequest) return
     overriddenKeys.value = new Set()
     overridesCount.value = 0
     revision.value = view.revision
     seedValues(view.config)
+    valuesReady.value = true
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    if (request !== valuesRequest) return
+    values.value = {}
+    overriddenKeys.value = new Set()
+    overridesCount.value = 0
+    valuesError.value = problemText(error)
+  } finally {
+    if (request === valuesRequest) valuesLoading.value = false
   }
 }
 
@@ -174,7 +197,11 @@ async function resetAll() {
 }
 
 async function save() {
-  if (saving.value) return
+  if (saving.value || valuesLoading.value) return
+  if (!valuesReady.value) {
+    toast.show('失败 · 配置尚未成功加载，请先重试', 'error')
+    return
+  }
   if (invalidKeys.value.size > 0) {
     toast.show('存在格式错误的配置项，请先修正', 'error')
     return
@@ -288,7 +315,7 @@ loadCatalog()
             <button
               type="button"
               class="btn btn-sm"
-              :disabled="saving || (target === 'device' && sectionIsPerDevice && !hasCurrent)"
+              :disabled="saving || valuesLoading || !valuesReady || (target === 'device' && sectionIsPerDevice && !hasCurrent)"
               @click="save"
             >
               {{ saving ? '正在保存…' : saveLabel }}
@@ -297,7 +324,27 @@ loadCatalog()
         </div>
         <div class="panel-body">
           <div
-            v-if="sectionIsPerDevice && target === 'device' && !hasCurrent"
+            v-if="valuesError"
+            class="empty"
+            role="alert"
+          >
+            <span>{{ valuesError }}</span>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              @click="reloadValues"
+            >
+              重试
+            </button>
+          </div>
+          <div
+            v-else-if="valuesLoading"
+            class="empty"
+          >
+            正在加载配置…
+          </div>
+          <div
+            v-else-if="sectionIsPerDevice && target === 'device' && !hasCurrent"
             class="empty"
           >
             {{ NEED_DEVICE }}
