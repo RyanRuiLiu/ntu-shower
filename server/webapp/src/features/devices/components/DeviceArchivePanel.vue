@@ -108,6 +108,20 @@ watch(
       </div>
     </div>
     <div class="panel-body flush">
+      <div
+        v-if="devices.runtimeStatus === 'ready' && devices.runtimeFailures.length > 0"
+        class="empty"
+        role="alert"
+      >
+        <span>以下设备档案读取失败：{{ devices.runtimeFailures.map((item) => item.device_id).join('、') }}</span>
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          @click="reloadAll"
+        >
+          重试
+        </button>
+      </div>
       <StateViews
         :status="devices.runtimeStatus"
         :error-text="devices.runtimeError"
@@ -198,6 +212,8 @@ watch(
                     <button
                       type="button"
                       class="btn btn-ghost btn-sm"
+                      aria-label="上移"
+                      title="上移"
                       :disabled="index === 0"
                       @click="moveDevice(device.device_id, 'up')"
                     >
@@ -209,6 +225,8 @@ watch(
                     <button
                       type="button"
                       class="btn btn-ghost btn-sm"
+                      aria-label="下移"
+                      title="下移"
                       :disabled="index === devices.runtime.length - 1"
                       @click="moveDevice(device.device_id, 'down')"
                     >

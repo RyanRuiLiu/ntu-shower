@@ -362,6 +362,7 @@ watch(
             type="text"
             autocomplete="off"
             spellcheck="false"
+            aria-label="设备命令"
             :disabled="!hasCurrent"
             placeholder="以 root 身份执行，回车发送；↑↓ 翻历史"
             @keydown.enter.prevent="runExec"

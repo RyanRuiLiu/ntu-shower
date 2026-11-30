@@ -38,6 +38,7 @@ export const useSessionStore = defineStore('session', {
       this.expiredCount += 1
       // 运维档案随会话一起失效：不能让管理面数据（水控行等）留在访客视图里
       useDevicesStore().runtime = []
+      useDevicesStore().runtimeFailures = []
     },
     /**
      * 校准登录态并只做一次；路由守卫与装配都等它——守卫拿到的必须是
@@ -72,6 +73,7 @@ export const useSessionStore = defineStore('session', {
       } finally {
         this.active = false
         useDevicesStore().runtime = []
+        useDevicesStore().runtimeFailures = []
       }
     },
   },

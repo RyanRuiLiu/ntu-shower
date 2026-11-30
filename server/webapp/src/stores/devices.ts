@@ -21,6 +21,8 @@ export const useDevicesStore = defineStore('devices', {
     /** 运维档案的面三态：档案表据此区分"还没装上"与"装上了但没有"。 */
     runtimeStatus: 'loading' as 'loading' | 'ready' | 'error',
     runtimeError: '',
+    /** 单台设备档案读取失败：其余设备的档案仍可用。 */
+    runtimeFailures: [] as { device_id: string; message: string }[],
   }),
   getters: {
     currentDevice(state): DeviceListItem | null {
@@ -53,22 +55,40 @@ export const useDevicesStore = defineStore('devices', {
     async refreshRuntime(): Promise<boolean> {
       this.runtimeStatus = 'loading'
       this.runtimeError = ''
+      this.runtimeFailures = []
       try {
         if (this.devices.length === 0) await this.refresh()
-        this.runtime = await Promise.all(this.devices.map((item) => api.deviceRuntime(item.device_id)))
-        this.runtimeStatus = 'ready'
-      } catch (error) {
-        const status = (error as { status?: number }).status
-        if (status === 401 || status === 403) {
+        const results = await Promise.allSettled(
+          this.devices.map((item) => api.deviceRuntime(item.device_id)),
+        )
+        const records: DeviceRecord[] = []
+        const failures: { device_id: string; message: string }[] = []
+        let unauthorized = 0
+        results.forEach((result, index) => {
+          const deviceId = this.devices[index]?.device_id ?? ''
+          if (result.status === 'fulfilled') {
+            records.push(result.value)
+            return
+          }
+          const status = (result.reason as { status?: number }).status
+          if (status === 401 || status === 403) unauthorized += 1
+          failures.push({ device_id: deviceId, message: problemText(result.reason) })
+        })
+        if (failures.length > 0 && unauthorized === failures.length) {
           this.runtime = []
           this.runtimeStatus = 'ready'
           return false
         }
+        this.runtime = records
+        this.runtimeFailures = failures
+        this.runtimeStatus = records.length > 0 ? 'ready' : 'error'
+        this.runtimeError = records.length > 0 ? '' : (failures[0]?.message ?? '')
+        return failures.length === 0
+      } catch (error) {
         this.runtimeStatus = 'error'
         this.runtimeError = problemText(error)
         throw error
       }
-      return true
     },
     /**
      * 当前设备的运维档案（admin）。概览与顶栏只需要这一条；全量由设备页取。
