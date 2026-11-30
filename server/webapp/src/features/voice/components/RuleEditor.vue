@@ -90,9 +90,13 @@ watch(
 
 watch(
   () => props.devices,
-  () => {
-    // 设备清单变化（含切换选中设备）且处于未编辑默认态：默认作用域跟到当前设备
-    if (!props.editingRule) scope.value = [props.devices[0]?.device_id ?? '*']
+  (list) => {
+    if (props.editingRule) return
+    // 设备清单刷新只清理已消失的设备；用户手动选择的作用域保持不变
+    const available = new Set(list.map((item) => item.device_id))
+    const kept = scope.value.filter((item) => item === '*' || available.has(item))
+    if (kept.length === 0) scope.value = [list[0]?.device_id ?? '*']
+    else if (kept.length !== scope.value.length) scope.value = kept
   },
 )
 
@@ -192,6 +196,8 @@ async function save() {
       await api.createVoiceRule(payload)
       toast.show('已新建；在线目标设备已排入素材预下载', 'success')
     }
+    // 新建成功后回到空白默认态；编辑由父级切回 null 时同样走这里
+    seedForm(null)
     emit('saved')
   } catch (error) {
     toast.show(problemText(error), 'error')
