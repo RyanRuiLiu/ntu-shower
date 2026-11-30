@@ -20,6 +20,20 @@ const devices = useDevicesStore()
 const session = useSessionStore()
 const toast = useToastStore()
 
+async function patch(
+  deviceId: string,
+  body: { name?: string; trusted?: boolean; retired?: boolean },
+  successText: string,
+) {
+  try {
+    await api.patchDevice(deviceId, body)
+    await devices.refreshRuntime()
+    toast.show(successText, 'success')
+  } catch (error) {
+    toast.showError(error)
+  }
+}
+
 async function rename(deviceId: string) {
   const device = devices.runtime.find((item) => item.device_id === deviceId)
   const name = await promptModal({
@@ -28,35 +42,21 @@ async function rename(deviceId: string) {
     input: { initial: device?.name || '', placeholder: '设备名称' },
   })
   if (!name) return
-  try {
-    await api.patchDevice(deviceId, { name })
-    await devices.refreshRuntime()
-    toast.show('已重命名', 'success')
-  } catch (error) {
-    toast.showError(error)
-  }
+  await patch(deviceId, { name }, '已重命名')
 }
 
 async function toggleTrust(deviceId: string) {
   const device = devices.runtime.find((item) => item.device_id === deviceId)
-  try {
-    await api.patchDevice(deviceId, { trusted: !device?.trusted })
-    await devices.refreshRuntime()
-    toast.show(device?.trusted ? '已撤销信任' : '已授予信任', 'success')
-  } catch (error) {
-    toast.showError(error)
-  }
+  await patch(deviceId, { trusted: !device?.trusted }, device?.trusted ? '已撤销信任' : '已授予信任')
 }
 
 async function toggleRetired(deviceId: string) {
   const device = devices.runtime.find((item) => item.device_id === deviceId)
-  try {
-    await api.patchDevice(deviceId, { retired: !device?.retired })
-    await devices.refreshRuntime()
-    toast.show(device?.retired ? '已恢复' : '已停用，设备不会再上报数据', 'success')
-  } catch (error) {
-    toast.showError(error)
-  }
+  await patch(
+    deviceId,
+    { retired: !device?.retired },
+    device?.retired ? '已恢复' : '已停用，设备不会再上报数据',
+  )
 }
 
 /** 顺序只有一份（下拉、设备表、统计接口都按它排），每次调整都是"本地换位 + 整单保存"。 */

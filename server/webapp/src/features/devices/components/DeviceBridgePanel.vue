@@ -43,11 +43,19 @@ async function refreshBridge(deviceId: string) {
   showConnectSteps(status)
 }
 
-async function bridgeStatus() {
+/** 调试通道动作共用的忙碌标记、设备切换守卫与结果通知。 */
+async function runBridge(
+  kind: string,
+  call: (deviceId: string) => Promise<unknown>,
+  successText?: string,
+): Promise<void> {
   const deviceId = devices.deviceId
   if (!deviceId || bridgeBusy.value !== '') return
-  bridgeBusy.value = 'status'
+  bridgeBusy.value = kind
   try {
+    await call(deviceId)
+    if (deviceId !== devices.deviceId) return
+    if (successText) toast.show(successText, 'success')
     await refreshBridge(deviceId)
   } catch (error) {
     if (deviceId !== devices.deviceId) return
@@ -57,38 +65,16 @@ async function bridgeStatus() {
   }
 }
 
-async function bridgeOpen() {
-  const deviceId = devices.deviceId
-  if (!deviceId || bridgeBusy.value !== '') return
-  bridgeBusy.value = 'open'
-  try {
-    await api.bridgeOpen(deviceId)
-    if (deviceId !== devices.deviceId) return
-    toast.show('通道已开启', 'success')
-    await refreshBridge(deviceId)
-  } catch (error) {
-    if (deviceId !== devices.deviceId) return
-    toast.showError(error)
-  } finally {
-    bridgeBusy.value = ''
-  }
+function bridgeStatus() {
+  return runBridge('status', refreshBridge)
 }
 
-async function bridgeClose() {
-  const deviceId = devices.deviceId
-  if (!deviceId || bridgeBusy.value !== '') return
-  bridgeBusy.value = 'close'
-  try {
-    await api.bridgeClose(deviceId)
-    if (deviceId !== devices.deviceId) return
-    toast.show('通道已关闭', 'success')
-    await refreshBridge(deviceId)
-  } catch (error) {
-    if (deviceId !== devices.deviceId) return
-    toast.showError(error)
-  } finally {
-    bridgeBusy.value = ''
-  }
+function bridgeOpen() {
+  return runBridge('open', (deviceId) => api.bridgeOpen(deviceId), '通道已开启')
+}
+
+function bridgeClose() {
+  return runBridge('close', (deviceId) => api.bridgeClose(deviceId), '通道已关闭')
 }
 
 function copyFrom(id: string) {

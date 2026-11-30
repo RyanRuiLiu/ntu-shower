@@ -23,25 +23,41 @@ const busy = ref<'' | 'assign' | 'settle' | 'photo'>('')
 const photoUrl = ref('')
 const hasPhoto = ref(false)
 
-async function doAssign() {
+function readCredentials(): { cert: string; password: string } | null {
   const cert = certNo.value.trim()
   const pwd = password.value
   if (!cert || !pwd) {
     toast.showFailure('请填写学号与密码')
-    return
+    return null
   }
+  return { cert, password: pwd }
+}
+
+function currentDeviceId(): string | null {
+  if (!devices.deviceId) {
+    toast.showFailure(NEED_DEVICE)
+    return null
+  }
+  return devices.deviceId
+}
+
+async function doAssign() {
+  const credentials = readCredentials()
+  if (!credentials) return
   const door = Number(doorNo.value)
   if (!door) {
     toast.showFailure('请先填写喷头编号')
     return
   }
-  if (!devices.deviceId) {
-    toast.showFailure(NEED_DEVICE)
-    return
-  }
+  const deviceId = currentDeviceId()
+  if (!deviceId) return
   busy.value = 'assign'
   try {
-    const result = await api.assign(devices.deviceId, { door_no: door, cert_no: cert, password: pwd })
+    const result = await api.assign(deviceId, {
+      door_no: door,
+      cert_no: credentials.cert,
+      password: credentials.password,
+    })
     toast.show(outcomeText(result), result.status === 'ok' ? 'success' : 'error')
   } catch (error) {
     toast.showError(error)
@@ -51,19 +67,16 @@ async function doAssign() {
 }
 
 async function doSettle() {
-  const cert = certNo.value.trim()
-  const pwd = password.value
-  if (!cert || !pwd) {
-    toast.showFailure('请填写学号与密码')
-    return
-  }
-  if (!devices.deviceId) {
-    toast.showFailure(NEED_DEVICE)
-    return
-  }
+  const credentials = readCredentials()
+  if (!credentials) return
+  const deviceId = currentDeviceId()
+  if (!deviceId) return
   busy.value = 'settle'
   try {
-    const result = await api.settle(devices.deviceId, { cert_no: cert, password: pwd })
+    const result = await api.settle(deviceId, {
+      cert_no: credentials.cert,
+      password: credentials.password,
+    })
     toast.show(outcomeText(result), result.status === 'ok' ? 'success' : 'error')
   } catch (error) {
     toast.showError(error)
@@ -73,13 +86,11 @@ async function doSettle() {
 }
 
 async function doPhoto() {
-  if (!devices.deviceId) {
-    toast.showFailure(NEED_DEVICE)
-    return
-  }
+  const deviceId = currentDeviceId()
+  if (!deviceId) return
   busy.value = 'photo'
   try {
-    const result = await api.photo(devices.deviceId)
+    const result = await api.photo(deviceId)
     // 先看命令成没成，再看画面在不在：只看 image 字段会把"拍到了但没图"显示成成功
     if (result.status !== 'ok') {
       toast.show(outcomeText(result), 'error')

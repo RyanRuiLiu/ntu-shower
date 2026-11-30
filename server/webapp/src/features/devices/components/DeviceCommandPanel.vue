@@ -77,17 +77,29 @@ async function runExec() {
   }
 }
 
-async function doAppRestart() {
-  if (!(await confirmModal({ title: '重启 NTU Shower', message: '期间设备会短暂离线。', danger: true }))) return
-  maintBusy.value = 'appRestart'
+/** 维护动作共用的忙碌标记、结果通知与解除；文案随命令结果。 */
+async function runMaintenance(
+  kind: string,
+  call: () => Promise<{ status: string }>,
+  successText?: string,
+): Promise<void> {
+  maintBusy.value = kind
   try {
-    await api.appRestart(devices.deviceId)
-    toast.show('已完成 · 重启指令已下发', 'success')
+    const result = await call()
+    toast.show(
+      successText ?? outcomeText(result),
+      successText || result.status === 'ok' ? 'success' : 'error',
+    )
   } catch (error) {
     toast.showError(error)
   } finally {
     maintBusy.value = ''
   }
+}
+
+async function doAppRestart() {
+  if (!(await confirmModal({ title: '重启 NTU Shower', message: '期间设备会短暂离线。', danger: true }))) return
+  await runMaintenance('appRestart', () => api.appRestart(devices.deviceId), '已完成 · 重启指令已下发')
 }
 
 async function doReboot() {
@@ -96,15 +108,7 @@ async function doReboot() {
     return
   }
   if (!(await confirmModal({ title: '重启设备', message: REBOOT_CONFIRM, danger: true, confirmText: '重启' }))) return
-  maintBusy.value = 'reboot'
-  try {
-    const result = await api.reboot(devices.deviceId)
-    toast.show(outcomeText(result), result.status === 'ok' ? 'success' : 'error')
-  } catch (error) {
-    toast.showError(error)
-  } finally {
-    maintBusy.value = ''
-  }
+  await runMaintenance('reboot', () => api.reboot(devices.deviceId))
 }
 
 async function onClockSet() {
@@ -123,15 +127,7 @@ async function onClockSet() {
     },
   })
   if (!datetime) return
-  maintBusy.value = 'clock'
-  try {
-    const result = await api.clockSet(devices.deviceId, datetime.trim())
-    toast.show(outcomeText(result), result.status === 'ok' ? 'success' : 'error')
-  } catch (error) {
-    toast.showError(error)
-  } finally {
-    maintBusy.value = ''
-  }
+  await runMaintenance('clock', () => api.clockSet(devices.deviceId, datetime.trim()))
 }
 
 async function onBathRestart() {
@@ -140,15 +136,7 @@ async function onBathRestart() {
     return
   }
   if (!(await confirmModal({ title: '重启浴室 App', message: '进行中的会话会被中断。', danger: true, confirmText: '重启' }))) return
-  maintBusy.value = 'bathRestart'
-  try {
-    const result = await api.bathRestart(devices.deviceId)
-    toast.show(outcomeText(result), result.status === 'ok' ? 'success' : 'error')
-  } catch (error) {
-    toast.showError(error)
-  } finally {
-    maintBusy.value = ''
-  }
+  await runMaintenance('bathRestart', () => api.bathRestart(devices.deviceId))
 }
 
 const freelistVisible = ref(false)
