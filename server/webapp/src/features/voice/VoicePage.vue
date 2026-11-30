@@ -234,4 +234,11 @@ async function previewRule(rule: VoiceRuleView) {
   flex: 1 1 420px;
   max-width: 560px;
 }
+
+/* 两个面板换行后，规则列表限高内滚，编辑器不被长列表推到末尾 */
+@media (max-width: 1300px) {
+  .voice-main > .panel:first-child {
+    max-height: 55vh;
+  }
+}
 </style>

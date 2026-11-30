@@ -340,8 +340,10 @@ async function copyIssued() {
 </template>
 
 <style scoped>
+/* 密钥多时表内滚动：编辑/签发表单不被推到列表底部 */
 .key-table {
-  overflow-x: auto;
+  max-height: 40vh;
+  overflow: auto;
   padding-bottom: var(--sp-2);
 }
 

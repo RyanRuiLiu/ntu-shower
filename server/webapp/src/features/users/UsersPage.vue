@@ -175,7 +175,7 @@ onMounted(initialLoad)
           </div>
           <div
             v-else
-            class="table-scroll"
+            class="table-scroll users-table-scroll"
           >
             <table
               class="table"
@@ -344,6 +344,12 @@ onMounted(initialLoad)
   grid-template-columns: minmax(300px, 420px) minmax(0, 1fr);
   gap: var(--sp-4);
   align-items: start;
+}
+
+/* 名单过长时表内滚动：编辑表单与密钥面板不被推到列表底部 */
+.users-table-scroll {
+  max-height: 55vh;
+  overflow: auto;
 }
 
 @media (max-width: 1200px) {

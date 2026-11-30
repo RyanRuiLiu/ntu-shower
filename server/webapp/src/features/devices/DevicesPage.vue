@@ -530,7 +530,7 @@ watch(
           </div>
           <div
             v-else
-            class="table-scroll"
+            class="table-scroll device-table-scroll"
           >
             <table
               class="table"
@@ -948,6 +948,12 @@ watch(
 </template>
 
 <style scoped>
+/* 设备多时表内滚动：远程命令与日志面板不被推到列表底部 */
+.device-table-scroll {
+  max-height: 50vh;
+  overflow: auto;
+}
+
 .cmd-groups {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
