@@ -33,29 +33,48 @@ const keyDeviceScope = ref<string[]>([])
 const issuedToken = ref('')
 const showIssued = ref(false)
 const saving = ref(false)
+const loading = ref(false)
+const loadError = ref('')
+/** 读取请求序号：快速切换用户时，旧响应不得覆盖新用户的密钥。 */
+let requestSeq = 0
 
 const wildcardOn = computed(() => keyScopes.value.includes('*'))
 
 const scopeLabel = (scope: string) => props.scopes.find((item) => item.scope === scope)?.label ?? scope
 
-async function loadKeys() {
-  if (!props.username) return
-  const bundle = await api.userKeys(props.username)
-  keys.value = bundle.keys
+async function loadKeys(username = props.username) {
+  if (!username) {
+    requestSeq += 1
+    keys.value = []
+    loading.value = false
+    loadError.value = ''
+    return
+  }
+  const seq = ++requestSeq
+  loading.value = true
+  loadError.value = ''
+  try {
+    const bundle = await api.userKeys(username)
+    if (seq !== requestSeq || username !== props.username) return
+    keys.value = bundle.keys
+  } catch (error) {
+    if (seq !== requestSeq || username !== props.username) return
+    keys.value = []
+    loadError.value = problemText(error)
+  } finally {
+    if (seq === requestSeq) loading.value = false
+  }
 }
 
 watch(
   () => props.username,
-  async (username) => {
+  (username) => {
     editingKey.value = null
     issuedToken.value = ''
     showIssued.value = false
-    if (username) {
-      keys.value = (await api.userKeys(username)).keys
-    } else {
-      keys.value = []
-    }
+    void loadKeys(username)
   },
+  { immediate: true },
 )
 
 function seedKeyForm(key: KeyView | null) {
@@ -149,188 +168,210 @@ async function copyIssued() {
       点上方「密钥」查看或签发某用户的密钥
     </div>
     <template v-else>
-      <div class="key-table">
-        <div
-          v-if="keys.length === 0"
-          class="empty"
-        >
-          还没有密钥；用下方表单签发一枚
-        </div>
-        <table
-          v-else
-          class="table"
-        >
-          <thead>
-            <tr>
-              <th>名称</th>
-              <th>权限</th>
-              <th>设备作用域</th>
-              <th>密钥（摘要前 12 位）</th>
-              <th>最后使用</th>
-              <th>状态</th>
-              <th class="col-actions">
-                操作
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="key in keys"
-              :key="key.id"
-            >
-              <td>{{ key.name || '—' }}</td>
-              <td>
-                <span
-                  v-for="scope in key.scopes"
-                  :key="scope"
-                  class="badge badge-blue"
-                >{{ scopeLabel(scope) }}</span>
-              </td>
-              <td :title="(key.device_scope ?? []).join(', ')">
-                {{ key.device_scope.includes('*') ? '全部设备' : (key.device_scope || []).length > 0 ? key.device_scope.map((id) => props.devices.find((item) => item.device_id === id)?.name || id).join('、') : '无' }}
-              </td>
-              <td class="mono">
-                {{ key.token_hint }}
-              </td>
-              <td class="mono">
-                {{ fmtFullDateTime(key.last_used_at) }}
-              </td>
-              <td>
-                <span
-                  class="badge"
-                  :class="key.revoked_at ? 'badge-red' : 'badge-green'"
-                >{{ key.revoked_at ? '已吊销' : '在用' }}</span>
-              </td>
-              <td class="col-actions">
-                <div
-                  v-if="!key.revoked_at"
-                  class="btn-row"
-                >
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-sm"
-                    @click="
-                      editingKey = key;
-                      seedKeyForm(key);
-                    "
-                  >
-                    编辑
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-danger btn-sm"
-                    @click="revoke(key)"
-                  >
-                    吊销
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <div
+        v-if="loading"
+        class="empty"
+      >
+        正在加载密钥…
       </div>
-
-      <div class="key-form">
-        <form @submit.prevent="submitKey">
+      <div
+        v-else-if="loadError"
+        class="empty"
+        role="alert"
+      >
+        <span>{{ loadError }}</span>
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          @click="loadKeys()"
+        >
+          重试
+        </button>
+      </div>
+      <template v-else>
+        <div class="key-table">
           <div
-            v-if="editingKey"
-            class="field"
+            v-if="keys.length === 0"
+            class="empty"
           >
-            <span class="field-label">正在编辑（令牌不变，保存即生效）</span>
-            <code class="mono">#{{ editingKey.id }}（{{ editingKey.token_hint }}）</code>
+            还没有密钥；用下方表单签发一枚
           </div>
-          <div class="field">
-            <label for="inKeyName">密钥名称（用途）</label>
-            <input
-              id="inKeyName"
-              v-model="keyName"
-              type="text"
-            >
-          </div>
-          <div class="field">
-            <span class="field-label">权限</span>
-            <div class="scope-checks">
-              <label
-                v-for="item in scopes"
-                :key="item.scope"
-                class="check-line"
-                :title="item.label"
+          <table
+            v-else
+            class="table"
+          >
+            <thead>
+              <tr>
+                <th>名称</th>
+                <th>权限</th>
+                <th>设备作用域</th>
+                <th>密钥（摘要前 12 位）</th>
+                <th>最后使用</th>
+                <th>状态</th>
+                <th class="col-actions">
+                  操作
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="key in keys"
+                :key="key.id"
               >
-                <input
-                  type="checkbox"
-                  :checked="keyScopes.includes(item.scope)"
-                  :disabled="wildcardOn && item.scope !== '*'"
-                  @change="toggleScope(item.scope, ($event.target as HTMLInputElement).checked)"
+                <td>{{ key.name || '—' }}</td>
+                <td>
+                  <span
+                    v-for="scope in key.scopes"
+                    :key="scope"
+                    class="badge badge-blue"
+                  >{{ scopeLabel(scope) }}</span>
+                </td>
+                <td :title="(key.device_scope ?? []).join(', ')">
+                  {{ key.device_scope.includes('*') ? '全部设备' : (key.device_scope || []).length > 0 ? key.device_scope.map((id) => props.devices.find((item) => item.device_id === id)?.name || id).join('、') : '无' }}
+                </td>
+                <td class="mono">
+                  {{ key.token_hint }}
+                </td>
+                <td class="mono">
+                  {{ fmtFullDateTime(key.last_used_at) }}
+                </td>
+                <td>
+                  <span
+                    class="badge"
+                    :class="key.revoked_at ? 'badge-red' : 'badge-green'"
+                  >{{ key.revoked_at ? '已吊销' : '在用' }}</span>
+                </td>
+                <td class="col-actions">
+                  <div
+                    v-if="!key.revoked_at"
+                    class="btn-row"
+                  >
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm"
+                      @click="
+                        editingKey = key;
+                        seedKeyForm(key);
+                      "
+                    >
+                      编辑
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-danger btn-sm"
+                      @click="revoke(key)"
+                    >
+                      吊销
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="key-form">
+          <form @submit.prevent="submitKey">
+            <div
+              v-if="editingKey"
+              class="field"
+            >
+              <span class="field-label">正在编辑（令牌不变，保存即生效）</span>
+              <code class="mono">#{{ editingKey.id }}（{{ editingKey.token_hint }}）</code>
+            </div>
+            <div class="field">
+              <label for="inKeyName">密钥名称（用途）</label>
+              <input
+                id="inKeyName"
+                v-model="keyName"
+                type="text"
+              >
+            </div>
+            <div class="field">
+              <span class="field-label">权限</span>
+              <div class="scope-checks">
+                <label
+                  v-for="item in scopes"
+                  :key="item.scope"
+                  class="check-line"
+                  :title="item.label"
                 >
-                <span>{{ item.label }}</span>
-              </label>
+                  <input
+                    type="checkbox"
+                    :checked="keyScopes.includes(item.scope)"
+                    :disabled="wildcardOn && item.scope !== '*'"
+                    @change="toggleScope(item.scope, ($event.target as HTMLInputElement).checked)"
+                  >
+                  <span>{{ item.label }}</span>
+                </label>
+              </div>
+            </div>
+            <div class="field">
+              <span class="field-label">设备作用域</span>
+              <DeviceScopeEditor
+                :devices="devices"
+                :model-value="keyDeviceScope"
+                @update="keyDeviceScope = $event"
+              />
+            </div>
+            <div class="btn-row">
+              <button
+                type="submit"
+                class="btn btn-sm"
+                :disabled="saving || loading || Boolean(loadError)"
+              >
+                {{ saving ? '正在保存…' : editingKey ? '保存修改' : '签发密钥' }}
+              </button>
+              <button
+                v-if="editingKey"
+                type="button"
+                class="btn btn-ghost btn-sm"
+                @click="
+                  exitKeyEdit();
+                  seedKeyForm(null);
+                "
+              >
+                取消编辑
+              </button>
+            </div>
+          </form>
+          <div
+            v-if="showIssued"
+            class="field issued"
+          >
+            <label for="issuedValue">密钥（Authorization: Bearer 用；仅显示一次，确认保存后不再显示）</label>
+            <div class="btn-row">
+              <input
+                id="issuedValue"
+                v-model="issuedToken"
+                class="mono"
+                type="text"
+                readonly
+              >
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                @click="copyIssued"
+              >
+                复制
+              </button>
+            </div>
+            <div class="btn-row">
+              <button
+                type="button"
+                class="btn btn-sm"
+                @click="
+                  showIssued = false;
+                  issuedToken = '';
+                  toast.show('已确认保存');
+                "
+              >
+                确认已保存
+              </button>
             </div>
           </div>
-          <div class="field">
-            <span class="field-label">设备作用域</span>
-            <DeviceScopeEditor
-              :devices="devices"
-              :model-value="keyDeviceScope"
-              @update="keyDeviceScope = $event"
-            />
-          </div>
-          <div class="btn-row">
-            <button
-              type="submit"
-              class="btn btn-sm"
-              :disabled="saving"
-            >
-              {{ saving ? '正在保存…' : editingKey ? '保存修改' : '签发密钥' }}
-            </button>
-            <button
-              v-if="editingKey"
-              type="button"
-              class="btn btn-ghost btn-sm"
-              @click="
-                exitKeyEdit();
-                seedKeyForm(null);
-              "
-            >
-              取消编辑
-            </button>
-          </div>
-        </form>
-        <div
-          v-if="showIssued"
-          class="field issued"
-        >
-          <label for="issuedValue">密钥（Authorization: Bearer 用；仅显示一次，确认保存后不再显示）</label>
-          <div class="btn-row">
-            <input
-              id="issuedValue"
-              v-model="issuedToken"
-              class="mono"
-              type="text"
-              readonly
-            >
-            <button
-              type="button"
-              class="btn btn-ghost btn-sm"
-              @click="copyIssued"
-            >
-              复制
-            </button>
-          </div>
-          <div class="btn-row">
-            <button
-              type="button"
-              class="btn btn-sm"
-              @click="
-                showIssued = false;
-                issuedToken = '';
-                toast.show('已确认保存');
-              "
-            >
-              确认已保存
-            </button>
-          </div>
         </div>
-      </div>
+      </template>
     </template>
   </div>
 </template>
