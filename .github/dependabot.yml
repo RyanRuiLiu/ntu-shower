@@ -1,20 +1,42 @@
 # Dependabot 依赖更新。官方文档：
 # https://docs.github.com/en/code-security/dependabot/dependabot-options-reference
+# patch/minor 分组后由 dependabot-auto-merge.yml 在 required checks 全绿后自动合并；
+# major 与预发布版本留人工审阅。ignore 只保留兼容性约束。脚本内固定版本
+#（semgrep、markdownlint-cli2、Gradle Wrapper、Node）不在 Dependabot 范围，需人工升级。
 version: 2
 updates:
   - package-ecosystem: "pip"
     directory: "/server"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      pip-patch-minor:
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
   # 网页端工具链（eslint/stylelint/vitest/vite）：Vue3 单页 + npm lockfile
   - package-ecosystem: "npm"
     directory: "/server/web"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      npm-patch-minor:
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
+    ignore:
+      # openapi-typescript 最新版 peer 为 typescript ^5.x；TypeScript 6/7 需等它跟进
+      - dependency-name: "typescript"
+        versions: [">=6.0.0"]
   - package-ecosystem: "gradle"
     directory: "/android"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      gradle-patch-minor:
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
     ignore:
       # 设备 ROM 冻结 Android 4.4（API 19，minSdk/targetSdk 不可动）：
       # okhttp 4.x 起要求 API 21，3.12.x 是支持 API 19 的最后一条线
@@ -28,3 +50,17 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      actions-patch-minor:
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      docker-patch-minor:
+        patterns: ["*"]
+        update-types: ["patch", "minor"]

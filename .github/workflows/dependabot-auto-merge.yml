@@ -2,7 +2,7 @@
 # https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions
 # 分支保护已有 required checks：patch/minor 升级用官方 --auto，由 GitHub 在
 # checks 全绿后自动合并——不再轮询 runner（旧行为每 PR 轮询数分钟，烧计费分钟）。
-# major 与非 semver 升级不自动合并，留人工审阅。
+# major、非 semver 与预发布版本不自动合并，留人工审阅。
 name: dependabot-auto-merge
 
 on: pull_request
@@ -24,8 +24,31 @@ jobs:
       - name: 解析更新类型
         id: metadata
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98  # v3.1.0
+      - name: 检查预发布
+        id: prerelease
+        env:
+          UPDATED: ${{ steps.metadata.outputs.updated-dependencies-json }}
+        run: |
+          if printf '%s' "$UPDATED" | grep -Eiq '(alpha|beta|rc|preview|canary)'; then
+            echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: patch/minor 升级交官方 --auto（required checks 由 GitHub 等待）
-        if: steps.metadata.outputs.update-type == 'version-update:semver-patch' || steps.metadata.outputs.update-type == 'version-update:semver-minor'
+        if: |
+          steps.prerelease.outputs.is_prerelease == 'false' &&
+          (steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
+           steps.metadata.outputs.update-type == 'version-update:semver-minor') &&
+          !contains(steps.metadata.outputs.new-version, 'alpha') &&
+          !contains(steps.metadata.outputs.new-version, 'beta') &&
+          !contains(steps.metadata.outputs.new-version, 'rc') &&
+          !contains(steps.metadata.outputs.new-version, 'preview') &&
+          !contains(steps.metadata.outputs.new-version, 'canary') &&
+          !contains(github.event.pull_request.title, 'alpha') &&
+          !contains(github.event.pull_request.title, 'beta') &&
+          !contains(github.event.pull_request.title, 'rc') &&
+          !contains(github.event.pull_request.title, 'preview') &&
+          !contains(github.event.pull_request.title, 'canary')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
