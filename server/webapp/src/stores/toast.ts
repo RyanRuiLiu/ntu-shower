@@ -46,6 +46,10 @@ export const useToastStore = defineStore('toast', {
     showError(error: unknown) {
       this.show(problemText(error), 'error')
     },
+    /** 本端校验失败：统一加「失败 · 」前缀，避免各调用方手写。 */
+    showFailure(message: string) {
+      this.show(`失败 · ${message}`, 'error')
+    },
     dismiss(id: number) {
       clearTimer(id)
       this.items = this.items.filter((item) => item.id !== id)

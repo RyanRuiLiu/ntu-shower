@@ -48,11 +48,11 @@ async function runExec() {
   const deviceId = devices.deviceId
   const cmd = command.value.trim()
   if (!deviceId) {
-    toast.show(NEED_DEVICE, 'error')
+    toast.showFailure(NEED_DEVICE)
     return
   }
   if (!cmd) {
-    toast.show('失败 · 请先填写命令', 'error')
+    toast.showFailure('请先填写命令')
     return
   }
   if (execHistory[execHistory.length - 1] !== cmd) {

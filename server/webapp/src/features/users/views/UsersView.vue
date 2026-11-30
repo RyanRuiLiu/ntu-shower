@@ -100,7 +100,7 @@ async function submitUserForm() {
   }
   const username = formUsername.value.trim()
   if (!username) {
-    toast.show('失败 · 请填写用户名', 'error')
+    toast.showFailure('请填写用户名')
     return
   }
   saving.value = true

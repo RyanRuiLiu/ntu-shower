@@ -53,7 +53,7 @@ const viewStatus = computed(() => {
 async function upload() {
   const file = fileInput.value?.files?.[0]
   if (!file || !version.value.trim() || !versionCode.value) {
-    toast.show('请选择 APK 文件，并填写版本名与版本号', 'error')
+    toast.showFailure('请选择 APK 文件，并填写版本名与版本号')
     return
   }
   uploading.value = true
@@ -91,7 +91,7 @@ async function remove(version: string) {
 
 async function rearm(item: ReleaseRecord) {
   if (!devices.deviceId) {
-    toast.show(NEED_DEVICE, 'error')
+    toast.showFailure(NEED_DEVICE)
     return
   }
   try {

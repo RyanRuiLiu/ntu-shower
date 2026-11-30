@@ -27,16 +27,16 @@ async function doAssign() {
   const cert = certNo.value.trim()
   const pwd = password.value
   if (!cert || !pwd) {
-    toast.show('失败 · 请填写学号与密码', 'error')
+    toast.showFailure('请填写学号与密码')
     return
   }
   const door = Number(doorNo.value)
   if (!door) {
-    toast.show('失败 · 请先填写喷头编号', 'error')
+    toast.showFailure('请先填写喷头编号')
     return
   }
   if (!devices.deviceId) {
-    toast.show(`失败 · ${NEED_DEVICE}`, 'error')
+    toast.showFailure(NEED_DEVICE)
     return
   }
   busy.value = 'assign'
@@ -54,11 +54,11 @@ async function doSettle() {
   const cert = certNo.value.trim()
   const pwd = password.value
   if (!cert || !pwd) {
-    toast.show('失败 · 请填写学号与密码', 'error')
+    toast.showFailure('请填写学号与密码')
     return
   }
   if (!devices.deviceId) {
-    toast.show(`失败 · ${NEED_DEVICE}`, 'error')
+    toast.showFailure(NEED_DEVICE)
     return
   }
   busy.value = 'settle'
@@ -74,7 +74,7 @@ async function doSettle() {
 
 async function doPhoto() {
   if (!devices.deviceId) {
-    toast.show(`失败 · ${NEED_DEVICE}`, 'error')
+    toast.showFailure(NEED_DEVICE)
     return
   }
   busy.value = 'photo'
@@ -87,7 +87,7 @@ async function doPhoto() {
     }
     const image = result.data?.image_base64
     if (!image) {
-      toast.show('失败 · 设备未返回画面', 'error')
+      toast.showFailure('设备未返回画面')
       return
     }
     photoUrl.value = `data:image/jpeg;base64,${image}`

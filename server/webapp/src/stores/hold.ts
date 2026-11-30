@@ -7,6 +7,7 @@
  */
 import { defineStore } from 'pinia'
 import { api } from '@/api'
+import { statusOf } from '@/api/client'
 import type { HoldStatus } from '@/api/types'
 import { COPY } from '@/shared/copy'
 import { HOLD_COPY } from '@/features/hold/copy'
@@ -64,7 +65,7 @@ export const useHoldStore = defineStore('hold', {
       } catch (error) {
         if (deviceId !== devices.deviceId) return
         this.current = null
-        this.statusFailed = (error as { status?: number }).status !== 404
+        this.statusFailed = statusOf(error) !== 404
       }
     },
     /** 页面可能跨过恢复时刻：点击先取最新状态，确认框才不会把"已自动恢复"当成仍在延长。 */

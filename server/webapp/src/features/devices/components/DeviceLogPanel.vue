@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api'
-import { fmtFullDateTime } from '@/shared/time'
+import { statusOf } from '@/api/client'
 import { problemText } from '@/shared/outcome'
+import { fmtFullDateTime } from '@/shared/time'
 import { useDevicesStore } from '@/stores/devices'
 
 /** 设备日志：上次上送与实时读取。进入/切设备不自动读，避免无记录时反复撞提示。 */
@@ -56,7 +57,7 @@ async function loadStoredLog() {
   } catch (error) {
     if (deviceId !== devices.deviceId) return
     // 没有上送记录不是故障：与实时读取同一句话，不伪装成错误
-    if ((error as { status?: number }).status === 404) {
+    if (statusOf(error) === 404) {
       setLogState('', LOG_ABSENT[kind])
       return
     }

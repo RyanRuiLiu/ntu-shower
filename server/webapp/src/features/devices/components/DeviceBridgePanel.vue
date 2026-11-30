@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api'
 import { copyText } from '@/composables/copyText'
+import { PLACEHOLDER } from '@/shared/constants'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toast'
 
@@ -140,7 +141,7 @@ watch(
         </button>
       </div>
       <div class="cmd-status bridge-status">
-        {{ bridgeStatusText || '—' }}
+        {{ bridgeStatusText || PLACEHOLDER }}
       </div>
       <div class="hint bridge-hint">
         点击「开启通道」，然后在本机执行此处给出的连接命令。连接成功后，<code class="mono">adb devices</code>

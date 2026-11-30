@@ -5,8 +5,6 @@
 import { PLACEHOLDER } from './constants'
 import { serverNowMs } from '@/api/client'
 
-export { serverNowMs }
-
 const pad2 = (n: number): string => String(n).padStart(2, '0')
 
 function parse(value: string | number | null | undefined): Date | null {

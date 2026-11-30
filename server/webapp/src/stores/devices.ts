@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { api } from '@/api'
+import { statusOf } from '@/api/client'
 import { problemText } from '@/shared/outcome'
 import type { DeviceListItem, DeviceRecord } from '@/api/types'
 
@@ -73,7 +74,7 @@ export const useDevicesStore = defineStore('devices', {
             records.push(result.value)
             return
           }
-          const status = (result.reason as { status?: number }).status
+          const status = statusOf(result.reason)
           if (status === 401 || status === 403) unauthorized += 1
           failures.push({ device_id: deviceId, message: problemText(result.reason) })
         })

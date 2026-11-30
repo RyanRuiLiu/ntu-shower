@@ -114,7 +114,7 @@ const certHint = computed(() =>
 function addTimeWindow() {
   if (!props.spec || timeWindows.value.length >= props.spec.max_time_windows) {
     // props.spec 的收窄不跨语句：这里只做判断，不重复取值
-    toast.show(`失败 · 最多 ${props.spec?.max_time_windows ?? 0} 个时段`, 'error')
+    toast.showFailure(`最多 ${props.spec?.max_time_windows ?? 0} 个时段`)
     return
   }
   timeWindows.value = [...timeWindows.value, { days: [1, 2, 3, 4, 5, 6, 7], start: '', end: '' }]
@@ -129,12 +129,12 @@ function removeTimeWindow(index: number) {
 function addSegment(kind: 'asset' | 'digits' | 'pause') {
   const maxSegments = props.spec?.max_segments ?? 0
   if (segments.value.length >= maxSegments) {
-    toast.show(`失败 · 分段最多 ${maxSegments} 个`, 'error')
+    toast.showFailure(`分段最多 ${maxSegments} 个`)
     return
   }
   if (kind === 'asset') {
     if (props.assets.length === 0) {
-      toast.show('失败 · 先在「音频素材」里上传音频', 'error')
+      toast.showFailure('先在「音频素材」里上传音频')
       return
     }
     segments.value = [...segments.value, { kind: 'asset', asset_id: props.assets[0].asset_id }]
@@ -176,7 +176,7 @@ function buildPayload() {
     enabled: enabled.value,
   })
   if (result.error) {
-    toast.show(`失败 · ${result.error}`, 'error')
+    toast.showFailure(result.error)
     return null
   }
   return result.payload
@@ -221,12 +221,12 @@ function sampleCert(): string {
 
 async function preview() {
   if (segments.value.length === 0) {
-    toast.show('失败 · 请至少添加一个分段', 'error')
+    toast.showFailure('请至少添加一个分段')
     return
   }
   const event = selectedEvents.value[0] ?? props.events[0]?.value
   if (!event) {
-    toast.show('失败 · 请先勾选事件', 'error')
+    toast.showFailure('请先勾选事件')
     return
   }
   try {

@@ -42,7 +42,7 @@ export function stopPreview(): void {
   done?.()
 }
 
-export async function playResolved(list: ResolvedSegment[]): Promise<void> {
+async function playResolved(list: ResolvedSegment[]): Promise<void> {
   stopPreview()
   const my = token
   for (const segment of list) {
@@ -55,7 +55,7 @@ export async function playResolved(list: ResolvedSegment[]): Promise<void> {
   }
 }
 
-export type ClipResult = 'played' | 'failed' | 'cancelled'
+type ClipResult = 'played' | 'failed' | 'cancelled'
 
 /** 单条素材试听：打断上一段，并按结果区分播放成功、音频失败与被新试听打断。 */
 export async function playClip(url: string): Promise<ClipResult> {

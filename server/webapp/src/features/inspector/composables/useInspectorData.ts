@@ -50,7 +50,7 @@ export function useInspectorData(autoCapture: Ref<boolean>, autoTree: Ref<boolea
         deviceWidth.value = probe.naturalWidth
         deviceHeight.value = probe.naturalHeight
       }
-      probe.onerror = () => toast.show('画面解码失败', 'error')
+      probe.onerror = () => toast.showFailure('画面解码失败')
       probe.src = imageUrl.value
     } catch (error) {
       if (deviceId !== devices.deviceId) return

@@ -7,6 +7,7 @@ import { NEED_DEVICE } from '@/shared/copy'
 import { confirmModal } from '@/stores/modal'
 import { problemText } from '@/shared/outcome'
 import StateViews from '@/components/StateViews.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toast'
 import ConfigControl from '../components/ConfigControl.vue'
@@ -198,18 +199,18 @@ async function resetAll() {
 async function save() {
   if (saving.value || valuesLoading.value) return
   if (!valuesReady.value) {
-    toast.show('失败 · 配置尚未成功加载，请先重试', 'error')
+    toast.showFailure('配置尚未成功加载，请先重试')
     return
   }
   if (invalidKeys.value.size > 0) {
-    toast.show('存在格式错误的配置项，请先修正', 'error')
+    toast.showFailure('存在格式错误的配置项，请先修正')
     return
   }
   saving.value = true
   try {
     if (sectionIsPerDevice.value && target.value === 'device') {
       if (!hasCurrent.value) {
-        toast.show(NEED_DEVICE, 'error')
+        toast.showFailure(NEED_DEVICE)
         return
       }
       const result = await api.saveDeviceConfig(devices.deviceId, values.value)
@@ -342,12 +343,10 @@ loadCatalog()
           >
             正在加载配置…
           </div>
-          <div
+          <EmptyState
             v-else-if="sectionIsPerDevice && target === 'device' && !hasCurrent"
-            class="empty"
-          >
-            {{ NEED_DEVICE }}
-          </div>
+            :text="NEED_DEVICE"
+          />
           <template v-else>
             <div class="cfg-grid">
               <section

@@ -75,7 +75,7 @@ async function push(rule: VoiceRuleView) {
     : devices.devices.filter((device) => rule.devices.includes(device.device_id))
   const online = allowed.filter((device) => device.online)
   if (online.length === 0) {
-    toast.show('失败 · 没有在线设备可推送', 'error')
+    toast.showFailure('没有在线设备可推送')
     return
   }
   let deviceId = online[0].device_id
@@ -111,7 +111,7 @@ async function pickDevice(online: { device_id: string; name?: string }[]): Promi
   if (picked === null) return null
   const chosen = online[Number(picked) - 1]
   if (!chosen) {
-    toast.show('失败 · 序号无效', 'error')
+    toast.showFailure('序号无效')
     return null
   }
   return chosen.device_id

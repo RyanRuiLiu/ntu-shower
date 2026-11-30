@@ -50,11 +50,11 @@ function onUnitPicked(event: Event) {
 async function upload() {
   const file = fileInput.value?.files?.[0]
   if (!name.value.trim()) {
-    toast.show('失败 · 请填写素材名称', 'error')
+    toast.showFailure('请填写素材名称')
     return
   }
   if (!file) {
-    toast.show('失败 · 请选择音频文件', 'error')
+    toast.showFailure('请选择音频文件')
     return
   }
   uploading.value = true
@@ -80,7 +80,7 @@ async function upload() {
 
 async function audition(asset: VoiceAssetView) {
   if ((await playClip(asset.url)) === 'failed') {
-    toast.show('失败 · 音频无法播放', 'error')
+    toast.showFailure('音频无法播放')
   }
 }
 

@@ -103,11 +103,11 @@ async function submitKey() {
   if (!props.username || saving.value) return
   const scopes = keyScopes.value
   if (scopes.length === 0) {
-    toast.show('失败 · 至少选择一个权限', 'error')
+    toast.showFailure('至少选择一个权限')
     return
   }
   if (keyDeviceScope.value.length === 0) {
-    toast.show('失败 · 设备作用域至少选择一台设备，或选择全部设备', 'error')
+    toast.showFailure('设备作用域至少选择一台设备，或选择全部设备')
     return
   }
   const payload = {

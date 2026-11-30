@@ -9,7 +9,7 @@ export const DOOR_STATE_LABELS = {
   repair: '维修中',
 } as const
 
-export interface KpiState {
+interface KpiState {
   key: 'total' | keyof typeof DOOR_STATE_LABELS
   label: string
   tone: string

@@ -1,7 +1,7 @@
 import { ref, type Ref } from 'vue'
 import { api } from '@/api'
 import type { UiKey, UiTouchRequest } from '@/api/types'
-import { REBOOT_CONFIRM } from '@/shared/copy'
+import { NEED_DEVICE, REBOOT_CONFIRM } from '@/shared/copy'
 import { outcomeText } from '@/shared/outcome'
 import { confirmModal } from '@/stores/modal'
 import { useDevicesStore } from '@/stores/devices'
@@ -44,7 +44,7 @@ export function useInspectorInput(
   async function onGesture(gesture: ScreenGesture) {
     const deviceId = devices.deviceId
     if (!deviceId) {
-      toast.show('请先在顶栏选择设备', 'error')
+      toast.showFailure(NEED_DEVICE)
       return
     }
     try {
@@ -80,11 +80,11 @@ export function useInspectorInput(
     const text = inputText.value.trim()
     if (!deviceId || inputBusy.value) return
     if (!text) {
-      toast.show('请输入文本', 'error')
+      toast.showFailure('请输入文本')
       return
     }
     if (inputChannel.value === 'keys' && !isAsciiOnly(text)) {
-      toast.show('按键通道仅支持英文、数字与符号，中文请切换到粘贴通道', 'error')
+      toast.showFailure('按键通道仅支持英文、数字与符号，中文请切换到粘贴通道')
       return
     }
     inputBusy.value = true

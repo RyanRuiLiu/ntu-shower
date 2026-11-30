@@ -32,6 +32,13 @@ export class ApiError extends Error {
   }
 }
 
+/** 从任意错误值读 HTTP 状态码；只有带数值 `status` 的对象才有状态。 */
+export function statusOf(error: unknown): number | undefined {
+  if (typeof error !== 'object' || error === null) return undefined
+  const status = (error as { status?: unknown }).status
+  return typeof status === 'number' ? status : undefined
+}
+
 /** 会话过期的广播口：session store 注册回调，客户端不反向依赖任何 store。 */
 let unauthorizedHandler: (() => void) | null = null
 
