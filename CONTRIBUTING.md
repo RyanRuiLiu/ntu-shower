@@ -15,6 +15,7 @@
 | Python | 生产运行时 3.13；CI 使用 3.13 |
 | JDK | 25；`android/app/build.gradle.kts` 的编译目标为 Java 22 |
 | Android SDK | 与 `android/app/build.gradle.kts` 的编译版本一致 |
+| Go | 1.27；本地质量门用 `go install` 安装固定版本的 oasdiff |
 | Git | 支持 `core.autocrlf` 与 `.gitattributes` 的版本 |
 | ffmpeg | 语音素材上传与转码需要 `ffmpeg` 与 `ffprobe`，并带 `libmp3lame` |
 
@@ -96,7 +97,7 @@ sh scripts/check.sh
 ```
 
 它依次执行：ruff format --check、ruff check、mypy --strict、lint-imports、semgrep（p/python + p/security-audit）、
-semgrep 项目规则（`.semgrep.yml`）、pytest + 覆盖率、eslint、stylelint、markdownlint。提交前由 pre-commit 自动执行同一脚本（`.githooks/pre-commit`）。
+semgrep 项目规则（`.semgrep.yml`）、pytest + 覆盖率、oasdiff（与基线分支对比 OpenAPI 破坏性变更）、eslint、stylelint、markdownlint。提交前由 pre-commit 自动执行同一脚本（`.githooks/pre-commit`）。
 
 设备端单独执行：
 

@@ -13,6 +13,8 @@ cd "$(dirname "$0")/../server"
 .venv/Scripts/pre-commit.exe run semgrep-sast --hook-stage manual
 .venv/Scripts/pre-commit.exe run semgrep-project --hook-stage manual
 .venv/Scripts/python.exe -m pytest -q --cov=app --cov-report=term-missing
+# OpenAPI 破坏性变更：与基线分支的已入库规格对比（脚本内处理首次引入的跳过）。
+( cd .. && sh scripts/check_openapi_breaking.sh )
 # 网页端门禁：eslint（vue-tsc 由 build 带）、stylelint CSS 令牌纪律、vitest 单测、
 # 构建与 schema.d.ts 对账。与 CI 的 web job 逐条一致。
 ( cd webapp && npx eslint . --config eslint.config.mjs && npm run lint:css && npm test && npm run build \

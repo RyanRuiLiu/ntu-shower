@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vue'
 import type { VoiceAssetView, VoiceSpecView, VoiceStatusView } from '@/api/types'
-import { confirmModal } from '@/stores/modal'
-import { promptModal } from '@/stores/modal'
+import { confirmModal, promptModal } from '@/stores/modal'
 import { problemText } from '@/shared/outcome'
 import { useToastStore } from '@/stores/toast'
 import { api } from '@/api'

@@ -1,5 +1,6 @@
 import pluginVue from 'eslint-plugin-vue'
 import boundaries from 'eslint-plugin-boundaries'
+import importX from 'eslint-plugin-import-x'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
@@ -35,10 +36,13 @@ export default tseslint.config(
     },
   },
   {
-    plugins: { boundaries },
+    plugins: { boundaries, 'import-x': importX },
     settings: {
       // 路径别名由 TypeScript 配置解析；未解析的别名会被当作外部模块，边界规则即失效。
       'import/resolver': {
+        typescript: { project: './tsconfig.json' },
+      },
+      'import-x/resolver': {
         typescript: { project: './tsconfig.json' },
       },
       'boundaries/elements': [
@@ -54,6 +58,9 @@ export default tseslint.config(
       'boundaries/files': [{ pattern: 'src/features/*/copy.ts', category: 'feature-copy' }],
     },
     rules: {
+      // 导入卫生：同一模块不重复导入，模块图无环。
+      'import-x/no-duplicates': 'error',
+      'import-x/no-cycle': 'error',
       // 依赖方向：api/shared 是底层，stores 依赖两者，展示层依赖前三者；
       // shared 不依赖 stores/features，router 只做装配。
       'boundaries/dependencies': [
