@@ -7,7 +7,7 @@ import { copyText } from '@/composables/copyText'
 import { esc } from '@/shared/dom'
 import { PLACEHOLDER } from '@/shared/constants'
 import { problemText, statusLabel } from '@/shared/outcome'
-import StateViews from '@/shared/StateViews.vue'
+import StateViews from '@/components/StateViews.vue'
 import { fmtFullDateTime } from '@/shared/time'
 import { useDevicesStore } from '@/stores/devices'
 

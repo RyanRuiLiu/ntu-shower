@@ -7,7 +7,7 @@ import { confirmModal } from '@/stores/modal'
 import { problemText } from '@/shared/outcome'
 import { PLACEHOLDER } from '@/shared/constants'
 import { fmtFullDateTime } from '@/shared/time'
-import StateViews from '@/shared/StateViews.vue'
+import StateViews from '@/components/StateViews.vue'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toast'
 

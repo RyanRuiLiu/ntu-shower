@@ -10,7 +10,7 @@ import type {
   VoiceStatusView,
 } from '@/api/types'
 import { problemText } from '@/shared/outcome'
-import StateViews from '@/shared/StateViews.vue'
+import StateViews from '@/components/StateViews.vue'
 import { useDevicesStore } from '@/stores/devices'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'

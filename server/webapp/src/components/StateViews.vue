@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { AlertCircle, Loader2 } from 'lucide-vue-next'
-import { COPY } from './copy'
+import { COPY } from '@/shared/copy'
 
 /**
  * 异步数据面的状态壳：loading / error / ready 三态。

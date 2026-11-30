@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { KeyView, ScopeOption } from '@/api/types'
-import DeviceScopeEditor from '@/shared/DeviceScopeEditor.vue'
+import DeviceScopeEditor from '@/components/DeviceScopeEditor.vue'
 import { copyText } from '@/composables/copyText'
 import { confirmModal } from '@/stores/modal'
 import { problemText } from '@/shared/outcome'
