@@ -15,23 +15,23 @@ import com.ryanliu.ntushower.core.config.AppConfig
 import com.ryanliu.ntushower.core.config.ConfigCache
 import com.ryanliu.ntushower.core.config.RuntimeConfig
 import com.ryanliu.ntushower.core.identity.DeviceIdentity
-import com.ryanliu.ntushower.core.log.DeviceLog
+import com.ryanliu.ntushower.core.logging.DeviceLog
 import com.ryanliu.ntushower.core.net.HttpClientFactory
 import com.ryanliu.ntushower.core.shell.RootShell
-import com.ryanliu.ntushower.features.automation.CommandFactory
 import com.ryanliu.ntushower.features.automation.CommandOutcome
-import com.ryanliu.ntushower.features.automation.CommandResultCache
 import com.ryanliu.ntushower.features.automation.CommandScheduler
-import com.ryanliu.ntushower.features.automation.CoverOverlay
+import com.ryanliu.ntushower.features.bridge.AdbBridge
+import com.ryanliu.ntushower.features.commands.CommandFactory
+import com.ryanliu.ntushower.features.commands.CommandResultCache
 import com.ryanliu.ntushower.features.doors.DoorMonitor
 import com.ryanliu.ntushower.features.doors.DoorSnapshotSender
+import com.ryanliu.ntushower.features.maintenance.A11yGuard
+import com.ryanliu.ntushower.features.maintenance.BathAppFacts
+import com.ryanliu.ntushower.features.maintenance.BathDbArchiver
+import com.ryanliu.ntushower.features.maintenance.LogShipper
+import com.ryanliu.ntushower.features.maintenance.OtaUpdater
 import com.ryanliu.ntushower.features.notice.NoticeController
-import com.ryanliu.ntushower.features.remote.AdbBridge
-import com.ryanliu.ntushower.features.selfmanage.A11yGuard
-import com.ryanliu.ntushower.features.selfmanage.BathAppFacts
-import com.ryanliu.ntushower.features.selfmanage.BathDbArchiver
-import com.ryanliu.ntushower.features.selfmanage.LogShipper
-import com.ryanliu.ntushower.features.selfmanage.OtaUpdater
+import com.ryanliu.ntushower.features.overlay.CoverOverlay
 import com.ryanliu.ntushower.features.statusline.StatusLineController
 import com.ryanliu.ntushower.features.voice.VoiceClipStore
 import com.ryanliu.ntushower.features.voice.VoicePlayer
@@ -51,7 +51,7 @@ import java.util.concurrent.TimeUnit
  * 设备主服务：无界面、后台常驻（START_STICKY）。
  *
  * 生命周期：开机拉起（本设备 = 无障碍重绑锚点；标准 ROM = BootReceiver）/
- * 覆盖安装自启（MY_PACKAGE_REPLACED）/ 看门狗定时拉活 / 崩溃自愈（ShowerApp）。
+ * 覆盖安装自启（MY_PACKAGE_REPLACED）/ 看门狗定时拉活 / 崩溃自愈（NtuShowerApplication）。
  * 多路径并发拉起经 onStartCommand 一次性初始化守卫收敛，无冲突。
  * 职责：网关长连接 + doors 采集 + 命令调度；后续功能在 features/ 中扩展并在此注册。
  */
@@ -105,7 +105,7 @@ class AgentService : Service() {
     /** 已处理命令的结果缓存（幂等接收者，见 CommandResultCache）。 */
     private val recentOutcomes = CommandResultCache(COMMAND_DEDUP_MAX_COUNT)
 
-    /** 设备统一日志（见 core.log.DeviceLog）：与服务端审计同事件族。 */
+    /** 设备统一日志（见 core.logging.DeviceLog）：与服务端审计同事件族。 */
     private val deviceLog = DeviceLog(File(AppConfig.WORK_DIR))
     private var adbBridge: AdbBridge? = null
 

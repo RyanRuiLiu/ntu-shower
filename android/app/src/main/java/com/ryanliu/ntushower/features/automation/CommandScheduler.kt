@@ -4,7 +4,9 @@ import android.util.Log
 import com.ryanliu.ntushower.core.a11y.A11yNodeSource
 import com.ryanliu.ntushower.core.a11y.A11yRuntime
 import com.ryanliu.ntushower.core.clock.Uptime
-import com.ryanliu.ntushower.features.remote.ScreenCapture
+import com.ryanliu.ntushower.features.capture.PhotoCapture
+import com.ryanliu.ntushower.features.capture.ScreenCapture
+import com.ryanliu.ntushower.features.overlay.CoverOverlay
 import com.ryanliu.ntushower.features.voice.VoicePlaySpec
 import com.ryanliu.ntushower.features.voice.VoicePlayer
 import com.ryanliu.ntushower.features.water.WaterHandler

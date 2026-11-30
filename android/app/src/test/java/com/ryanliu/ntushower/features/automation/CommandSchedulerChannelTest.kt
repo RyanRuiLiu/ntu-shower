@@ -1,5 +1,6 @@
 package com.ryanliu.ntushower.features.automation
 
+import com.ryanliu.ntushower.features.commands.CommandFactory
 import com.ryanliu.ntushower.transport.SupportedActions
 import org.json.JSONObject
 import org.junit.Assert.assertEquals

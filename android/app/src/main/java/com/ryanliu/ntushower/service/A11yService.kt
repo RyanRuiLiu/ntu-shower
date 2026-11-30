@@ -18,12 +18,12 @@ import com.ryanliu.ntushower.core.a11y.A11yNodeSource
 import com.ryanliu.ntushower.core.a11y.A11yRuntime
 import com.ryanliu.ntushower.core.clock.Uptime
 import com.ryanliu.ntushower.core.config.AppConfig
-import com.ryanliu.ntushower.core.log.DeviceLog
+import com.ryanliu.ntushower.core.logging.DeviceLog
 import com.ryanliu.ntushower.core.shell.RootShell
 import com.ryanliu.ntushower.core.threading.MainThread
-import com.ryanliu.ntushower.features.automation.BathAppGuard
 import com.ryanliu.ntushower.features.automation.BathAppPage
 import com.ryanliu.ntushower.features.automation.ContentEvent
+import com.ryanliu.ntushower.features.maintenance.BathAppGuard
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -252,7 +252,7 @@ class A11yService :
      * 完整启动浴室 App：走 LAUNCHER 入口，会重新下载参数并重读免费名单。
      *
      * 代价是联网超时（见 [launchBathApp]），所以只在名单待生效时用。不走
-     * [com.ryanliu.ntushower.features.automation.BathAppRestart]：那条路要 `force-stop`，
+     * [com.ryanliu.ntushower.features.maintenance.BathAppRestart]：那条路要 `force-stop`，
      * 会中断进行中的会话。
      */
     private fun launchBathAppFull(): Boolean = try {

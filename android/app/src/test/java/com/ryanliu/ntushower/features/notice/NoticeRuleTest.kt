@@ -1,9 +1,9 @@
 package com.ryanliu.ntushower.features.notice
 
-import com.ryanliu.ntushower.features.overlay.ConditionInputs
-import com.ryanliu.ntushower.features.overlay.ConditionSettings
+import com.ryanliu.ntushower.features.conditions.ConditionInputs
+import com.ryanliu.ntushower.features.conditions.ConditionSettings
+import com.ryanliu.ntushower.features.conditions.OverlayReason
 import com.ryanliu.ntushower.features.overlay.OverlayAlign
-import com.ryanliu.ntushower.features.overlay.OverlayReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

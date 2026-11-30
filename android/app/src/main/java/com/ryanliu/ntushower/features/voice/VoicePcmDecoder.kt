@@ -3,7 +3,7 @@ package com.ryanliu.ntushower.features.voice
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
-import com.ryanliu.ntushower.core.log.DeviceLog
+import com.ryanliu.ntushower.core.logging.DeviceLog
 import java.io.ByteArrayOutputStream
 import java.io.File
 

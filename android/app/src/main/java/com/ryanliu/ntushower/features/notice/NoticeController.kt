@@ -5,21 +5,21 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.ryanliu.ntushower.core.config.RuntimeConfig
-import com.ryanliu.ntushower.core.log.DeviceLog
+import com.ryanliu.ntushower.core.logging.DeviceLog
 import com.ryanliu.ntushower.core.threading.MainThread
+import com.ryanliu.ntushower.features.conditions.ConditionClock
+import com.ryanliu.ntushower.features.conditions.ConditionInputs
+import com.ryanliu.ntushower.features.conditions.ConditionSettings
+import com.ryanliu.ntushower.features.conditions.LocalMoment
+import com.ryanliu.ntushower.features.conditions.OverlayReason
 import com.ryanliu.ntushower.features.doors.DoorReading
-import com.ryanliu.ntushower.features.overlay.ConditionClock
-import com.ryanliu.ntushower.features.overlay.ConditionInputs
-import com.ryanliu.ntushower.features.overlay.ConditionSettings
-import com.ryanliu.ntushower.features.overlay.LocalMoment
 import com.ryanliu.ntushower.features.overlay.OverlayPresenter
-import com.ryanliu.ntushower.features.overlay.OverlayReason
 
 /**
  * 屏幕提示的主线程状态机。
  *
  * 所有状态只在主线程读写；数据库读取在 AgentService.worker 上完成，[onReading] 把结果
- * 投递到主线程。判定全部委托给 [NoticeRule] 与共用的 [com.ryanliu.ntushower.features.overlay.ConditionRule]；
+ * 投递到主线程。判定全部委托给 [NoticeRule] 与共用的 [com.ryanliu.ntushower.features.conditions.ConditionRule]；
  * 本类只负责收集输入、驱动窗口、记录变化。
  *
  * 时间条件用 [ConditionClock] 的服务端时间轴，经设备系统时区换算成 [LocalMoment]；

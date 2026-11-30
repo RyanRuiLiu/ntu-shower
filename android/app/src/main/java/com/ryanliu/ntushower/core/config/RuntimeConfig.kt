@@ -139,7 +139,7 @@ object RuntimeConfig {
      *
      * 默认值来自 [ConfigDefaults]（上游是服务端登记表），那边刻意给得比够用大得多——窗口越小
      * 越可能把重复发来的命令当成新命令再执行一次，而分配与结算是真的再操作一次硬件。
-     * 见 [com.ryanliu.ntushower.features.automation.CommandResultCache]。
+     * 见 [com.ryanliu.ntushower.features.commands.CommandResultCache]。
      */
     @Volatile var commandDedupMaxCount = ConfigDefaults.COMMAND_DEDUP_MAX_COUNT
         private set

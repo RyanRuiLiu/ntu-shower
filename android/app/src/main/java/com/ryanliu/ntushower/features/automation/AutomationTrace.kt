@@ -4,7 +4,7 @@ import android.util.Log
 import com.ryanliu.ntushower.core.clock.Uptime
 import com.ryanliu.ntushower.core.config.AppConfig
 import com.ryanliu.ntushower.core.config.RuntimeConfig
-import com.ryanliu.ntushower.core.logfile.CappedLogFile
+import com.ryanliu.ntushower.core.logging.CappedLogFile
 import java.io.File
 
 /**

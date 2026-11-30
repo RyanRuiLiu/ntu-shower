@@ -1,9 +1,9 @@
 package com.ryanliu.ntushower.features.statusline
 
-import com.ryanliu.ntushower.features.overlay.ConditionDecision
-import com.ryanliu.ntushower.features.overlay.ConditionInputs
-import com.ryanliu.ntushower.features.overlay.ConditionRule
-import com.ryanliu.ntushower.features.overlay.OverlayReason
+import com.ryanliu.ntushower.features.conditions.ConditionDecision
+import com.ryanliu.ntushower.features.conditions.ConditionInputs
+import com.ryanliu.ntushower.features.conditions.ConditionRule
+import com.ryanliu.ntushower.features.conditions.OverlayReason
 
 /** 状态行特有的隐藏原因；时间/占用/遮盖的原因在 [OverlayReason]。 */
 object StatusLineReason {

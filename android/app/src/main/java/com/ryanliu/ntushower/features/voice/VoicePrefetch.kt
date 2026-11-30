@@ -1,7 +1,7 @@
 package com.ryanliu.ntushower.features.voice
 
 import android.os.Process
-import com.ryanliu.ntushower.core.log.DeviceLog
+import com.ryanliu.ntushower.core.logging.DeviceLog
 
 /**
  * 低优先级素材预下载。

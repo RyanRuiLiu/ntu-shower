@@ -1,10 +1,10 @@
 package com.ryanliu.ntushower.features.notice
 
-import com.ryanliu.ntushower.features.overlay.ConditionDecision
-import com.ryanliu.ntushower.features.overlay.ConditionInputs
-import com.ryanliu.ntushower.features.overlay.ConditionRule
-import com.ryanliu.ntushower.features.overlay.ConditionSettings
-import com.ryanliu.ntushower.features.overlay.OverlayReason
+import com.ryanliu.ntushower.features.conditions.ConditionDecision
+import com.ryanliu.ntushower.features.conditions.ConditionInputs
+import com.ryanliu.ntushower.features.conditions.ConditionRule
+import com.ryanliu.ntushower.features.conditions.ConditionSettings
+import com.ryanliu.ntushower.features.conditions.OverlayReason
 
 /** 一次判定的全部配置输入；由控制器在主线程从 RuntimeConfig 复制。 */
 data class NoticeSettings(

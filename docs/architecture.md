@@ -92,12 +92,12 @@
 
 ```text
 com.ryanliu.ntushower
-├── core/       配置（域名锚点/运行时配置）、身份、内置 DNS、TLS、HTTP 工厂、root shell、性能日志
+├── core/       配置、身份、内置 DNS、TLS、HTTP 工厂、root shell、性能日志、无障碍运行时、时钟、日志
 ├── transport/  协议编解码（MessageCodec 单一来源）、网关客户端（连接/认证/心跳/重连）
-├── features/   doors 采集上报 / automation A11y 自动化（含遮盖层）/ notice 屏幕提示 / statusline 楼层状态行 / overlay 共用浮层窗口 / voice 语音播报 / water 水控板直控 / remote 调试通道与截屏 / selfmanage 自更新与无障碍启用
+├── features/   doors 采集上报 / automation A11y 自动化 / bridge 调试通道 / capture 截屏与拍照 / commands 命令映射与幂等缓存 / conditions 条件判定 / maintenance 自更新与无障碍启用 / notice 屏幕提示 / overlay 共用浮层窗口 / statusline 楼层状态行 / voice 语音播报 / water 水控板直控
 ├── service/    AgentService 主服务 / A11yService 无障碍实体
 ├── receiver/   覆盖安装自启（MY_PACKAGE_REPLACED）与开机广播（标准 ROM 路径）
-└── ShowerApp   崩溃捕获
+└── NtuShowerApplication   崩溃捕获
 ```
 
 ### 设备端拉起矩阵（全部真机实测）
@@ -107,7 +107,7 @@ com.ryanliu.ntushower
 | 开机 | 系统重绑无障碍 → A11yService 自举 AgentService（本 ROM 不投递开机广播） | 30 秒 |
 | OTA/手动重装 | MY_PACKAGE_REPLACED（stopped 状态也送达） | 两次 OTA + 桥上 install -r |
 | 进程被杀 | 看门狗告警（进程死后系统侧仍存活） | ~60 秒 |
-| 崩溃 | ShowerApp 未捕获异常 → 1 秒告警重启 | 实现（机理同看门狗） |
+| 崩溃 | NtuShowerApplication 未捕获异常 → 1 秒告警重启 | 实现（机理同看门狗） |
 | 浴室 App 被杀 | A11yService 事件流 → BathAppGuard 决策拉起 | 实现并单测 |
 
 多路径并发拉起经 AgentService.onStartCommand 一次性初始化守卫收敛，无冲突。

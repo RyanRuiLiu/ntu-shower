@@ -112,7 +112,7 @@ android {
 // 逐条理由见清单内各条注释。
 val frameworkBoundClasses = listOf(
     // 应用入口与常驻服务：依赖 Looper / 系统服务
-    "**/ShowerApp*",
+    "**/NtuShowerApplication*",
     "**/service/**",
     "**/receiver/**",
     // 主线程投递：两个短路分支（当前已是主线程）必须真实 Looper 才走得到，
@@ -133,12 +133,9 @@ val frameworkBoundClasses = listOf(
     "**/core/config/AppConfig*",
     // 数据库归档的 shell/文件系统编排（mv/rm 经 root 通道、/sdcard 实盘）；判定逻辑
     // 已抽为 BathDbArchivePolicy 并纳入覆盖
-    "**/features/selfmanage/BathDbArchiver*",
-    // 电源计划事实的目录列举/文件读取经 root shell（Params_* 属 root:battery）；
-    // 解析逻辑已抽为 read(paramsDir, ls, readFile) 纯参数注入并纳入覆盖
-    "**/features/selfmanage/PowerFacts*",
+    "**/features/maintenance/BathDbArchiver*",
     // 日志上送的文件系统/网络编排（读 /sdcard 实盘、经 GatewayClient 发送）
-    "**/features/selfmanage/LogShipper*",
+    "**/features/maintenance/LogShipper*",
     // 无障碍节点操作：依赖 android.view.accessibility 节点树与窗口管理器
     // （CommandScheduler 只剩线程编排，其串行决策已抽为 SerialCommandQueue 并纳入覆盖）
     "**/features/automation/AutomationFlow*",
@@ -150,7 +147,7 @@ val frameworkBoundClasses = listOf(
     "**/features/automation/A11yProbe*",
     "**/features/automation/PageElement*",
     "**/features/automation/CommandScheduler*",
-    "**/features/automation/CoverOverlay*",
+    "**/features/overlay/CoverOverlay*",
     // 屏幕提示：窗口与主线程状态机依赖 WindowManager / Handler / 系统服务；
     // 判定逻辑在 NoticeRule 里并有单测，不随这两个外壳一起豁免
     "**/features/notice/NoticeOverlay*",
@@ -164,14 +161,13 @@ val frameworkBoundClasses = listOf(
     "**/features/statusline/StatusPart*",
     "**/features/statusline/StatusLineSettings*",
     "**/features/statusline/StatusTone*",
-    "**/features/statusline/StatusLineColorMode*",
     "**/features/statusline/StatusLineReason*",
     // 屏幕提示与状态行共用的浮层窗口：窗口 token 与几何依赖真实 WindowManager
     "**/features/overlay/OverlayWindow*",
     // 浮层展示器：Handler、窗口 token 与重试都依赖主线程和真实系统服务
     "**/features/overlay/OverlayPresenter*",
     // 条件时钟：服务端锚点外壳；本地换算与分钟对齐由 ConditionRuleTest 覆盖
-    "**/features/overlay/ConditionClock*",
+    "**/features/conditions/ConditionClock*",
     // 水控板根 shell 读取：依赖 su 读 App 私有 data.xml；纯解析/区间换算由
     // WaterTargetResolverTest 覆盖
     "**/features/water/WaterTargetReader*",
@@ -191,22 +187,21 @@ val frameworkBoundClasses = listOf(
     "**/features/voice/VoiceClipFile*",
     // 自更新：安装/退避/尝试计数依赖 root shell、文件系统与设备日志，纯逻辑部分
     // （版本比对、sha 校验）随集成路径验证
-    "**/features/selfmanage/OtaUpdater*",
+    "**/features/maintenance/OtaUpdater*",
     // 提示判定的输入/输出载体：只有编译器生成的方法；判定本身由 NoticeRuleTest 覆盖
     "**/features/notice/NoticeSettings*",
-    "**/features/notice/LocalMoment*",
-    "**/features/notice/NoticeDecision*",
+    "**/features/conditions/LocalMoment*",
     // 界面操作原语（自 service/ 迁入）：ShellUiChannel 依赖真实 su 进程与系统 Resources，
     // A11yUiChannel / UiTreeCodec 依赖无障碍节点树与窗口管理器
     "**/features/automation/A11yUiChannel*",
     "**/features/automation/ShellUiChannel*",
     "**/features/automation/UiTreeCodec*",
-    "**/features/automation/PhotoCapture*",
+    "**/features/capture/PhotoCapture*",
     "**/features/automation/AssignAction*",
     "**/features/automation/SettleAction*",
     // 设备 IO：ADB 字节泵 / MediaCodec / FileObserver（事件过滤已抽为 DoorEventFilter）
-    "**/features/remote/AdbBridge*",
-    "**/features/remote/ScreenCapture*",
+    "**/features/bridge/AdbBridge*",
+    "**/features/capture/ScreenCapture*",
     "**/features/doors/DoorMonitor*",
     "**/features/doors/DoorSnapshotReader*",
     "**/features/doors/DoorSnapshotSender*",
@@ -217,21 +212,20 @@ val frameworkBoundClasses = listOf(
     // 只会为了被测而存在。
     "**/core/storage/**",
     "**/core/config/ConfigCache*",
-    // 自管理：依赖 root shell 与包管理器（A11ySettingsMerge / A11yState / TimeSync 的
+    // 维护：依赖 root shell 与包管理器（A11ySettingsMerge / A11yState / TimeSync 的
     // shellDatetime 与阈值判定是纯逻辑，已纳入覆盖）
-    "**/features/selfmanage/A11yGuard*",
-    "**/features/selfmanage/TimeSync*",
+    "**/features/maintenance/A11yGuard*",
+    "**/features/maintenance/TimeSync*",
     // 浴室 App 进程级重启：依赖真实 root shell（拉起与否的决策由 BathAppGuardTest 覆盖）
-    "**/features/automation/BathAppRestart*",
+    "**/features/maintenance/BathAppRestart*",
     // MCU 直写：依赖真机 .so（libposix 的 JNI 绑定由类名决定，JVM 单测无法加载）。
     // 延时换算是纯逻辑（delayMinutes / parseMinuteOfDay），由 McuPowerScheduleTest 覆盖
-    "**/features/selfmanage/McuPowerSchedule*",
+    "**/features/maintenance/McuPowerSchedule*",
     "**/com/xboot/stdcall/*",
     // 纯数据载体：仅编译器生成的 equals/hashCode/toString/copy/values/组件 N，
     // 无手写逻辑（JaCoCo 官方建议排除生成代码）。业务逻辑仍在其中方法之外。
     "**/features/automation/PageState*",
     "**/features/automation/PageSnapshot*",
-    "**/features/automation/PageInfo*",
     "**/features/automation/CommandOutcome*",
     "**/features/automation/FlowError*",
     "**/transport/Envelope*",

@@ -5,6 +5,7 @@ import com.ryanliu.ntushower.core.a11y.A11yNodeSource
 import com.ryanliu.ntushower.core.a11y.A11yRuntime
 import com.ryanliu.ntushower.core.clock.Uptime
 import com.ryanliu.ntushower.core.shell.RootShell
+import com.ryanliu.ntushower.features.overlay.CoverOverlay
 import com.ryanliu.ntushower.transport.ReasonCodes
 
 /**

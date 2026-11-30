@@ -6,14 +6,14 @@ import android.os.Looper
 import android.util.Log
 import com.ryanliu.ntushower.core.clock.Uptime
 import com.ryanliu.ntushower.core.config.RuntimeConfig
-import com.ryanliu.ntushower.core.log.DeviceLog
+import com.ryanliu.ntushower.core.logging.DeviceLog
 import com.ryanliu.ntushower.core.threading.MainThread
+import com.ryanliu.ntushower.features.conditions.ConditionClock
+import com.ryanliu.ntushower.features.conditions.ConditionInputs
+import com.ryanliu.ntushower.features.conditions.ConditionSettings
+import com.ryanliu.ntushower.features.conditions.OverlayReason
 import com.ryanliu.ntushower.features.doors.DoorReading
-import com.ryanliu.ntushower.features.overlay.ConditionClock
-import com.ryanliu.ntushower.features.overlay.ConditionInputs
-import com.ryanliu.ntushower.features.overlay.ConditionSettings
 import com.ryanliu.ntushower.features.overlay.OverlayPresenter
-import com.ryanliu.ntushower.features.overlay.OverlayReason
 import org.json.JSONObject
 
 /**
@@ -30,7 +30,7 @@ import org.json.JSONObject
  * - 还没收到过状态，或服务端推来的楼层为空；
  * - 超过 [STALE_MS] 没有再收到推送。服务端每 30 秒保活一次，三倍时长没来就是链路
  *   或汇总出了问题——继续显示会让「3F 2」停在屏幕上变成一句假话；
- * - 时间窗或占用条件不满足（与屏幕提示同一套 [com.ryanliu.ntushower.features.overlay.ConditionRule]）。
+ * - 时间窗或占用条件不满足（与屏幕提示同一套 [com.ryanliu.ntushower.features.conditions.ConditionRule]）。
  *
  * 链路断开时 [onDisconnected] 立即清空并隐藏，不等过期计时。
  */

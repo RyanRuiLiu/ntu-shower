@@ -1,6 +1,6 @@
 package com.ryanliu.ntushower.features.statusline
 
-import com.ryanliu.ntushower.features.overlay.ConditionSettings
+import com.ryanliu.ntushower.features.conditions.ConditionSettings
 import org.json.JSONObject
 
 /** 服务端推送的一台设备现状：楼层名、可用与否、空闲喷头数。 */

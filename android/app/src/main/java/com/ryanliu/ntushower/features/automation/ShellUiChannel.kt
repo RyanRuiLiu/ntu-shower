@@ -14,7 +14,7 @@ import com.ryanliu.ntushower.core.shell.RootShell
  * `com.ryanliu.ntushower.features.automation.CommandScheduler` 的 `executeUiAction`。
  *
  * 真机上出现过无障碍**整体**失效（总开关被系统置 0 且拒绝写回，恢复办法见
- * `com.ryanliu.ntushower.features.selfmanage.A11yGuard`）：那时这几项照常工作，是远程
+ * `com.ryanliu.ntushower.features.maintenance.A11yGuard`）：那时这几项照常工作，是远程
  * 唯一还能碰到设备界面的手段。
  *
  * ## 命令在本 ROM 上的实测结论
