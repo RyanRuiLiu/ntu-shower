@@ -5,7 +5,7 @@
  * 正常状态只有 0x00/0x01/0x02/0x03/0x07；0x04–0x06 现场未出现、0x08–0x80 未定义。
  * 页面不把位名拼成状态，也不把水控板状态解释成会话状态。
  */
-export const WATER_STATE = {
+const WATER_STATE = {
   closed: { label: '已关闭', title: '授权位、按钮位、出水位均为 0' },
   waitButton: { label: '待按电磁阀', title: '授权位已置；现场按一次电磁阀即出水' },
   waitAuth: { label: '待授权', title: '按钮位已置；先授权出水；此时按电磁阀只会关掉按钮位' },

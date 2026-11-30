@@ -2,7 +2,6 @@
   "name": "webapp",
   "version": "1.0.0",
   "private": true,
-  "description": "",
   "scripts": {
     "dev": "vite",
     "build": "npm run typecheck && vite build",
@@ -12,7 +11,6 @@
     "lint:css": "stylelint \"src/**/*.css\" \"src/**/*.vue\" --config .stylelintrc.json",
     "openapi": "openapi-typescript ../../protocol/openapi.json -o src/api/schema.d.ts"
   },
-  "keywords": [],
   "type": "module",
   "dependencies": {
     "@vueuse/core": "^15.1.0",

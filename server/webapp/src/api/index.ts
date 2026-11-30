@@ -46,7 +46,7 @@ export interface VoiceRulePayload {
   exempt_cert_nos: string[]
 }
 
-export interface VoicePreviewBody {
+interface VoicePreviewBody {
   segments: VoiceSegment[]
   event: DoorEventKind
   cert_no: string

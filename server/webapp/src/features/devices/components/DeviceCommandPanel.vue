@@ -32,6 +32,7 @@ const hasCurrent = computed(() => Boolean(devices.deviceId))
 
 const command = ref('')
 const execHistory: string[] = []
+const EXEC_HISTORY_LIMIT = 50
 const historyIndex = ref(-1)
 const execOutput = ref('')
 const execOutputVisible = ref(false)
@@ -54,7 +55,10 @@ async function runExec() {
     toast.show('失败 · 请先填写命令', 'error')
     return
   }
-  if (execHistory[execHistory.length - 1] !== cmd) execHistory.push(cmd)
+  if (execHistory[execHistory.length - 1] !== cmd) {
+    execHistory.push(cmd)
+    if (execHistory.length > EXEC_HISTORY_LIMIT) execHistory.shift()
+  }
   historyIndex.value = -1
   execBusy.value = true
   execOutputVisible.value = false
@@ -203,9 +207,6 @@ const currentLabel = computed(() => {
   return device ? deviceLabel(device) : '未选择设备'
 })
 
-const holdStatusLine = computed(() => hold.statusLine)
-const holdButtonText = computed(() => hold.buttonText)
-
 watch(
   () => devices.deviceId,
   () => {
@@ -251,7 +252,7 @@ watch(
               :disabled="!hasCurrent || holdWorking"
               @click="hold.doHold"
             >
-              {{ holdButtonText }}
+              {{ hold.buttonText }}
             </button>
             <button
               type="button"
@@ -263,7 +264,7 @@ watch(
             </button>
           </div>
           <div class="cmd-status">
-            {{ holdStatusLine }}
+            {{ hold.statusLine }}
           </div>
         </div>
 

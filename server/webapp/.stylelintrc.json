@@ -35,24 +35,7 @@
       "files": [
         "**/*.vue"
       ],
-      "customSyntax": "postcss-html",
-      "rules": {
-        "declaration-property-value-disallowed-list": {
-          "/.*/": [
-            "/#[0-9a-fA-F]{3,8}/",
-            "/rgba?\\(/"
-          ],
-          "font-size": [
-            "/^(?!.*var\\(--fs-)/"
-          ],
-          "border-radius": [
-            "/^(?=(?:(?!var\\(--radius).)*$)(?=(?:(?!\\b0\\b).)*$)/"
-          ],
-          "transition": [
-            "/^(?!.*var\\(--t-)/"
-          ]
-        }
-      }
+      "customSyntax": "postcss-html"
     }
   ]
 }

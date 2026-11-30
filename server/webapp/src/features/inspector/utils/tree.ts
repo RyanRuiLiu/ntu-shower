@@ -101,7 +101,7 @@ export function isEditableClass(cls: string): boolean {
   return /EditText|AutoCompleteTextView/.test(cls)
 }
 
-export interface TreeSearch {
+interface TreeSearch {
   field: 'id' | 'text' | 'cls' | 'any'
   term: string
 }

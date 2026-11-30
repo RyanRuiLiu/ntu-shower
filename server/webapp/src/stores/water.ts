@@ -8,14 +8,14 @@ import { useDevicesStore } from '@/stores/devices'
 import { WATER_COPY } from '@/features/water/copy'
 
 /** 一块板的状态：waterList 板信息 + F4 B1 配置 + 截断到喷头数的门状态。 */
-export interface WaterDoorStatus {
+interface WaterDoorStatus {
   door_no: number
   status: number
   allopen_s: number
   bath_s: number
 }
 
-export interface WaterBoard {
+interface WaterBoard {
   name?: string
   code?: string
   ip: string
@@ -26,7 +26,7 @@ export interface WaterBoard {
   doors: WaterDoorStatus[]
 }
 
-export interface RefreshResult {
+interface RefreshResult {
   ok: boolean
   message: string
 }

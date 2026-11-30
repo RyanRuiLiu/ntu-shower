@@ -161,10 +161,6 @@ function onRowKeydown(event: KeyboardEvent, row: TreeRow) {
 
 const menu = ref<{ index: number; x: number; y: number } | null>(null)
 
-async function copyValue(text: string, fallback: string) {
-  await copyText(text || fallback)
-}
-
 async function onMenuAction(action: string) {
   const node = menu.value ? props.nodes[menu.value.index] : null
   closeContextMenu()
@@ -180,22 +176,22 @@ async function onMenuAction(action: string) {
       emit('longTapNode', node.index)
       break
     case 'copy-id':
-      await copyValue(node.id, node.id)
+      await copyText(node.id)
       break
     case 'copy-text':
-      await copyValue(node.text, node.text)
+      await copyText(node.text)
       break
     case 'copy-desc':
-      await copyValue(node.desc, node.desc)
+      await copyText(node.desc)
       break
     case 'copy-class':
-      await copyValue(node.cls, node.cls)
+      await copyText(node.cls)
       break
     case 'copy-bounds':
-      await copyValue(node.bounds, node.bounds)
+      await copyText(node.bounds)
       break
     case 'copy-center':
-      if (box) await copyValue(`${box.cx}, ${box.cy}`, `${box.cx}, ${box.cy}`)
+      if (box) await copyText(`${box.cx}, ${box.cy}`)
       break
   }
 }
@@ -240,7 +236,7 @@ function onMenuKeydown(event: KeyboardEvent) {
 
 const menuItems = useTemplateRef<HTMLButtonElement[]>('menuItems')
 
-const MENU_ITEMS: { action: string; label: string; hint?: string }[] = [
+const MENU_ITEMS: { action: string; label: string }[] = [
   { action: 'tap', label: '点击元素' },
   { action: 'long-tap', label: '长按元素' },
   { action: 'copy-id', label: '复制 resource-id' },

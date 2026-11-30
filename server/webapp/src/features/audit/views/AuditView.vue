@@ -239,14 +239,6 @@ function onTableKeydown(event: KeyboardEvent) {
 function detailEntries(row: Row): [string, unknown][] {
   return Object.entries(row).filter(([, value]) => value !== null && value !== undefined && value !== '')
 }
-
-function detailText(value: unknown): string {
-  return String(value)
-}
-
-async function copyDetail(value: string) {
-  await copyText(value)
-}
 </script>
 
 <template>
@@ -371,10 +363,10 @@ async function copyDetail(value: string) {
                 type="button"
                 class="detail-card"
                 :title="key"
-                @click="copyDetail(detailText(value))"
+                @click="copyText(String(value))"
               >
                 <span class="k">{{ key }}</span>
-                <span class="v mono">{{ detailText(value) }}</span>
+                <span class="v mono">{{ String(value) }}</span>
               </button>
             </div>
           </template>

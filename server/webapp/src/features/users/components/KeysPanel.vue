@@ -325,10 +325,7 @@ async function copyIssued() {
                 v-if="editingKey"
                 type="button"
                 class="btn btn-ghost btn-sm"
-                @click="
-                  exitKeyEdit();
-                  seedKeyForm(null);
-                "
+                @click="exitKeyEdit"
               >
                 取消编辑
               </button>

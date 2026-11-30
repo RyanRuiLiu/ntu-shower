@@ -24,14 +24,6 @@ export const useStreamStore = defineStore('stream', {
       if (socket || reconnectTimer !== undefined) return
       this.connect()
     },
-    stop() {
-      clearTimeout(reconnectTimer)
-      reconnectTimer = undefined
-      clearTimeout(syncRetryTimer)
-      syncRetryTimer = undefined
-      socket?.close()
-      socket = null
-    },
     connect() {
       clearTimeout(reconnectTimer)
       reconnectTimer = undefined

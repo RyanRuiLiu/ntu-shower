@@ -56,10 +56,6 @@ export const useModalStore = defineStore('modal', {
   },
 })
 
-export function useModalState() {
-  return useModalStore()
-}
-
 export function confirmModal(req: {
   title: string
   message: string

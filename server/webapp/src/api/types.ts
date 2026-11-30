@@ -15,7 +15,6 @@ export type MeView = components['schemas']['MeView']
 export type OtaInstallRow = components['schemas']['OtaInstallRow']
 export type LinkEventRow = components['schemas']['LinkEventRow']
 export type JobsStatus = components['schemas']['JobsStatus']
-export type JobStatus = components['schemas']['JobStatus']
 export type HoldStatus = components['schemas']['HoldStatus']
 export type ResumeOutcome = components['schemas']['ResumeOutcome']
 export type ScheduledAction = components['schemas']['ScheduledAction']
@@ -26,12 +25,8 @@ export type UiInputChannel = components['schemas']['DeviceUiTextRequest']['chann
 export type UiTouchRequest = components['schemas']['DeviceUiTouchRequest']
 
 /** 配置：控件形态、归属与读模型全部取自登记表下发，前端不另抄键表。 */
-export type ConfigKind = components['schemas']['ConfigKind']
-export type ConfigScope = components['schemas']['ConfigScope']
 export type ConfigSpecCatalog = components['schemas']['ConfigSpecCatalog']
 export type ConfigSpecView = components['schemas']['ConfigSpecView']
-export type ConfigGroupOption = components['schemas']['ConfigGroupOption']
-export type ConfigSectionOption = components['schemas']['ConfigSectionOption']
 export type ConfigValue = number | boolean | string | { [key: string]: string }
 export type GlobalConfigView = components['schemas']['GlobalConfigView']
 export type GlobalConfigUpdateResult = components['schemas']['GlobalConfigUpdateResult']

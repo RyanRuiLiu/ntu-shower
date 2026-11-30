@@ -114,7 +114,9 @@ watch(
         class="empty"
         role="alert"
       >
-        <span>以下设备档案读取失败：{{ devices.runtimeFailures.map((item) => item.device_id).join('、') }}</span>
+        <span
+          :title="devices.runtimeFailures.map((item) => `${item.device_id}：${item.message}`).join('\n')"
+        >以下设备档案读取失败：{{ devices.runtimeFailures.map((item) => item.device_id).join('、') }}</span>
         <button
           type="button"
           class="btn btn-ghost btn-sm"

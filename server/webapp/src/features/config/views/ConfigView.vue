@@ -47,7 +47,6 @@ let valuesRequest = 0
 const invalidKeys = ref(new Set<string>())
 
 const hasCurrent = computed(() => Boolean(devices.deviceId))
-const deviceId = computed(() => devices.deviceId)
 
 const sectionIsPerDevice = computed(() =>
   specs.value.some((spec) => sectionOfGroup.value.get(spec.group) === section.value && spec.scope === 'device'),
@@ -68,8 +67,8 @@ const note = computed(() => {
   if (target.value === 'device' && sectionIsPerDevice.value) {
     if (!hasCurrent.value) return ''
     return overridesCount.value > 0
-      ? `${deviceId.value} · ${overridesCount.value} 项单独设置，其余跟随全局`
-      : `${deviceId.value} · 全部跟随全局`
+      ? `${devices.deviceId} · ${overridesCount.value} 项单独设置，其余跟随全局`
+      : `${devices.deviceId} · 全部跟随全局`
   }
   return sectionIsPerDevice.value
     ? `已保存 ${revision.value} 次 · 作用于所有设备`
@@ -125,7 +124,7 @@ async function reloadValues() {
         valuesReady.value = true
         return
       }
-      const view = await api.deviceConfig(deviceId.value)
+      const view = await api.deviceConfig(devices.deviceId)
       if (request !== valuesRequest) return
       overriddenKeys.value = new Set(Object.keys(view.overrides ?? {}))
       overridesCount.value = overriddenKeys.value.size
@@ -213,7 +212,7 @@ async function save() {
         toast.show(NEED_DEVICE, 'error')
         return
       }
-      const result = await api.saveDeviceConfig(deviceId.value, values.value)
+      const result = await api.saveDeviceConfig(devices.deviceId, values.value)
       toast.show(result.applied ? '已保存，设备已生效' : `已保存，${result.reason || '设备暂未生效'}`, 'success')
     } else {
       const result = await api.saveGlobalConfig(values.value)
