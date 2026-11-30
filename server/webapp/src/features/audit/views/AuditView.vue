@@ -3,13 +3,13 @@ import { computed, onMounted, ref } from 'vue'
 import type { CommandAuditRecord, JobRun, OtaInstallRow } from '@/api/types'
 import { api } from '@/api'
 import { deviceCell, codeCell } from '@/composables/useDeviceCells'
+import { copyText } from '@/composables/copyText'
 import { esc } from '@/shared/dom'
 import { PLACEHOLDER } from '@/shared/constants'
 import { problemText, statusLabel } from '@/shared/outcome'
 import StateViews from '@/shared/StateViews.vue'
 import { fmtFullDateTime } from '@/shared/time'
 import { useDevicesStore } from '@/stores/devices'
-import { useToastStore } from '@/stores/toast'
 
 /**
  * 审计：五类记录共用一个骨架——差异只写在 TABS（标题、取数、列头、每格怎么显示），
@@ -30,7 +30,6 @@ interface Tab {
 }
 
 const devices = useDevicesStore()
-const toast = useToastStore()
 
 const mono = (text: unknown) => `<span class="mono">${esc(text ?? '')}</span>`
 const muted = (text: unknown) => `<span class="muted">${esc(text ?? PLACEHOLDER)}</span>`
@@ -224,12 +223,7 @@ function detailText(value: unknown): string {
 }
 
 async function copyDetail(value: string) {
-  try {
-    await navigator.clipboard.writeText(value)
-    toast.show('已复制', 'success')
-  } catch {
-    toast.show('复制失败', 'error')
-  }
+  await copyText(value)
 }
 </script>
 

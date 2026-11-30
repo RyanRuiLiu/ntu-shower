@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
+import { copyText } from '@/composables/copyText'
 import { childMapOf, boundsOf, matchesSearch, parseSearch, shortClass, type UiNode } from '../composables/tree'
-import { useToastStore } from '@/stores/toast'
 
 /**
  * 界面节点树：折叠展开、前缀搜索、键盘导航、面包屑与右键菜单。
@@ -153,17 +153,10 @@ function onRowKeydown(event: KeyboardEvent, row: TreeRow) {
 
 // ── 右键菜单 ──
 
-const toast = useToastStore()
-
 const menu = ref<{ index: number; x: number; y: number } | null>(null)
 
 async function copyValue(text: string, fallback: string) {
-  try {
-    await navigator.clipboard.writeText(text || fallback)
-    toast.show('已复制', 'success')
-  } catch {
-    toast.show('复制失败', 'error')
-  }
+  await copyText(text || fallback)
 }
 
 async function onMenuAction(action: string) {

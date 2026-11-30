@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import type { KeyView, ScopeOption } from '@/api/types'
 import DeviceScopeEditor from '@/shared/DeviceScopeEditor.vue'
+import { copyText } from '@/composables/copyText'
 import { confirmModal } from '@/stores/modal'
 import { problemText } from '@/shared/outcome'
 
@@ -135,12 +136,7 @@ async function revoke(key: KeyView) {
 }
 
 async function copyIssued() {
-  try {
-    await navigator.clipboard.writeText(issuedToken.value)
-    toast.show('已复制', 'success')
-  } catch {
-    toast.show('复制失败', 'error')
-  }
+  await copyText(issuedToken.value)
 }
 </script>
 

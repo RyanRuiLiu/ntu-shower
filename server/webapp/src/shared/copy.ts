@@ -17,5 +17,7 @@ export const COPY = {
   login: '登录',
   logout: '退出登录',
   cancel: '取消',
+  copied: '已复制',
+  copyFailed: '复制失败',
   sessionExpired: '登录已过期，请重新登录',
 }

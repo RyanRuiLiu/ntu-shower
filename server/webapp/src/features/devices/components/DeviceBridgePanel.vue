@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api'
+import { copyText } from '@/composables/copyText'
 import { problemText } from '@/shared/outcome'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toast'
@@ -93,10 +94,7 @@ async function bridgeClose() {
 function copyFrom(id: string) {
   const el = document.getElementById(id) as HTMLInputElement | null
   if (!el) return
-  navigator.clipboard.writeText(el.value).then(
-    () => toast.show('已复制', 'success'),
-    () => toast.show('复制失败', 'error'),
-  )
+  void copyText(el.value)
 }
 
 watch(
