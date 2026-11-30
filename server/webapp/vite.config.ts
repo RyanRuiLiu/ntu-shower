@@ -3,8 +3,8 @@
 import vue from '@vitejs/plugin-vue'
 import { defineConfig, type ProxyOptions } from 'vite'
 
-/** dev 代理目标可被环境变量覆盖（本地后端联调时指到 127.0.0.1:8111）。 */
-const proxyTarget = process.env.WEBAPP_PROXY_TARGET ?? 'https://ntu-shower.iseekdream.com'
+/** dev 代理目标可被环境变量覆盖；默认指向本机后端，避免开发环境误连生产。 */
+const proxyTarget = process.env.WEBAPP_PROXY_TARGET ?? 'http://127.0.0.1:8000'
 
 /**
  * 相对 base 使产物在任意挂载路径下可用（根路径或子路径），部署位置变化零配置。
