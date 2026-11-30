@@ -4,8 +4,8 @@ import { useRoute } from 'vue-router'
 import AppModal from '@/components/AppModal.vue'
 import AppToast from '@/components/AppToast.vue'
 import AppTopbar from '@/components/AppTopbar.vue'
-import { ApiError } from '@/api/client'
 import { COPY } from '@/shared/copy'
+import { problemText } from '@/shared/outcome'
 import { useDevicesStore } from '@/stores/devices'
 import { useDoorsStore } from '@/stores/doors'
 import { useSessionStore } from '@/stores/session'
@@ -41,7 +41,7 @@ async function submitLogin() {
     username.value = ''
     password.value = ''
   } catch (error) {
-    loginError.value = error instanceof ApiError ? error.message : String(error)
+    loginError.value = problemText(error)
   } finally {
     submitting.value = false
   }
@@ -66,7 +66,11 @@ watch(
 watch(
   () => devices.deviceId,
   (deviceId) => {
-    if (!deviceId) return
+    if (!deviceId) {
+      // 没有设备时门状态没有可查对象：结束加载态，让概览显示空态而不是永久转圈
+      doors.setAll([])
+      return
+    }
     void doors.refresh().catch(() => {})
     if (session.active) void devices.refreshCurrentRuntime().catch(() => {})
   },
@@ -85,7 +89,12 @@ onMounted(async () => {
   session.listen()
   await session.ensureReady()
   // 公开数据对访客同样装载；运维档案按会话与设备选择由上方 watcher 装载
-  await devices.refresh().catch(() => {})
+  try {
+    await devices.refresh()
+  } catch (error) {
+    // 设备清单是门状态的取数前提：清单失败时让概览显示可重试的错误，而不是停在加载中
+    doors.fail(problemText(error))
+  }
   useStreamStore().start()
 })
 </script>
