@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api'
 import { copyText } from '@/composables/copyText'
-import { problemText } from '@/shared/outcome'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toast'
 
@@ -51,7 +50,7 @@ async function bridgeStatus() {
     await refreshBridge(deviceId)
   } catch (error) {
     if (deviceId !== devices.deviceId) return
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     bridgeBusy.value = ''
   }
@@ -68,7 +67,7 @@ async function bridgeOpen() {
     await refreshBridge(deviceId)
   } catch (error) {
     if (deviceId !== devices.deviceId) return
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     bridgeBusy.value = ''
   }
@@ -85,7 +84,7 @@ async function bridgeClose() {
     await refreshBridge(deviceId)
   } catch (error) {
     if (deviceId !== devices.deviceId) return
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     bridgeBusy.value = ''
   }

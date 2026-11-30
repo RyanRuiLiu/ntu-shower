@@ -72,7 +72,7 @@ async function upload() {
     if (fileInput.value) fileInput.value.value = ''
     await reload()
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     uploading.value = false
   }
@@ -85,7 +85,7 @@ async function remove(version: string) {
     toast.show('已下架', 'success')
     await reload()
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   }
 }
 
@@ -98,7 +98,7 @@ async function rearm(item: ReleaseRecord) {
     const result = await api.rearmRelease(item.version, devices.deviceId)
     toast.show(result.rearmed ? '已清除该设备的安装确认，该强制发布将对其重新生效' : '该设备无安装确认记录', result.rearmed ? 'success' : 'info')
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   }
 }
 

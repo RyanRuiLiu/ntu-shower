@@ -6,7 +6,7 @@ import { deviceCell, codeCell } from '@/composables/useDeviceCells'
 import { copyText } from '@/composables/copyText'
 import { esc } from '@/shared/dom'
 import { PLACEHOLDER } from '@/shared/constants'
-import { problemText, statusLabel } from '@/shared/outcome'
+import { OUTCOME_BADGE, problemText, statusLabel } from '@/shared/outcome'
 import EmptyState from '@/components/EmptyState.vue'
 import StateViews from '@/components/StateViews.vue'
 import { fmtFullDateTime } from '@/shared/time'
@@ -34,13 +34,6 @@ const devices = useDevicesStore()
 
 const mono = (text: unknown) => `<span class="mono">${esc(text ?? '')}</span>`
 const muted = (text: unknown) => `<span class="muted">${esc(text ?? PLACEHOLDER)}</span>`
-
-const OUTCOME_BADGE: Record<string, string> = {
-  ok: 'badge-green',
-  failed: 'badge-red',
-  rejected: 'badge-amber',
-  timeout: 'badge-amber',
-}
 
 function statusBadge(status: string | null): string {
   if (status === null || status === undefined) return PLACEHOLDER

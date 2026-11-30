@@ -36,50 +36,39 @@ export const WATER_COPY = {
   refreshed: (count: number) => (count ? `已刷新 ${count} 块水控板` : '未找到水控板'),
 } as const
 
-/** 状态字节 → 状态标签；不把位名拼起来。 */
-export function waterStatusText(status: number | null | undefined): string {
-  if (!Number.isInteger(status)) return WATER_STATE.unknown.label
+/** 状态字节 → 状态标签与悬停说明；不把位名拼起来。 */
+function waterStateOf(status: number | null | undefined): { label: string; title: string } {
+  if (!Number.isInteger(status)) return WATER_STATE.unknown
   const value = status as number
-  if (value & ~0x07) return WATER_STATE.undefinedBits.label
+  if (value & ~0x07) return WATER_STATE.undefinedBits
   switch (value & 0x07) {
     case 0x00:
-      return WATER_STATE.closed.label
+      return WATER_STATE.closed
     case 0x01:
-      return WATER_STATE.waitButton.label
+      return WATER_STATE.waitButton
     case 0x02:
-      return WATER_STATE.waitAuth.label
+      return WATER_STATE.waitAuth
     case 0x03:
-      return WATER_STATE.waitReset.label
-    case 0x07:
-      return WATER_STATE.flowing.label
+      return WATER_STATE.waitReset
+    case 0x04:
+      return { label: WATER_STATE.unverified.label, title: '现场未出现；位事实：未授权、按钮未开、正在出水' }
+    case 0x05:
+      return { label: WATER_STATE.unverified.label, title: '现场未出现；位事实：已授权、按钮未开、正在出水' }
+    case 0x06:
+      return { label: WATER_STATE.unverified.label, title: '现场未出现；位事实：未授权、按钮已开、正在出水' }
     default:
-      return WATER_STATE.unverified.label
+      return WATER_STATE.flowing
   }
+}
+
+/** 状态字节 → 状态标签。 */
+export function waterStatusText(status: number | null | undefined): string {
+  return waterStateOf(status).label
 }
 
 /** 状态字节 → 悬停说明；异常组合只写位事实，不编操作状态。 */
 export function waterStatusTitle(status: number | null | undefined): string {
-  if (!Number.isInteger(status)) return WATER_STATE.unknown.title
-  const value = status as number
-  if (value & ~0x07) return WATER_STATE.undefinedBits.title
-  switch (value & 0x07) {
-    case 0x00:
-      return WATER_STATE.closed.title
-    case 0x01:
-      return WATER_STATE.waitButton.title
-    case 0x02:
-      return WATER_STATE.waitAuth.title
-    case 0x03:
-      return WATER_STATE.waitReset.title
-    case 0x04:
-      return '现场未出现；位事实：未授权、按钮未开、正在出水'
-    case 0x05:
-      return '现场未出现；位事实：已授权、按钮未开、正在出水'
-    case 0x06:
-      return '现场未出现；位事实：未授权、按钮已开、正在出水'
-    default:
-      return WATER_STATE.flowing.title
-  }
+  return waterStateOf(status).title
 }
 
 /** 授权出水只在没有授权位时可用；已授权时重复操作会重置授权计时。 */

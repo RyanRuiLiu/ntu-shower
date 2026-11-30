@@ -6,7 +6,7 @@ import { deviceLabel } from '@/composables/useDeviceCells'
 import { COPY, NEED_DEVICE, REBOOT_CONFIRM } from '@/shared/copy'
 import { fmtFullDateTime } from '@/shared/time'
 import { serverNowMs } from '@/api/client'
-import { outcomeText, problemText } from '@/shared/outcome'
+import { outcomeText } from '@/shared/outcome'
 import { HOLD_COPY } from '@/features/hold/copy'
 import { confirmModal, promptModal } from '@/stores/modal'
 import { useHoldStore } from '@/stores/hold'
@@ -67,7 +67,7 @@ async function runExec() {
     if (result.status === 'ok') toast.show('已完成', 'success')
     else toast.show(outcomeText(result), 'error')
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     execBusy.value = false
   }
@@ -80,7 +80,7 @@ async function doAppRestart() {
     await api.appRestart(devices.deviceId)
     toast.show('已完成 · 重启指令已下发', 'success')
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     maintBusy.value = ''
   }
@@ -97,7 +97,7 @@ async function doReboot() {
     const result = await api.reboot(devices.deviceId)
     toast.show(outcomeText(result), result.status === 'ok' ? 'success' : 'error')
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     maintBusy.value = ''
   }
@@ -124,7 +124,7 @@ async function onClockSet() {
     const result = await api.clockSet(devices.deviceId, datetime.trim())
     toast.show(outcomeText(result), result.status === 'ok' ? 'success' : 'error')
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     maintBusy.value = ''
   }
@@ -141,7 +141,7 @@ async function onBathRestart() {
     const result = await api.bathRestart(devices.deviceId)
     toast.show(outcomeText(result), result.status === 'ok' ? 'success' : 'error')
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     maintBusy.value = ''
   }
@@ -171,7 +171,7 @@ async function openFreelist() {
     freelistInput.value = result.students.join('\n')
   } catch (error) {
     if (deviceId !== devices.deviceId) return
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     maintBusy.value = ''
   }
@@ -192,7 +192,7 @@ async function saveFreelist() {
     toast.show(outcomeText(result), result.status === 'ok' ? 'success' : 'error')
   } catch (error) {
     if (deviceId !== devices.deviceId) return
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     maintBusy.value = ''
   }

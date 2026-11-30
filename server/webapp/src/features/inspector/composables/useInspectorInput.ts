@@ -2,7 +2,7 @@ import { ref, type Ref } from 'vue'
 import { api } from '@/api'
 import type { UiKey, UiTouchRequest } from '@/api/types'
 import { REBOOT_CONFIRM } from '@/shared/copy'
-import { outcomeText, problemText } from '@/shared/outcome'
+import { outcomeText } from '@/shared/outcome'
 import { confirmModal } from '@/stores/modal'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toast'
@@ -54,7 +54,7 @@ export function useInspectorInput(
       await act(result)
     } catch (error) {
       if (deviceId !== devices.deviceId) return
-      toast.show(problemText(error), 'error')
+      toast.showError(error)
     }
   }
 
@@ -69,7 +69,7 @@ export function useInspectorInput(
       await act(result)
     } catch (error) {
       if (deviceId !== devices.deviceId) return
-      toast.show(problemText(error), 'error')
+      toast.showError(error)
     } finally {
       keyBusy.value = false
     }
@@ -100,7 +100,7 @@ export function useInspectorInput(
       await act(result)
     } catch (error) {
       if (deviceId !== devices.deviceId) return
-      toast.show(problemText(error), 'error')
+      toast.showError(error)
     } finally {
       inputBusy.value = false
     }
@@ -115,7 +115,7 @@ export function useInspectorInput(
       toast.show(outcomeText(result), result.status === 'ok' ? 'success' : 'error')
       // 设备马上要重启，紧接着重取画面只会白等一轮超时
     } catch (error) {
-      toast.show(problemText(error), 'error')
+      toast.showError(error)
     } finally {
       rebootBusy.value = false
     }

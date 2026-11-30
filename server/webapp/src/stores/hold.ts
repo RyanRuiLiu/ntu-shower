@@ -12,7 +12,6 @@ import { COPY } from '@/shared/copy'
 import { HOLD_COPY } from '@/features/hold/copy'
 import { confirmModal } from '@/stores/modal'
 import { fmtFullDateTime } from '@/shared/time'
-import { problemText } from '@/shared/outcome'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore, type ToastKind } from '@/stores/toast'
 
@@ -100,7 +99,7 @@ export const useHoldStore = defineStore('hold', {
         toast.show(text, kind)
       } catch (error) {
         if (deviceId !== devices.deviceId) return
-        toast.show(problemText(error), 'error')
+        toast.showError(error)
       } finally {
         this.working = false
       }
@@ -123,7 +122,7 @@ export const useHoldStore = defineStore('hold', {
         // 失败重拉状态，让按钮与状态行保持真实
         await this.refresh()
         if (deviceId !== devices.deviceId) return
-        toast.show(problemText(error), 'error')
+        toast.showError(error)
       } finally {
         this.working = false
       }

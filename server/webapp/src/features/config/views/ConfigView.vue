@@ -229,7 +229,7 @@ async function save() {
     }
     await reloadValues()
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     saving.value = false
   }

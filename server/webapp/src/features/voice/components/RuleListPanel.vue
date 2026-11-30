@@ -2,7 +2,6 @@
 import { computed } from 'vue'
 import type { VoiceEventView, VoiceRuleView } from '@/api/types'
 import { confirmModal, promptModal } from '@/stores/modal'
-import { problemText } from '@/shared/outcome'
 import { deviceLabel, deviceName } from '@/composables/useDeviceCells'
 import EmptyState from '@/components/EmptyState.vue'
 import { useDevicesStore } from '@/stores/devices'
@@ -44,7 +43,7 @@ async function toggle(rule: VoiceRuleView) {
     await api.patchVoiceRule(rule.id, { enabled: !rule.enabled })
     emit('changed')
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   }
 }
 
@@ -64,7 +63,7 @@ async function remove(rule: VoiceRuleView) {
     toast.show('已删除', 'success')
     emit('changed')
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   }
 }
 
@@ -94,7 +93,7 @@ async function push(rule: VoiceRuleView) {
     )
     emit('changed')
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   }
 }
 

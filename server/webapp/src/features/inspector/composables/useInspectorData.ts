@@ -1,6 +1,6 @@
 import { computed, ref, type Ref } from 'vue'
 import { api } from '@/api'
-import { outcomeText, problemText } from '@/shared/outcome'
+import { outcomeText } from '@/shared/outcome'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toast'
 import { boundsOf, parseTree, type NodeBounds, type UiNode } from '../utils/tree'
@@ -54,7 +54,7 @@ export function useInspectorData(autoCapture: Ref<boolean>, autoTree: Ref<boolea
       probe.src = imageUrl.value
     } catch (error) {
       if (deviceId !== devices.deviceId) return
-      toast.show(problemText(error), 'error')
+      toast.showError(error)
     } finally {
       capturing.value = false
     }
@@ -78,7 +78,7 @@ export function useInspectorData(autoCapture: Ref<boolean>, autoTree: Ref<boolea
       treeLoaded.value = true
     } catch (error) {
       if (deviceId !== devices.deviceId) return
-      toast.show(problemText(error), 'error')
+      toast.showError(error)
     } finally {
       treeBusy.value = false
     }

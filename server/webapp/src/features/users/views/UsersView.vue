@@ -92,7 +92,7 @@ async function submitUserForm() {
       exitEdit()
       await reload()
     } catch (error) {
-      toast.show(problemText(error), 'error')
+      toast.showError(error)
     } finally {
       saving.value = false
     }
@@ -110,7 +110,7 @@ async function submitUserForm() {
     exitEdit()
     await reload()
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     saving.value = false
   }
@@ -133,7 +133,7 @@ async function removeUser(item: UserView) {
     if (keysUser.value === item.username) keysUser.value = null
     await reload()
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   }
 }
 

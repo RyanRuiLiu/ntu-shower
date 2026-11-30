@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { problemText } from '@/shared/outcome'
 
 export type ToastKind = 'info' | 'success' | 'error'
 
@@ -40,6 +41,10 @@ export const useToastStore = defineStore('toast', {
       this.items.push({ id, kind, message })
       if (this.items.length > MAX_VISIBLE) this.items.splice(0, this.items.length - MAX_VISIBLE)
       this.schedule(id, kind === 'error' ? ERROR_DISMISS_MS : AUTO_DISMISS_MS)
+    },
+    /** 异常统一走「失败 · 说明」口径；调用方不再各自拼 problemText。 */
+    showError(error: unknown) {
+      this.show(problemText(error), 'error')
     },
     dismiss(id: number) {
       clearTimer(id)

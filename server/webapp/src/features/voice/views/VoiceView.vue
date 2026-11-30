@@ -20,7 +20,7 @@ import AssetPanel from '../components/AssetPanel.vue'
 import DeliveryPanel from '../components/DeliveryPanel.vue'
 import RuleEditor from '../components/RuleEditor.vue'
 import RuleListPanel from '../components/RuleListPanel.vue'
-import { playResolved } from '../utils/preview'
+import { previewVoice } from '../utils/preview'
 
 /**
  * 语音播报：固定音频素材库 + 自定义分段规则。
@@ -95,16 +95,16 @@ function onCancel() {
 /** 清单行预览：按该规则的分段与事件解析播放，学号取示例或第一条。 */
 async function previewRule(rule: VoiceRuleView) {
   if (rule.segments.length === 0) return
+  const event = rule.events[0]
+  if (!event) return
   try {
-    const result = await api.previewVoiceRule({
-      segments: rule.segments,
-      event: rule.events[0],
-      cert_no: rule.certs.includes('*') ? (spec.value?.sample_cert_no ?? '') : (rule.certs[0] ?? ''),
-      door_no: 1,
-    })
-    await playResolved(result.segments)
+    await previewVoice(
+      rule.segments,
+      event,
+      rule.certs.includes('*') ? (spec.value?.sample_cert_no ?? '') : (rule.certs[0] ?? ''),
+    )
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   }
 }
 </script>

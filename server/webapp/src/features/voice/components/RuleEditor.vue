@@ -10,7 +10,6 @@ import type {
   VoiceSegment,
   VoiceSpecView,
 } from '@/api/types'
-import { problemText } from '@/shared/outcome'
 import { WEEKDAY_LABELS } from '@/shared/weekdays'
 import { useToastStore } from '@/stores/toast'
 import { api } from '@/api'
@@ -18,7 +17,7 @@ import DeviceScopeEditor from '@/components/DeviceScopeEditor.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { fmtMs } from '../utils/format'
 import { buildVoiceRulePayload, readCertLines } from '../utils/ruleForm'
-import { playResolved, stopPreview } from '../utils/preview'
+import { previewVoice, stopPreview } from '../utils/preview'
 
 /**
  * 语音规则编辑器：设备作用域、学号（通配/排除）、事件勾选、生效时段、
@@ -201,7 +200,7 @@ async function save() {
     seedForm(null)
     emit('saved')
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     saving.value = false
   }
@@ -224,17 +223,16 @@ async function preview() {
     toast.show('失败 · 请至少添加一个分段', 'error')
     return
   }
+  const event = selectedEvents.value[0] ?? props.events[0]?.value
+  if (!event) {
+    toast.show('失败 · 请先勾选事件', 'error')
+    return
+  }
   try {
-    const result = await api.previewVoiceRule({
-      segments: segments.value,
-      event: selectedEvents.value[0] ?? props.events[0]?.value,
-      cert_no: sampleCert(),
-      door_no: 1,
-    })
+    const result = await previewVoice(segments.value, event, sampleCert())
     toast.show(`预览：${result.summary}（共 ${fmtMs(result.total_ms)}）`)
-    await playResolved(result.segments)
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   }
 }
 

@@ -4,10 +4,10 @@ import type { VoiceAssetView, VoiceSpecView, VoiceStatusView } from '@/api/types
 import { confirmModal, promptModal } from '@/stores/modal'
 import EmptyState from '@/components/EmptyState.vue'
 import { PLACEHOLDER } from '@/shared/constants'
-import { problemText } from '@/shared/outcome'
 import { useToastStore } from '@/stores/toast'
 import { api } from '@/api'
 import { fmtMs, fmtSize } from '../utils/format'
+import { playClip } from '../utils/preview'
 
 /**
  * 音频素材库：素材状态（ffmpeg/数字/单位）、素材表（试听/改名/删除）与上传。
@@ -72,15 +72,16 @@ async function upload() {
     toast.show('素材已入库；创建规则后在线设备会预下载', 'success')
     emit('reload')
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     uploading.value = false
   }
 }
 
-function audition(asset: VoiceAssetView) {
-  const clip = new Audio(asset.url)
-  clip.play().catch(() => toast.show('失败 · 音频无法播放', 'error'))
+async function audition(asset: VoiceAssetView) {
+  if ((await playClip(asset.url)) === 'failed') {
+    toast.show('失败 · 音频无法播放', 'error')
+  }
 }
 
 async function rename(asset: VoiceAssetView) {
@@ -98,7 +99,7 @@ async function rename(asset: VoiceAssetView) {
     toast.show('已改名', 'success')
     emit('reload')
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   }
 }
 
@@ -109,7 +110,7 @@ async function remove(asset: VoiceAssetView) {
     toast.show('已删除', 'success')
     emit('reload')
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   }
 }
 </script>

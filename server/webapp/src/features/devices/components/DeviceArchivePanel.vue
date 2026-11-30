@@ -3,7 +3,6 @@ import { ArrowDown, ArrowUp } from 'lucide-vue-next'
 import { api } from '@/api'
 import { COPY } from '@/shared/copy'
 import { PLACEHOLDER } from '@/shared/constants'
-import { problemText } from '@/shared/outcome'
 import StateViews from '@/components/StateViews.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { promptModal } from '@/stores/modal'
@@ -34,7 +33,7 @@ async function rename(deviceId: string) {
     await devices.refreshRuntime()
     toast.show('已重命名', 'success')
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   }
 }
 
@@ -45,7 +44,7 @@ async function toggleTrust(deviceId: string) {
     await devices.refreshRuntime()
     toast.show(device?.trusted ? '已撤销信任' : '已授予信任', 'success')
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   }
 }
 
@@ -56,7 +55,7 @@ async function toggleRetired(deviceId: string) {
     await devices.refreshRuntime()
     toast.show(device?.retired ? '已恢复' : '已停用，设备不会再上报数据', 'success')
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   }
 }
 
@@ -73,7 +72,7 @@ async function moveDevice(deviceId: string, direction: 'up' | 'down') {
     await devices.refresh()
     await devices.refreshRuntime()
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   }
 }
 
@@ -81,7 +80,7 @@ async function reloadAll() {
   try {
     await devices.refresh()
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   }
   await devices.refreshRuntime().catch(() => {})
 }

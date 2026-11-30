@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { api } from '@/api'
 import { NEED_DEVICE } from '@/shared/copy'
-import { outcomeText, problemText } from '@/shared/outcome'
+import { outcomeText } from '@/shared/outcome'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toast'
 
@@ -44,7 +44,7 @@ async function doAssign() {
     const result = await api.assign(devices.deviceId, { door_no: door, cert_no: cert, password: pwd })
     toast.show(outcomeText(result), result.status === 'ok' ? 'success' : 'error')
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     busy.value = ''
   }
@@ -66,7 +66,7 @@ async function doSettle() {
     const result = await api.settle(devices.deviceId, { cert_no: cert, password: pwd })
     toast.show(outcomeText(result), result.status === 'ok' ? 'success' : 'error')
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     busy.value = ''
   }
@@ -93,7 +93,7 @@ async function doPhoto() {
     photoUrl.value = `data:image/jpeg;base64,${image}`
     hasPhoto.value = true
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     busy.value = ''
   }

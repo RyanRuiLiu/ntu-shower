@@ -130,7 +130,7 @@ async function submitKey() {
     keyName.value = ''
     await loadKeys()
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   } finally {
     saving.value = false
   }
@@ -153,7 +153,7 @@ async function revoke(key: KeyView) {
     if (editingKey.value?.id === key.id) exitKeyEdit()
     await loadKeys()
   } catch (error) {
-    toast.show(problemText(error), 'error')
+    toast.showError(error)
   }
 }
 
