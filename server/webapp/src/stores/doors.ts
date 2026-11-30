@@ -14,7 +14,6 @@ import { useDevicesStore } from './devices'
 export const useDoorsStore = defineStore('doors', {
   state: () => ({
     doors: [] as DoorView[],
-    online: false,
     status: 'loading' as 'loading' | 'ready' | 'error',
     errorText: '',
   }),
@@ -23,10 +22,6 @@ export const useDoorsStore = defineStore('doors', {
       this.doors = doors
       this.status = 'ready'
       this.errorText = ''
-      this.setOnline(Boolean(useDevicesStore().currentDevice?.online))
-    },
-    setOnline(online: boolean) {
-      this.online = online
     },
     fail(message: string) {
       this.status = 'error'

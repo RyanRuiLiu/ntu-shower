@@ -5,7 +5,6 @@ import DeviceInfoPanel from '@/components/DeviceInfoPanel.vue'
 import { COPY } from '@/shared/copy'
 import { fmtServerTimeNow } from '@/shared/time'
 import { useDevicesStore } from '@/stores/devices'
-import { useDoorsStore } from '@/stores/doors'
 import { useSessionStore } from '@/stores/session'
 import { useStreamStore } from '@/stores/stream'
 import { useWaterStore } from '@/stores/water'
@@ -15,7 +14,6 @@ const emit = defineEmits<{ login: [] }>()
 
 const session = useSessionStore()
 const devices = useDevicesStore()
-const doors = useDoorsStore()
 const stream = useStreamStore()
 const water = useWaterStore()
 
@@ -165,9 +163,9 @@ watch(
 
       <span
         class="badge"
-        :class="doors.online ? 'badge-green' : 'badge-red'"
+        :class="devices.currentDevice?.online ? 'badge-green' : 'badge-red'"
       >
-        {{ doors.online ? COPY.deviceOnline : COPY.deviceOffline }}
+        {{ devices.currentDevice?.online ? COPY.deviceOnline : COPY.deviceOffline }}
       </span>
     </div>
 
