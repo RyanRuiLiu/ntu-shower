@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
+import EmptyState from '@/components/EmptyState.vue'
 import { copyText } from '@/composables/copyText'
 import { childMapOf, boundsOf, matchesSearch, parseSearch, shortClass, type UiNode } from '../utils/tree'
 
@@ -312,12 +313,10 @@ watch(
         }
       "
     >
-      <div
+      <EmptyState
         v-if="rows.length === 0"
-        class="empty"
-      >
-        {{ loaded ? '暂无节点' : '点击「界面树」加载界面结构' }}
-      </div>
+        :text="loaded ? '暂无节点' : '点击「界面树」加载界面结构'"
+      />
       <div
         v-for="row in rows"
         v-else

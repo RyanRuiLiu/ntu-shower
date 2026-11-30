@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { PLACEHOLDER } from '@/shared/constants'
 import { boundsOf, type UiNode } from '../utils/tree'
 
 /** 选中节点的属性：结构固定、高度固定，选择变化不推动周围布局。 */
@@ -21,13 +22,13 @@ const flags = computed(() => [
 const rows = computed(() => {
   const node = props.node
   return [
-    { k: 'Class', v: node?.cls || '—' },
-    { k: 'ResId', v: node?.id || '—' },
-    { k: 'Text', v: node?.text || '—' },
-    { k: 'Desc', v: node?.desc || '—' },
-    { k: 'Bounds', v: node?.bounds || '—' },
-    { k: 'Size', v: box.value ? `${box.value.right - box.value.left} × ${box.value.bottom - box.value.top}` : '—' },
-    { k: 'Center', v: box.value ? `${box.value.cx}, ${box.value.cy}` : '—' },
+    { k: 'Class', v: node?.cls || PLACEHOLDER },
+    { k: 'ResId', v: node?.id || PLACEHOLDER },
+    { k: 'Text', v: node?.text || PLACEHOLDER },
+    { k: 'Desc', v: node?.desc || PLACEHOLDER },
+    { k: 'Bounds', v: node?.bounds || PLACEHOLDER },
+    { k: 'Size', v: box.value ? `${box.value.right - box.value.left} × ${box.value.bottom - box.value.top}` : PLACEHOLDER },
+    { k: 'Center', v: box.value ? `${box.value.cx}, ${box.value.cy}` : PLACEHOLDER },
   ]
 })
 </script>

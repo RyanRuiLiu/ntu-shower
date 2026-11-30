@@ -3,8 +3,10 @@ import { onMounted, ref } from 'vue'
 import { api } from '@/api'
 import type { ScopeOption, UserView } from '@/api/types'
 import { confirmModal } from '@/stores/modal'
+import { PLACEHOLDER } from '@/shared/constants'
 import { problemText } from '@/shared/outcome'
 import StateViews from '@/components/StateViews.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import { fmtFullDateTime } from '@/shared/time'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toast'
@@ -167,12 +169,10 @@ onMounted(initialLoad)
           </div>
         </div>
         <div class="panel-body flush">
-          <div
+          <EmptyState
             v-if="users.length === 0"
-            class="empty"
-          >
-            暂无用户；使用下方表单登记用户
-          </div>
+            text="暂无用户；使用下方表单登记用户"
+          />
           <div
             v-else
             class="table-scroll users-table-scroll"
@@ -201,7 +201,7 @@ onMounted(initialLoad)
                   <td class="mono">
                     {{ item.username }}
                   </td>
-                  <td>{{ item.name || '—' }}</td>
+                  <td>{{ item.name || PLACEHOLDER }}</td>
                   <td>
                     <span
                       class="badge"

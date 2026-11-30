@@ -7,6 +7,7 @@ import { fmtDateTime, fmtDuration, fmtTime } from '@/shared/time'
 import { useToastStore } from '@/stores/toast'
 import { useSessionStore } from '@/stores/session'
 import { useWaterStore } from '@/stores/water'
+import { DOOR_STATE_LABELS } from '../utils/doorState'
 import {
   WATER_COPY,
   canAuthorize,
@@ -52,15 +53,7 @@ const TONE: Record<string, string> = {
   pause: 'warn',
 }
 
-const STATE_LABELS: Record<string, string> = {
-  free: '空闲',
-  selected: '已选中',
-  waiting: '等待开阀',
-  paused: '已暂停',
-  bathing: '淋浴中',
-  disabled: '已禁用',
-  repair: '维修中',
-}
+const STATE_LABELS: Record<string, string> = DOOR_STATE_LABELS
 
 const session = useSessionStore()
 const water = useWaterStore()

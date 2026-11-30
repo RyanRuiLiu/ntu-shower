@@ -2,12 +2,15 @@
 import { computed, ref, watch } from 'vue'
 import type { KeyView, ScopeOption } from '@/api/types'
 import DeviceScopeEditor from '@/components/DeviceScopeEditor.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import { copyText } from '@/composables/copyText'
 import { confirmModal } from '@/stores/modal'
 import { problemText } from '@/shared/outcome'
 
 import { useToastStore } from '@/stores/toast'
 import { api } from '@/api'
+import { deviceName } from '@/composables/useDeviceCells'
+import { PLACEHOLDER } from '@/shared/constants'
 import { fmtFullDateTime } from '@/shared/time'
 
 /**
@@ -161,12 +164,10 @@ async function copyIssued() {
 
 <template>
   <div class="panel-body">
-    <div
+    <EmptyState
       v-if="!username"
-      class="empty"
-    >
-      点上方「密钥」查看或签发某用户的密钥
-    </div>
+      text="点上方「密钥」查看或签发某用户的密钥"
+    />
     <template v-else>
       <div
         v-if="loading"
@@ -190,12 +191,10 @@ async function copyIssued() {
       </div>
       <template v-else>
         <div class="key-table">
-          <div
+          <EmptyState
             v-if="keys.length === 0"
-            class="empty"
-          >
-            还没有密钥；用下方表单签发一枚
-          </div>
+            text="还没有密钥；用下方表单签发一枚"
+          />
           <table
             v-else
             class="table"
@@ -218,7 +217,7 @@ async function copyIssued() {
                 v-for="key in keys"
                 :key="key.id"
               >
-                <td>{{ key.name || '—' }}</td>
+                <td>{{ key.name || PLACEHOLDER }}</td>
                 <td>
                   <span
                     v-for="scope in key.scopes"
@@ -227,7 +226,7 @@ async function copyIssued() {
                   >{{ scopeLabel(scope) }}</span>
                 </td>
                 <td :title="(key.device_scope ?? []).join(', ')">
-                  {{ key.device_scope.includes('*') ? '全部设备' : (key.device_scope || []).length > 0 ? key.device_scope.map((id) => props.devices.find((item) => item.device_id === id)?.name || id).join('、') : '无' }}
+                  {{ key.device_scope.includes('*') ? '全部设备' : (key.device_scope || []).length > 0 ? key.device_scope.map(deviceName).join('、') : '无' }}
                 </td>
                 <td class="mono">
                   {{ key.token_hint }}

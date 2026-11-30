@@ -7,6 +7,7 @@ import { copyText } from '@/composables/copyText'
 import { esc } from '@/shared/dom'
 import { PLACEHOLDER } from '@/shared/constants'
 import { problemText, statusLabel } from '@/shared/outcome'
+import EmptyState from '@/components/EmptyState.vue'
 import StateViews from '@/components/StateViews.vue'
 import { fmtFullDateTime } from '@/shared/time'
 import { useDevicesStore } from '@/stores/devices'
@@ -317,12 +318,10 @@ async function copyDetail(value: string) {
             </div>
           </div>
           <div class="panel-body flush">
-            <div
+            <EmptyState
               v-if="currentRows.length === 0"
-              class="empty"
-            >
-              暂无匹配记录
-            </div>
+              text="暂无匹配记录"
+            />
             <!-- 单元格是受控 HTML：动态内容在 cells 内统一经 esc() 转义，此处关闭 v-html 告警 -->
             <!-- eslint-disable vue/no-v-html -->
             <table
@@ -386,12 +385,10 @@ async function copyDetail(value: string) {
               </button>
             </div>
           </template>
-          <div
+          <EmptyState
             v-else
-            class="empty"
-          >
-            点击任一行查看全部字段
-          </div>
+            text="点击任一行查看全部字段"
+          />
         </section>
       </div>
     </StateViews>

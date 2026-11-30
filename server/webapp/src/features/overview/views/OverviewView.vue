@@ -5,8 +5,10 @@ import JobsBoard from '../components/JobsBoard.vue'
 import SessionActions from '../components/SessionActions.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import StateViews from '@/components/StateViews.vue'
+import { COPY } from '@/shared/copy'
 import { useDoorsStore } from '@/stores/doors'
 import { useSessionStore } from '@/stores/session'
+import { KPI_STATES } from '../utils/doorState'
 import '../overview.css'
 
 /**
@@ -19,20 +21,11 @@ import '../overview.css'
 const doors = useDoorsStore()
 const session = useSessionStore()
 
-const KPI = [
-  { key: 'total', label: '总喷头', tone: 'tone-gray' },
-  { key: 'free', label: '空闲', tone: 'tone-green' },
-  { key: 'selected', label: '已选中', tone: 'tone-purple' },
-  { key: 'waiting', label: '等待开阀', tone: 'tone-blue' },
-  { key: 'bathing', label: '淋浴中', tone: 'tone-amber' },
-  { key: 'paused', label: '已暂停', tone: 'tone-orange' },
-]
-
 const cards = computed(() => {
   const counts: Record<string, number> = { total: doors.doors.length }
   for (const door of doors.doors) counts[door.state] = (counts[door.state] ?? 0) + 1
   const total = doors.doors.length || 1
-  return KPI.map(({ key, label, tone }) => ({
+  return KPI_STATES.map(({ key, label, tone }) => ({
     key,
     label,
     tone,
@@ -75,7 +68,7 @@ function retry() {
 
       <EmptyState
         v-if="sorted.length === 0"
-        text="暂无喷头数据"
+        :text="COPY.noDoors"
       />
 
       <div

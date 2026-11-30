@@ -20,4 +20,5 @@ export const COPY = {
   copied: '已复制',
   copyFailed: '复制失败',
   sessionExpired: '登录已过期，请重新登录',
+  deviceSwitched: '设备已切换，本次结果作废',
 }

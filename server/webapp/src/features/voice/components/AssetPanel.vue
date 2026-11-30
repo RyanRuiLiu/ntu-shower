@@ -2,6 +2,8 @@
 import { computed, ref, useTemplateRef } from 'vue'
 import type { VoiceAssetView, VoiceSpecView, VoiceStatusView } from '@/api/types'
 import { confirmModal, promptModal } from '@/stores/modal'
+import EmptyState from '@/components/EmptyState.vue'
+import { PLACEHOLDER } from '@/shared/constants'
 import { problemText } from '@/shared/outcome'
 import { useToastStore } from '@/stores/toast'
 import { api } from '@/api'
@@ -142,12 +144,10 @@ async function remove(asset: VoiceAssetView) {
     </div>
     <div class="panel-body asset-body">
       <div class="asset-table">
-        <div
+        <EmptyState
           v-if="assets.length === 0"
-          class="empty"
-        >
-          还没有素材；先上传一段固定音频
-        </div>
+          text="还没有素材；先上传一段固定音频"
+        />
         <table
           v-else
           class="table"
@@ -181,7 +181,7 @@ async function remove(asset: VoiceAssetView) {
                 <span
                   v-else
                   class="muted"
-                >—</span>
+                >{{ PLACEHOLDER }}</span>
               </td>
               <td class="mono">
                 {{ fmtMs(asset.duration_ms) }}

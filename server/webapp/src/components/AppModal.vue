@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, useTemplateRef, watch } from 'vue'
+import { COPY } from '@/shared/copy'
 import { resolveModal, useModalStore } from '@/stores/modal'
 
 /**
@@ -99,7 +100,7 @@ function cancel() {
         class="btn btn-ghost"
         @click="cancel"
       >
-        取消
+        {{ COPY.cancel }}
       </button>
       <button
         ref="confirmButton"

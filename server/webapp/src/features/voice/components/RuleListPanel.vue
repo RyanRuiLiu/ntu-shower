@@ -3,7 +3,8 @@ import { computed } from 'vue'
 import type { VoiceEventView, VoiceRuleView } from '@/api/types'
 import { confirmModal, promptModal } from '@/stores/modal'
 import { problemText } from '@/shared/outcome'
-import { deviceName } from '@/composables/useDeviceCells'
+import { deviceLabel, deviceName } from '@/composables/useDeviceCells'
+import EmptyState from '@/components/EmptyState.vue'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toast'
 import { api } from '@/api'
@@ -84,7 +85,7 @@ async function push(rule: VoiceRuleView) {
   }
   try {
     const result = await api.pushVoiceRule(rule.id, deviceId)
-    const name = devices.devices.find((item) => item.device_id === deviceId)?.name || deviceId
+    const name = deviceName(deviceId)
     toast.show(
       result.status === 'ok'
         ? `已在 ${name} 上播放（${result.segment_count} 段）`
@@ -99,7 +100,7 @@ async function push(rule: VoiceRuleView) {
 
 /** 多台在线时让使用者挑一台：输入序号。 */
 async function pickDevice(online: { device_id: string; name?: string }[]): Promise<string | null> {
-  const list = online.map((device, index) => `${index + 1}. ${device.name || device.device_id}`).join('\n')
+  const list = online.map((device, index) => `${index + 1}. ${deviceLabel(device)}`).join('\n')
   const picked = await promptModal({
     title: '推送到哪台设备',
     message: `这条规则作用于多台在线设备：\n${list}`,
@@ -119,12 +120,10 @@ async function pickDevice(online: { device_id: string; name?: string }[]): Promi
 <template>
   <div class="panel-body rule-body">
     <div class="rule-table">
-      <div
+      <EmptyState
         v-if="visible.length === 0"
-        class="empty"
-      >
-        暂无匹配的语音规则；调整筛选或新建规则
-      </div>
+        text="暂无匹配的语音规则；调整筛选或新建规则"
+      />
       <table
         v-else
         class="table"

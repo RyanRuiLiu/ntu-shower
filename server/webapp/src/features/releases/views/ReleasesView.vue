@@ -7,6 +7,7 @@ import { confirmModal } from '@/stores/modal'
 import { problemText } from '@/shared/outcome'
 import { PLACEHOLDER } from '@/shared/constants'
 import { fmtFullDateTime } from '@/shared/time'
+import EmptyState from '@/components/EmptyState.vue'
 import StateViews from '@/components/StateViews.vue'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toast'
@@ -125,12 +126,10 @@ onMounted(reload)
           </div>
         </div>
         <div class="panel-body flush">
-          <div
+          <EmptyState
             v-if="releases.length === 0"
-            class="empty"
-          >
-            暂无发布记录
-          </div>
+            text="暂无发布记录"
+          />
           <div
             v-else
             class="release-table"

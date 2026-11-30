@@ -8,6 +8,7 @@
 import { defineStore } from 'pinia'
 import { api } from '@/api'
 import type { HoldStatus } from '@/api/types'
+import { COPY } from '@/shared/copy'
 import { HOLD_COPY } from '@/features/hold/copy'
 import { confirmModal } from '@/stores/modal'
 import { fmtFullDateTime } from '@/shared/time'
@@ -85,7 +86,7 @@ export const useHoldStore = defineStore('hold', {
       try {
         const result = await api.hold(deviceId)
         if (deviceId !== devices.deviceId) {
-          toast.show('设备已切换，本次结果作废', 'info')
+          toast.show(COPY.deviceSwitched, 'info')
           return
         }
         this.current = result
@@ -112,7 +113,7 @@ export const useHoldStore = defineStore('hold', {
       try {
         const result = await api.resume(deviceId)
         if (deviceId !== devices.deviceId) {
-          toast.show('设备已切换，本次结果作废', 'info')
+          toast.show(COPY.deviceSwitched, 'info')
           return
         }
         this.current = null

@@ -4,6 +4,7 @@ import type { JobsStatus, ScheduledAction } from '@/api/types'
 import { api } from '@/api'
 import { deviceCell } from '@/composables/useDeviceCells'
 import { useServerNow } from '@/composables/useServerNow'
+import { HOLD_COPY } from '@/features/hold/copy'
 import { esc } from '@/shared/dom'
 import { PLACEHOLDER } from '@/shared/constants'
 import { problemText } from '@/shared/outcome'
@@ -24,7 +25,6 @@ const now = useServerNow()
 
 const OVERVIEW_COPY = {
   empty: '当前没有设备在今晚延长服务中',
-  state: (state: string) => (state === 'applied' ? '生效中' : '尚未施加'),
   pending: (state: string) => (state === 'arming' ? '布防已写入，拨钟未完成' : '等待触发窗'),
   pastClose: { yes: '恢复时刻已过', no: '恢复时刻未到' },
   idle: { yes: '喷头空闲', no: '仍有会话' },
@@ -33,7 +33,6 @@ const OVERVIEW_COPY = {
   armingDeadline: 'MCU 布防截止',
   reassigned: '已重分配',
   pendingReassign: '待重分配',
-  source: (manual: boolean) => (manual ? '手动' : '自动'),
 }
 
 function countdownText(at: string): string {
@@ -158,7 +157,7 @@ function holdFlags(hold: JobsStatus['holds'][number]): string {
               <div class="job-line">
                 <span v-html="deviceCell(hold.device_id, 'job-dev')" />
                 <span class="muted">
-                  {{ OVERVIEW_COPY.state(hold.state) }}（{{ OVERVIEW_COPY.source(hold.hold_source === 'manual') }}，{{
+                  {{ hold.state === 'applied' ? HOLD_COPY.buttonApplied : HOLD_COPY.buttonPending }}（{{ HOLD_COPY.source(hold.hold_source === 'manual') }}，{{
                     fmtDateTime(hold.hold_started_at)
                   }}）
                 </span>

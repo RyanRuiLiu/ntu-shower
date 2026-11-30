@@ -15,6 +15,7 @@ import { WEEKDAY_LABELS } from '@/shared/weekdays'
 import { useToastStore } from '@/stores/toast'
 import { api } from '@/api'
 import DeviceScopeEditor from '@/components/DeviceScopeEditor.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import { fmtMs } from '../utils/format'
 import { buildVoiceRulePayload, readCertLines } from '../utils/ruleForm'
 import { playResolved, stopPreview } from '../utils/preview'
@@ -367,12 +368,10 @@ onUnmounted(stopPreview)
     <div class="field">
       <span class="field-label">播报分段</span>
       <div class="seg-editor">
-        <div
+        <EmptyState
           v-if="segments.length === 0"
-          class="empty"
-        >
-          还没有分段；用下方按钮添加音频、数字或停顿
-        </div>
+          text="还没有分段；用下方按钮添加音频、数字或停顿"
+        />
         <div
           v-for="(segment, index) in segments"
           :key="index"

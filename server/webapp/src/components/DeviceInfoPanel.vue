@@ -2,6 +2,7 @@
 import { RefreshCw } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { useServerNow } from '@/composables/useServerNow'
+import { COPY } from '@/shared/copy'
 import { PLACEHOLDER } from '@/shared/constants'
 import { deviceNowMs, fmtDateTime, fmtSkew, fmtUptime } from '@/shared/time'
 import { useDevicesStore } from '@/stores/devices'
@@ -42,7 +43,7 @@ const headRows = computed<Row[]>(() => {
   return [
     { k: '名称', v: summary.name || PLACEHOLDER },
     { k: '设备 ID', v: summary.device_id, mono: true },
-    { k: '状态', v: summary.online ? '在线' : '离线' },
+    { k: '状态', v: summary.online ? COPY.deviceOnline : COPY.deviceOffline },
     { k: '信任', v: diag ? (diag.trusted ? '已信任' : '未信任') : PLACEHOLDER },
     { k: '应用版本', v: diag ? `${diag.app_version}（版本号 ${diag.version_code}）` : PLACEHOLDER, mono: true },
     { k: '系统版本', v: diag ? diag.os_version || PLACEHOLDER : PLACEHOLDER, mono: true },

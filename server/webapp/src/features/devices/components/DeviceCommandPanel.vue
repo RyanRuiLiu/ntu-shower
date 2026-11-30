@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { api } from '@/api'
+import { deviceLabel } from '@/composables/useDeviceCells'
 import { COPY, NEED_DEVICE, REBOOT_CONFIRM } from '@/shared/copy'
 import { fmtFullDateTime } from '@/shared/time'
 import { serverNowMs } from '@/api/client'
@@ -199,7 +200,7 @@ async function saveFreelist() {
 
 const currentLabel = computed(() => {
   const device = devices.currentDevice
-  return device ? device.name || device.device_id : '未选择设备'
+  return device ? deviceLabel(device) : '未选择设备'
 })
 
 const holdStatusLine = computed(() => hold.statusLine)

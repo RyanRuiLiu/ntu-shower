@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { VoiceDeliveryView, VoiceEventView } from '@/api/types'
+import EmptyState from '@/components/EmptyState.vue'
+import { PLACEHOLDER } from '@/shared/constants'
 import { fmtFullDateTime } from '@/shared/time'
 import { deviceName } from '@/composables/useDeviceCells'
 import { OUTCOME_BADGE, statusLabel } from '@/shared/outcome'
@@ -33,12 +35,10 @@ function eventLabel(value: string): string {
 
 <template>
   <div class="panel-body">
-    <div
+    <EmptyState
       v-if="deliveries.length === 0"
-      class="empty"
-    >
-      暂无播报记录；触发一次事件或使用规则推送
-    </div>
+      text="暂无播报记录；触发一次事件或使用规则推送"
+    />
     <div
       v-else
       class="delivery-table"
@@ -73,7 +73,7 @@ function eventLabel(value: string): string {
             </td>
             <td>{{ deviceName(item.device_id) }}</td>
             <td class="mono">
-              {{ item.cert_no || '—' }}
+              {{ item.cert_no || PLACEHOLDER }}
             </td>
             <td>
               <span

@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { api } from '@/api'
 import { serverNowMs } from '@/api/client'
 import type { CommandOutcome } from '@/api/types'
-import { NEED_DEVICE } from '@/shared/copy'
+import { COPY, NEED_DEVICE } from '@/shared/copy'
 import { outcomeText, problemText } from '@/shared/outcome'
 import { useDevicesStore } from '@/stores/devices'
 import { WATER_COPY } from '@/features/water/copy'
@@ -75,7 +75,7 @@ export const useWaterStore = defineStore('water', {
       this.error = ''
       try {
         const result = await api.waterStatus(id)
-        if (id !== devices.deviceId) return { ok: false, message: '设备已切换，本次结果作废' }
+        if (id !== devices.deviceId) return { ok: false, message: COPY.deviceSwitched }
         if (result.status !== 'ok') {
           const message = outcomeText(result)
           this.error = message
@@ -89,7 +89,7 @@ export const useWaterStore = defineStore('water', {
         this.error = ''
         return { ok: true, message: WATER_COPY.refreshed(boards.length) }
       } catch (error) {
-        if (id !== devices.deviceId) return { ok: false, message: '设备已切换，本次结果作废' }
+        if (id !== devices.deviceId) return { ok: false, message: COPY.deviceSwitched }
         const message = problemText(error)
         this.error = message
         this.at = ''
@@ -114,7 +114,7 @@ export const useWaterStore = defineStore('water', {
           action === 'open'
             ? await api.waterOpen(id, doorNo)
             : await api.waterClose(id, doorNo)
-        if (id !== devices.deviceId) return { ok: false, message: '设备已切换，本次结果作废' }
+        if (id !== devices.deviceId) return { ok: false, message: COPY.deviceSwitched }
         if (result.status !== 'ok') return { ok: false, message: outcomeText(result as CommandOutcome) }
         await this.refresh(id)
         const found = this.doorFor(doorNo)

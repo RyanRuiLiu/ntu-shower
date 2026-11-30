@@ -4,18 +4,7 @@ defineProps<{ text: string }>()
 </script>
 
 <template>
-  <div class="empty-state">
+  <div class="empty">
     <span>{{ text }}</span>
   </div>
 </template>
-
-<style scoped>
-.empty-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--sp-6) var(--sp-4);
-  color: var(--muted);
-  text-align: center;
-}
-</style>

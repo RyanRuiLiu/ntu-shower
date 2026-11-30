@@ -25,6 +25,9 @@ export const useDevicesStore = defineStore('devices', {
     runtimeFailures: [] as { device_id: string; message: string }[],
   }),
   getters: {
+    devicesById(state): Map<string, DeviceListItem> {
+      return new Map(state.devices.map((item) => [item.device_id, item]))
+    },
     currentDevice(state): DeviceListItem | null {
       return state.devices.find((item) => item.device_id === state.deviceId) ?? null
     },

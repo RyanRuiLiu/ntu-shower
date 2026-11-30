@@ -9,8 +9,10 @@ import type {
   VoiceSpecView,
   VoiceStatusView,
 } from '@/api/types'
+import { deviceLabel } from '@/composables/useDeviceCells'
 import { problemText } from '@/shared/outcome'
 import StateViews from '@/components/StateViews.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import { useDevicesStore } from '@/stores/devices'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
@@ -116,11 +118,7 @@ async function previewRule(rule: VoiceRuleView) {
     >
       <template v-if="!session.active">
         <section class="panel">
-          <div class="panel-body">
-            <div class="empty">
-              语音素材与规则需要登录，请在顶栏登录
-            </div>
-          </div>
+          <EmptyState text="语音素材与规则需要登录，请在顶栏登录" />
         </section>
       </template>
       <template v-else>
@@ -157,7 +155,7 @@ async function previewRule(rule: VoiceRuleView) {
                     :key="device.device_id"
                     :value="device.device_id"
                   >
-                    {{ device.name || device.device_id }}
+                    {{ deviceLabel(device) }}
                   </option>
                 </select>
               </div>

@@ -115,7 +115,7 @@ onMounted(async () => {
 
     <dialog ref="loginDialog">
       <div class="dialog-title">
-        登录
+        {{ COPY.login }}
       </div>
       <form @submit.prevent="submitLogin">
         <div class="field">
@@ -152,14 +152,14 @@ onMounted(async () => {
             class="btn btn-ghost"
             @click="loginDialog?.close()"
           >
-            取消
+            {{ COPY.cancel }}
           </button>
           <button
             type="submit"
             class="btn"
             :disabled="submitting"
           >
-            登录
+            {{ COPY.login }}
           </button>
         </div>
       </form>

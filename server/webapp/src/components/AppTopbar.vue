@@ -2,6 +2,7 @@
 import { useEventListener } from '@vueuse/core'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import DeviceInfoPanel from '@/components/DeviceInfoPanel.vue'
+import { deviceLabel } from '@/composables/useDeviceCells'
 import { useServerNow } from '@/composables/useServerNow'
 import { COPY } from '@/shared/copy'
 import { fmtTime } from '@/shared/time'
@@ -155,7 +156,7 @@ watch(
             :key="device.device_id"
             :value="device.device_id"
           >
-            {{ device.name || device.device_id }}（{{ device.online ? '在线' : '离线' }}）
+            {{ deviceLabel(device) }}（{{ device.online ? COPY.deviceOnline : COPY.deviceOffline }}）
           </option>
         </select>
       </div>

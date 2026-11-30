@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { deviceLabel } from '@/composables/useDeviceCells'
 
 /**
  * 设备作用域编辑器：「全部设备」开关 + 按名勾选，登记与编辑共用同一形状。
@@ -54,7 +55,7 @@ function toggleDevice(id: string, on: boolean) {
           :disabled="wildcard"
           @change="toggleDevice(device.device_id, ($event.target as HTMLInputElement).checked)"
         >
-        <span>{{ device.name || device.device_id }}</span>
+        <span>{{ deviceLabel(device) }}</span>
       </label>
       <span
         v-if="devices.length === 0"

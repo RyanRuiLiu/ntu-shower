@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { ArrowDown, ArrowUp } from 'lucide-vue-next'
 import { api } from '@/api'
+import { COPY } from '@/shared/copy'
 import { PLACEHOLDER } from '@/shared/constants'
 import { problemText } from '@/shared/outcome'
 import StateViews from '@/components/StateViews.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import { promptModal } from '@/stores/modal'
 import { useDevicesStore } from '@/stores/devices'
 import { useSessionStore } from '@/stores/session'
@@ -127,18 +129,14 @@ watch(
         :error-text="devices.runtimeError"
         @retry="reloadAll"
       >
-        <div
+        <EmptyState
           v-if="!session.active"
-          class="empty"
-        >
-          运维档案需要登录
-        </div>
-        <div
+          text="运维档案需要登录"
+        />
+        <EmptyState
           v-else-if="devices.runtime.length === 0"
-          class="empty"
-        >
-          暂无设备接入
-        </div>
+          :text="COPY.noDevices"
+        />
         <div
           v-else
           class="table-scroll device-table-scroll"
@@ -183,7 +181,7 @@ watch(
                     class="badge"
                     :class="device.online ? 'badge-green' : 'badge-red'"
                   >
-                    {{ device.online ? '在线' : '离线' }}
+                    {{ device.online ? COPY.deviceOnline : COPY.deviceOffline }}
                   </span>
                 </td>
                 <td>
