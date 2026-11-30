@@ -1,26 +1,21 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { api } from '@/api'
-import type { UiKey } from '@/api/types'
-import { REBOOT_CONFIRM } from '@/shared/copy'
-import { confirmModal } from '@/stores/modal'
-import { outcomeText, problemText } from '@/shared/outcome'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toast'
 import DeviceScreen from '../components/DeviceScreen.vue'
-import type { ScreenGesture } from '../components/DeviceScreen.vue'
 import NodeProps from '../components/NodeProps.vue'
 import NodeTree from '../components/NodeTree.vue'
-import { INPUT_CHANNEL_LABELS, isAsciiOnly, UI_KEY_GROUPS, UI_KEY_LABELS, UI_KEY_TITLES } from '../composables/keys'
-import { boundsOf, parseTree, type NodeBounds, type UiNode } from '../composables/tree'
+import { INPUT_CHANNEL_LABELS, UI_KEY_GROUPS, UI_KEY_LABELS, UI_KEY_TITLES } from '../composables/keys'
+import { boundsOf } from '../composables/tree'
+import { useInspectorData } from '../composables/useInspectorData'
+import { useInspectorInput } from '../composables/useInspectorInput'
 
 /**
  * 界面检视：查看设备当前界面并对它做原始注入。
  *
  * 画面与结构都由按钮触发，进入页面或切设备只清空上一台的内容，不自动请求。
- * 操作后按两个开关决定要不要重截画面/重读树：在飞时不重发，期间的刷新并成
- * 一次尾随重取；failed/rejected 未落到界面不重取，timeout 结果未知照旧重取。
- * 操作结果走全局通知，成功且结果已在画面/树里呈现的不再额外播报。
+ * 数据面（截图/树/自动重取）与动作面（手势/按键/输入/重启）分在两个 composable；
+ * 本文件只做偏好持久化、两侧编排与布局。
  */
 const devices = useDevicesStore()
 const toast = useToastStore()
@@ -29,30 +24,13 @@ const AUTO_CAPTURE_KEY = 'ntu-shower.inspector.auto-capture'
 const AUTO_TREE_KEY = 'ntu-shower.inspector.auto-tree'
 const INPUT_CHANNEL_KEY = 'ntu-shower.inspector.input-channel'
 
-const imageUrl = ref<string | null>(null)
-const deviceWidth = ref(0)
-const deviceHeight = ref(0)
-const nodes = ref<UiNode[]>([])
-const selectedIndex = ref(-1)
-const treeLoaded = ref(false)
 const autoCapture = ref(localStorage.getItem(AUTO_CAPTURE_KEY) !== '0')
 const autoTree = ref(localStorage.getItem(AUTO_TREE_KEY) !== '0')
 const inputChannel = ref<'clipboard' | 'keys'>(
   localStorage.getItem(INPUT_CHANNEL_KEY) === 'keys' ? 'keys' : 'clipboard',
 )
-const inputText = ref('')
-const capturing = ref(false)
-const treeBusy = ref(false)
-const keyBusy = ref(false)
-const inputBusy = ref(false)
-const rebootBusy = ref(false)
 
 const hasCurrent = computed(() => Boolean(devices.deviceId))
-const selectedNode = computed(() => (selectedIndex.value >= 0 ? nodes.value[selectedIndex.value] : null))
-const highlight = computed<NodeBounds | null>(() => {
-  const box = selectedNode.value ? boundsOf(selectedNode.value) : null
-  return box && deviceWidth.value > 0 ? box : null
-})
 
 function persistToggle(key: string, value: boolean) {
   localStorage.setItem(key, value ? '1' : '0')
@@ -62,190 +40,25 @@ function persistChannel() {
   localStorage.setItem(INPUT_CHANNEL_KEY, inputChannel.value)
 }
 
-function reset() {
-  imageUrl.value = null
-  deviceWidth.value = 0
-  deviceHeight.value = 0
-  nodes.value = []
-  selectedIndex.value = -1
-  treeLoaded.value = false
-  inputText.value = ''
-}
+const {
+  imageUrl,
+  deviceWidth,
+  deviceHeight,
+  nodes,
+  selectedIndex,
+  treeLoaded,
+  capturing,
+  treeBusy,
+  selectedNode,
+  highlight,
+  capture,
+  refreshTree,
+  act,
+  resetData,
+} = useInspectorData(autoCapture, autoTree)
 
-// ── 采集 ──
-
-async function capture() {
-  const deviceId = devices.deviceId
-  if (!deviceId || capturing.value) return
-  capturing.value = true
-  try {
-    const result = await api.capture(deviceId)
-    if (deviceId !== devices.deviceId) return
-    const image = typeof result.data?.image_base64 === 'string' ? result.data.image_base64 : null
-    if (result.status !== 'ok' || !image) {
-      toast.show(outcomeText(result), 'error')
-      return
-    }
-    imageUrl.value = `data:image/jpeg;base64,${image}`
-    // 设备分辨率取自图片原始像素：坐标换算与覆盖层定位的基准
-    const probe = new Image()
-    probe.onload = () => {
-      if (deviceId !== devices.deviceId) return
-      deviceWidth.value = probe.naturalWidth
-      deviceHeight.value = probe.naturalHeight
-    }
-    probe.onerror = () => toast.show('画面解码失败', 'error')
-    probe.src = imageUrl.value
-  } catch (error) {
-    if (deviceId !== devices.deviceId) return
-    toast.show(problemText(error), 'error')
-  } finally {
-    capturing.value = false
-  }
-}
-
-async function refreshTree() {
-  const deviceId = devices.deviceId
-  if (!deviceId || treeBusy.value) return
-  treeBusy.value = true
-  try {
-    const result = await api.dumpTree(deviceId)
-    if (deviceId !== devices.deviceId) return
-    const xml = typeof result.data?.xml === 'string' ? result.data.xml : null
-    if (result.status !== 'ok' || !xml) {
-      toast.show(outcomeText(result), 'error')
-      return
-    }
-    nodes.value = parseTree(xml)
-    // 默认选中根节点：属性面板从进入起就是满的，不出现"先选再看"的空档
-    selectedIndex.value = nodes.value.length > 0 ? 0 : -1
-    treeLoaded.value = true
-  } catch (error) {
-    if (deviceId !== devices.deviceId) return
-    toast.show(problemText(error), 'error')
-  } finally {
-    treeBusy.value = false
-  }
-}
-
-/** 画面与树一起刷新：只刷一边会看到不匹配的两份状态；单飞加尾随合并，连点只补一轮。
- *  只在自动刷新开关开启时由操作结果触发；两个按钮自己直接调用 capture/refreshTree。 */
-let refreshInFlight = false
-let refreshPending = false
-
-async function refreshBoth() {
-  if (!autoCapture.value && !autoTree.value) return
-  if (refreshInFlight) {
-    refreshPending = true
-    return
-  }
-  refreshInFlight = true
-  try {
-    await Promise.all([autoCapture.value && capture(), autoTree.value && refreshTree()].filter(Boolean))
-  } finally {
-    refreshInFlight = false
-    if (refreshPending) {
-      refreshPending = false
-      void refreshBoth()
-    }
-  }
-}
-
-// ── 注入 ──
-
-/** 操作改变了界面才重取：failed/rejected 未落到界面，timeout 结果未知照旧重取。 */
-async function act(result: { status: string }) {
-  if (result.status === 'ok' || result.status === 'timeout') await refreshBoth()
-}
-
-async function onGesture(gesture: ScreenGesture) {
-  const deviceId = devices.deviceId
-  if (!deviceId) {
-    toast.show('请先在顶栏选择设备', 'error')
-    return
-  }
-  const body =
-    gesture.kind === 'tap'
-      ? { x: gesture.x, y: gesture.y }
-      : gesture.kind === 'long'
-        ? // 起点等于终点的滑动就是长按，设备端按有无终点分派，无需新协议
-          { x: gesture.x, y: gesture.y, to_x: gesture.x, to_y: gesture.y, duration_ms: gesture.durationMs }
-        : { x: gesture.x, y: gesture.y, to_x: gesture.toX, to_y: gesture.toY, duration_ms: gesture.durationMs }
-  try {
-    const result = await api.uiTouch(deviceId, body)
-    if (deviceId !== devices.deviceId) return
-    if (result.status !== 'ok') toast.show(outcomeText(result), 'error')
-    await act(result)
-  } catch (error) {
-    if (deviceId !== devices.deviceId) return
-    toast.show(problemText(error), 'error')
-  }
-}
-
-async function sendKey(key: UiKey) {
-  const deviceId = devices.deviceId
-  if (!deviceId || keyBusy.value) return
-  keyBusy.value = true
-  try {
-    const result = await api.uiKey(deviceId, key)
-    if (deviceId !== devices.deviceId) return
-    if (result.status !== 'ok') toast.show(outcomeText(result), 'error')
-    await act(result)
-  } catch (error) {
-    if (deviceId !== devices.deviceId) return
-    toast.show(problemText(error), 'error')
-  } finally {
-    keyBusy.value = false
-  }
-}
-
-async function sendInput() {
-  const deviceId = devices.deviceId
-  const text = inputText.value.trim()
-  if (!deviceId || inputBusy.value) return
-  if (!text) {
-    toast.show('请输入文本', 'error')
-    return
-  }
-  if (inputChannel.value === 'keys' && !isAsciiOnly(text)) {
-    toast.show('按键通道仅支持英文、数字与符号，中文请切换到粘贴通道', 'error')
-    return
-  }
-  inputBusy.value = true
-  try {
-    const result = await api.uiInput(deviceId, text, inputChannel.value)
-    if (deviceId !== devices.deviceId) return
-    if (result.status !== 'ok') {
-      toast.show(outcomeText(result), 'error')
-      return
-    }
-    // 发送后清空输入框：一屏通常要连着输几次
-    inputText.value = ''
-    await act(result)
-  } catch (error) {
-    if (deviceId !== devices.deviceId) return
-    toast.show(problemText(error), 'error')
-  } finally {
-    inputBusy.value = false
-  }
-}
-
-async function doReboot() {
-  if (!devices.deviceId || rebootBusy.value) return
-  if (!(await confirmModal({ title: '重启设备', message: REBOOT_CONFIRM, danger: true, confirmText: '重启' }))) return
-  rebootBusy.value = true
-  try {
-    const result = await api.reboot(devices.deviceId)
-    toast.show(outcomeText(result), result.status === 'ok' ? 'success' : 'error')
-    // 设备马上要重启，紧接着重取画面只会白等一轮超时
-  } catch (error) {
-    toast.show(problemText(error), 'error')
-  } finally {
-    rebootBusy.value = false
-  }
-}
-
-// ── 选中与树动作 ──
+const { inputText, keyBusy, inputBusy, rebootBusy, onGesture, sendKey, sendInput, doReboot } =
+  useInspectorInput(inputChannel, act)
 
 function tapNode(index: number) {
   const box = boundsOf(nodes.value[index])
@@ -268,13 +81,11 @@ function longTapNode(index: number) {
   void onGesture({ kind: 'long', x: box.cx, y: box.cy, durationMs: 1000 })
 }
 
-// ── 设备联动 ──
-
 // 切设备只清空上一台的画面与树；采集由按钮触发，不在进页时自动请求
-watch(
-  () => devices.deviceId,
-  () => reset(),
-)
+watch(() => devices.deviceId, () => {
+  resetData()
+  inputText.value = ''
+})
 </script>
 
 <template>
