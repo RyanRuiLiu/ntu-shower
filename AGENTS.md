@@ -29,12 +29,13 @@ AI 协作者的唯一入口。人类协作者从 [README.md](README.md) 开始�
 | 三端契约一致：动作名、状态、配置键、原因码、版本形状 | `test_contract_sync.py` 逐字节比对生成物 | `server/tools/sync_contracts.py` |
 | 提交信息格式 | `.githooks/commit-msg`；CI 对 PR 内每个提交重跑 | `.githooks/commit-msg` |
 | 依赖漏洞 | `pip-audit` | `.github/workflows/ci.yml` |
+| 网页端生产依赖漏洞 | `npm audit --omit=dev --audit-level=high` | `server/web/package.json`、`.github/workflows/ci.yml` |
 | 已入库的秘密 | `gitleaks`（全历史） | `.github/workflows/ci.yml` |
 | 文档格式与同文档锚点 | `markdownlint` | `.markdownlint.json` |
 | 网页端类型完整性与构建 | `vue-tsc` + `vite build` | `server/web`（`npm run build`） |
 | 网页端风格与漏导入 | `eslint` | `server/web/eslint.config.mjs` |
 | 网页端 CSS 令牌纪律 | `stylelint` | `server/web/.stylelintrc.json` |
-| 网页端纯函数行为 | `vitest` | `server/web/src/**/*.test.ts` |
+| 网页端测试与覆盖率 | `vitest`（`npm run test:coverage`） | `server/web/src/**/*.test.ts`、`server/web/vite.config.ts` |
 | 设备端风格、单测与覆盖率下限 98% | detekt / lint / JaCoCo | `android/app/build.gradle.kts`、`android/detekt.yml` |
 
 **想加一条约束，就加一个检查。** 写进文档不算数——文档不会被执行。

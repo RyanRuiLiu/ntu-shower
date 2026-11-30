@@ -29,6 +29,8 @@
 
 ### 服务端
 
+网页端构建使用 Node 26.13.1 LTS（见 [CONTRIBUTING](CONTRIBUTING.md) 的环境表）。
+
 ```bash
 cd server
 python3.13 -m venv .venv

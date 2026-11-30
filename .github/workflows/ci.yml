@@ -49,6 +49,7 @@ jobs:
             web:
               - 'server/web/**'
               - 'protocol/openapi.json'
+              - '.github/workflows/ci.yml'
             docs:
               - '**/*.md'
 
@@ -124,21 +125,6 @@ jobs:
         working-directory: .
         if: needs.changes.outputs.docs == 'true'
         run: npx --yes markdownlint-cli2@0.20.0 "*.md" "docs/*.md" "docs/adr/*.md" "deploy/*.md" ".github/*.md" --config .markdownlint.json
-      - name: Web（eslint + stylelint + 单测 + 构建，构建含 vue-tsc）
-        working-directory: server/web
-        if: needs.changes.outputs.web == 'true'
-        run: |
-          npm ci
-          npx eslint . --config eslint.config.mjs
-          npm run lint:css
-          npm test
-          npm run build
-      - name: Web（schema.d.ts 与入库 OpenAPI 规格逐字节对账）
-        working-directory: server/web
-        if: needs.changes.outputs.web == 'true'
-        run: |
-          npx openapi-typescript ../../protocol/openapi.json -o src/api/schema.d.ts
-          git diff --exit-code -- src/api/schema.d.ts
       - name: Semgrep（安装：不进应用 venv，见 requirements-dev.txt 的说明）
         if: needs.changes.outputs.server == 'true'
         run: pip install semgrep==1.184.0
@@ -148,6 +134,29 @@ jobs:
       - name: Semgrep（项目规则 .semgrep.yml，规则与扫描根都在仓库根）
         if: needs.changes.outputs.server == 'true'
         run: semgrep scan --config ../.semgrep.yml ../ --error --quiet
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: server/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26.13.1"
+          cache: npm
+          cache-dependency-path: server/web/package-lock.json
+      - run: npm ci
+      - run: npm run verify
+      - run: npm run audit
 
   android:
     needs: changes

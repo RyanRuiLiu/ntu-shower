@@ -13,6 +13,7 @@
 | 工具 | 要求 |
 |---|---|
 | Python | 生产运行时 3.13；CI 使用 3.13 |
+| Node | 26.13.1 LTS（随附 npm 11.20.0）；网页端构建与质量门使用该版本 |
 | JDK | 25；`android/app/build.gradle.kts` 的编译目标为 Java 22 |
 | Android SDK | 与 `android/app/build.gradle.kts` 的编译版本一致 |
 | Go | 1.27；本地质量门用 `go install` 安装固定版本的 oasdiff |
@@ -97,7 +98,8 @@ sh scripts/check.sh
 ```
 
 它依次执行：ruff format --check、ruff check、mypy --strict、lint-imports、semgrep（p/python + p/security-audit）、
-semgrep 项目规则（`.semgrep.yml`）、pytest + 覆盖率、oasdiff（与基线分支对比 OpenAPI 破坏性变更）、eslint、stylelint、markdownlint。提交前由 pre-commit 自动执行同一脚本（`.githooks/pre-commit`）。
+semgrep 项目规则（`.semgrep.yml`）、pytest + 覆盖率、oasdiff（与基线分支对比 OpenAPI 破坏性变更）、
+网页端 `npm run verify`（eslint、stylelint、vitest + 覆盖率、构建、OpenAPI 对账）、markdownlint。提交前由 pre-commit 自动执行同一脚本（`.githooks/pre-commit`）。
 
 设备端单独执行：
 

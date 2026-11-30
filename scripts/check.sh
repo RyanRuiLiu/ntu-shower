@@ -15,8 +15,7 @@ cd "$(dirname "$0")/../server"
 .venv/Scripts/python.exe -m pytest -q --cov=app --cov-report=term-missing
 # OpenAPI 破坏性变更：与基线分支的已入库规格对比（脚本内处理首次引入的跳过）。
 ( cd .. && sh scripts/check_openapi_breaking.sh )
-# 网页端门禁：eslint（vue-tsc 由 build 带）、stylelint CSS 令牌纪律、vitest 单测、
-# 构建与 schema.d.ts 对账。与 CI 的 web job 逐条一致。
-( cd web && npx eslint . --config eslint.config.mjs && npm run lint:css && npm test && npm run build \
-  && npx openapi-typescript ../../protocol/openapi.json -o src/api/schema.d.ts && git diff --exit-code -- src/api/schema.d.ts )
+# 网页端门禁：eslint、stylelint、vitest + 覆盖率、构建（含 vue-tsc）、
+# schema.d.ts 对账。命令链只在 package.json 的 verify 里维护一份。
+( cd web && npm run verify )
 ( cd .. && npx --yes markdownlint-cli2@0.20.0 "*.md" "docs/*.md" "docs/adr/*.md" "deploy/*.md" ".github/*.md" --config .markdownlint.json )

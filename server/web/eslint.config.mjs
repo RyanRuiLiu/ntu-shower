@@ -38,9 +38,6 @@ export default tseslint.config(
     plugins: { boundaries, 'import-x': importX },
     settings: {
       // 路径别名由 TypeScript 配置解析；未解析的别名会被当作外部模块，边界规则即失效。
-      'import/resolver': {
-        typescript: { project: './tsconfig.json' },
-      },
       'import-x/resolver': {
         typescript: { project: './tsconfig.json' },
       },

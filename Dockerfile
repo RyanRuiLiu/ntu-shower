@@ -10,7 +10,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # 网页端是构建产物：Vue3+Vite 的 dist 由镜像构建期生成（npm run build 含 vue-tsc
 # 类型门禁）。源码随 server/ 进入构建上下文与运行镜像；node_modules 与本地 dist
 # 由 .dockerignore 排除，构建只在容器内 npm ci。node 基镜像同样按 digest 钉版。
-FROM node:24-slim@sha256:e0e989b967dacc279681ed81774b2ce9eeebbb0efb8e0c427573235bebf1eda1 AS web-builder
+FROM node:26.13.1-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS web-builder
 
 WORKDIR /build
 COPY server/web/package.json server/web/package-lock.json ./
