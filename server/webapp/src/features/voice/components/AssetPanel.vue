@@ -55,14 +55,14 @@ async function upload() {
     toast.show('失败 · 请选择音频文件', 'error')
     return
   }
-  const form = new FormData()
-  form.append('name', name.value.trim())
-  form.append('file', file)
-  form.append('digit', digitValue.value)
-  form.append('unit', unitValue.value)
   uploading.value = true
   try {
-    await api.uploadVoiceAsset(form)
+    await api.uploadVoiceAsset({
+      name: name.value.trim(),
+      file,
+      digit: digitValue.value,
+      unit: unitValue.value,
+    })
     name.value = ''
     if (fileInput.value) fileInput.value.value = ''
     digitValue.value = ''

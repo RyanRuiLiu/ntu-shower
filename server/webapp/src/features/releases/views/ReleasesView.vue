@@ -55,16 +55,15 @@ async function upload() {
     toast.show('请选择 APK 文件，并填写版本名与版本号', 'error')
     return
   }
-  const form = new FormData()
-  form.set('version', version.value.trim())
-  form.set('version_code', String(versionCode.value))
-  form.set('file', file)
-  if (force.value) form.set('force', 'true')
-  if (target.value.trim()) form.set('target', target.value.trim())
-
   uploading.value = true
   try {
-    const result = await api.uploadRelease(form)
+    const result = await api.uploadRelease({
+      version: version.value.trim(),
+      versionCode: Number(versionCode.value),
+      file,
+      force: force.value,
+      target: target.value,
+    })
     toast.show(`已发布 ${result.version}，已通知 ${result.notified_devices.length} 台设备`, 'success')
     version.value = ''
     versionCode.value = ''

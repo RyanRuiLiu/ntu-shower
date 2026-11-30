@@ -304,8 +304,17 @@ export const api = {
     return unwrap(client.GET('/api/v1/voice/assets'))
   },
 
-  async uploadVoiceAsset(form: FormData): Promise<unknown> {
-    return unwrap(client.POST('/api/v1/voice/assets', { body: form as never }))
+  async uploadVoiceAsset(body: { name: string; file: File; digit: string; unit: string }): Promise<VoiceAssetView> {
+    const form = new FormData()
+    form.set('name', body.name)
+    form.set('file', body.file)
+    form.set('digit', body.digit)
+    form.set('unit', body.unit)
+    // body 只用于按 OpenAPI 请求体校验字段；multipart 的实际内容由 bodySerializer 决定
+    return unwrap(client.POST('/api/v1/voice/assets', {
+      body: { name: body.name, file: body.file.name, digit: body.digit, unit: body.unit },
+      bodySerializer: () => form,
+    }))
   },
 
   async renameVoiceAsset(id: string, name: string): Promise<unknown> {
@@ -362,8 +371,30 @@ export const api = {
     return unwrap(client.GET('/api/v1/ota/releases'))
   },
 
-  async uploadRelease(form: FormData): Promise<{ version: string; notified_devices: string[] }> {
-    return unwrap(client.POST('/api/v1/ota/releases', { body: form as never }))
+  async uploadRelease(body: {
+    version: string
+    versionCode: number
+    file: File
+    force: boolean
+    target: string
+  }): Promise<{ version: string; notified_devices: string[] }> {
+    const form = new FormData()
+    form.set('version', body.version)
+    form.set('version_code', String(body.versionCode))
+    form.set('file', body.file)
+    if (body.force) form.set('force', 'true')
+    if (body.target.trim()) form.set('target', body.target.trim())
+    // body 只用于按 OpenAPI 请求体校验字段；multipart 的实际内容由 bodySerializer 决定
+    return unwrap(client.POST('/api/v1/ota/releases', {
+      body: {
+        version: body.version,
+        version_code: body.versionCode,
+        file: body.file.name,
+        force: body.force,
+        target: body.target.trim() || 'all',
+      },
+      bodySerializer: () => form,
+    }))
   },
 
   async deleteRelease(version: string): Promise<{ version: string; deleted: boolean }> {
