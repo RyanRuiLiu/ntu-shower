@@ -41,7 +41,7 @@ const execBusy = ref(false)
 function recallHistory(step: number) {
   if (execHistory.length === 0) return
   historyIndex.value = Math.min(Math.max(historyIndex.value + step, -1), execHistory.length - 1)
-  command.value = historyIndex.value < 0 ? '' : execHistory[execHistory.length - 1 - historyIndex.value]
+  command.value = historyIndex.value < 0 ? '' : (execHistory[execHistory.length - 1 - historyIndex.value] ?? '')
 }
 
 async function runExec() {

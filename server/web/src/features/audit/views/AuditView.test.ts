@@ -26,7 +26,7 @@ describe('审计表格键盘停靠点', () => {
 
     const rows = wrapper.findAll('[data-row]')
     expect(rows).toHaveLength(2)
-    expect(rows[0].attributes('tabindex')).toBe('0')
-    expect(rows[1].attributes('tabindex')).toBe('-1')
+    expect(rows[0]?.attributes('tabindex')).toBe('0')
+    expect(rows[1]?.attributes('tabindex')).toBe('-1')
   })
 })

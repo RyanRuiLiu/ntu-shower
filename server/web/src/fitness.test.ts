@@ -56,7 +56,7 @@ function firstStatementIndex(lines: string[]): number {
   let index = 0
   let inImport = false
   for (; index < lines.length; index += 1) {
-    const line = lines[index].trim()
+    const line = lines[index]?.trim() ?? ''
     if (!line) continue
     if (inImport) {
       if (line.includes("from '") || line.includes('from "')) inImport = false
@@ -100,7 +100,8 @@ describe('内联样式契约', () => {
       for (const line of text.split('\n')) {
         if (!line.includes(':style=')) continue
         for (const key of line.matchAll(/(?:^|[{,])\s*(['"]?)([a-zA-Z-]+)\1\s*:/g)) {
-          if (!key[2].startsWith('--')) offenders.push(`${file}: ${key[2]}`)
+          const keyName = key[2]
+          if (keyName && !keyName.startsWith('--')) offenders.push(`${file}: ${keyName}`)
         }
       }
     }
@@ -123,7 +124,9 @@ describe('表格标记契约', () => {
     const offenders: string[] = []
     for (const { file, text } of sources('.css')) {
       for (const m of text.matchAll(/([^{}]*\.col-actions[^{}]*)\{([^}]*)\}/g)) {
-        if (m[2].includes('sticky')) offenders.push(`${file}: ${m[1].trim()}`)
+        const selector = m[1] ?? ''
+        const block = m[2] ?? ''
+        if (block.includes('sticky')) offenders.push(`${file}: ${selector.trim()}`)
       }
     }
     expect(offenders).toEqual([])
@@ -175,11 +178,16 @@ describe('组件体系契约', () => {
 describe('数据面契约', () => {
   it('api 门面的每个方法都有消费方', () => {
     const apiText = readFileSync(join(SRC, 'api/index.ts'), 'utf-8')
-    const defined = [...apiText.matchAll(/^  async (\w+)\(/gm)].map((match) => match[1])
+    const defined = [...apiText.matchAll(/^  async (\w+)\(/gm)]
+      .map((match) => match[1])
+      .filter((name): name is string => name !== undefined)
     const used = new Set<string>()
     for (const { file, text } of allSources(['.ts', '.vue'])) {
       if (file.startsWith('api/')) continue
-      for (const match of text.matchAll(/\bapi\.(\w+)\(/g)) used.add(match[1])
+      for (const match of text.matchAll(/\bapi\.(\w+)\(/g)) {
+        const name = match[1]
+        if (name) used.add(name)
+      }
     }
     expect(defined.filter((name) => !used.has(name))).toEqual([])
   })
@@ -224,11 +232,12 @@ describe('注释契约', () => {
         offenders.push(`${file}: 缺少 <script setup>`)
         continue
       }
-      const lines = (file.endsWith('.vue') ? script![1] : text).split(/\r?\n/)
+      const lines = (file.endsWith('.vue') ? (script?.[1] ?? '') : text).split(/\r?\n/)
       const index = firstStatementIndex(lines)
       if (index >= lines.length) continue
       const before = lines.slice(0, index).join('\n')
-      if (!before.includes('/**') && !lines[index].trim().startsWith('/**')) offenders.push(file)
+      const firstLine = lines[index]?.trim() ?? ''
+      if (!before.includes('/**') && !firstLine.startsWith('/**')) offenders.push(file)
     }
     expect(offenders).toEqual([])
   })
@@ -239,7 +248,7 @@ describe('注释契约', () => {
       for (const [index, line] of text.split(/\r?\n/).entries()) {
         const match = /eslint-disable(?:-next-line|-line)?\b(.*)$/.exec(line)
         if (!match) continue
-        const tail = match[1].replace(/-->\s*$/, '').replace(/\*\/\s*$/, '')
+        const tail = (match[1] ?? '').replace(/-->\s*$/, '').replace(/\*\/\s*$/, '')
         if (!/--\s*\S/.test(tail)) offenders.push(`${file}:${index + 1}`)
       }
     }

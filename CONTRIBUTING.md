@@ -114,7 +114,7 @@ cd android
 - 格式、lint、类型、覆盖率门槛由工具配置定义；本文件不复制阈值。
 - 单条测试有 5 秒超时；超过 5 秒的用例在等待一个不会到达的事件。
 - 覆盖率与测试数量由 CI 输出；文档不写死。
-- Markdown 格式（标题、链接、代码围栏、表格）由 markdownlint 执行，配置见 `.markdownlint.json`。
+- Markdown 格式（标题、链接、代码围栏、表格）由 markdownlint 执行，配置见 `.markdownlint-cli2.jsonc`。
 - 任何命令超过 10 秒，先判断是否在等待网络、设备或未结束的事件，不得用增加等待时间掩盖。
 
 测试入口：服务端 `server/tests/`（pytest），设备端 `android/app/src/test/`（JUnit）。每个用例自建数据并清理，不依赖其他用例的残留状态；不得用 `sleep` 等待，异步等待使用事件或受控时钟。

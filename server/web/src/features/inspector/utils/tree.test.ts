@@ -1,7 +1,7 @@
 /** tree.ts 纯逻辑的钉死用例：解析形状、几何换算与搜索前缀。 */
 import { describe, expect, it } from 'vitest'
 
-import { boundsOf, childMapOf, isEditableClass, matchesSearch, parseSearch, parseTree, shortClass } from './tree'
+import { boundsOf, childMapOf, isEditableClass, matchesSearch, parseSearch, parseTree, shortClass, type UiNode } from './tree'
 
 const XML = `<hierarchy>
   <node class="android.widget.FrameLayout" bounds="[0,0][1080,1920]">
@@ -9,6 +9,12 @@ const XML = `<hierarchy>
     <node resource-id="com.example:id/name" class="android.widget.EditText" text="张三" bounds="[0,0][100,50]"/>
   </node>
 </hierarchy>`
+
+function nodeAt(nodes: UiNode[], index: number): UiNode {
+  const node = nodes[index]
+  if (!node) throw new Error(`缺少节点 ${index}`)
+  return node
+}
 
 describe('parseTree', () => {
   it('深度优先摊平，父索引指向栈顶', () => {
@@ -21,9 +27,9 @@ describe('parseTree', () => {
 
   it('布尔属性只认 true，缺省即 false', () => {
     const nodes = parseTree(XML)
-    expect(nodes[1].clickable).toBe(true)
-    expect(nodes[1].scrollable).toBe(false)
-    expect(nodes[0].clickable).toBe(false)
+    expect(nodeAt(nodes, 1).clickable).toBe(true)
+    expect(nodeAt(nodes, 1).scrollable).toBe(false)
+    expect(nodeAt(nodes, 0).clickable).toBe(false)
   })
 
   it('畸形 XML 抛错交给调用方报通知', () => {
@@ -43,7 +49,7 @@ describe('childMapOf', () => {
 describe('boundsOf', () => {
   it('取中心点并四舍五入', () => {
     const nodes = parseTree(XML)
-    expect(boundsOf(nodes[1])).toEqual({ left: 100, top: 200, right: 300, bottom: 400, cx: 200, cy: 300 })
+    expect(boundsOf(nodeAt(nodes, 1))).toEqual({ left: 100, top: 200, right: 300, bottom: 400, cx: 200, cy: 300 })
   })
 
   it('负坐标与畸形串', () => {
@@ -63,7 +69,7 @@ describe('parseSearch', () => {
 })
 
 describe('matchesSearch', () => {
-  const node = parseTree(XML)[1]
+  const node = nodeAt(parseTree(XML), 1)
 
   it('无词全过；any 拼 类名+文本+描述+id', () => {
     expect(matchesSearch(node, { field: 'any', term: '' })).toBe(true)

@@ -17,7 +17,7 @@ const logBody = ref('')
 const logIsState = ref(true)
 const logBusy = ref(false)
 
-const LOG_ABSENT: Record<string, string> = {
+const LOG_ABSENT: Record<'device' | 'crash' | 'ota', string> = {
   device: '设备上暂无 device.log',
   crash: '设备上暂无 crash.log：该设备自上次安装以来没有崩溃过',
   ota: '设备上暂无 ota-install.log：还没有发起过安装',

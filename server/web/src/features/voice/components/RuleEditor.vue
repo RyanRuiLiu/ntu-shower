@@ -133,11 +133,12 @@ function addSegment(kind: 'asset' | 'digits' | 'pause') {
     return
   }
   if (kind === 'asset') {
-    if (props.assets.length === 0) {
+    const firstAsset = props.assets[0]
+    if (!firstAsset) {
       toast.showFailure('先在「音频素材」里上传音频')
       return
     }
-    segments.value = [...segments.value, { kind: 'asset', asset_id: props.assets[0].asset_id }]
+    segments.value = [...segments.value, { kind: 'asset', asset_id: firstAsset.asset_id }]
   } else if (kind === 'digits') {
     segments.value = [...segments.value, { kind: 'digits', source: 'door_no', length: null }]
   } else {
@@ -149,7 +150,11 @@ function moveSegment(index: number, delta: -1 | 1) {
   const next = [...segments.value]
   const target = index + delta
   if (target < 0 || target >= next.length) return
-  ;[next[index], next[target]] = [next[target], next[index]]
+  const current = next[index]
+  const moved = next[target]
+  if (current === undefined || moved === undefined) return
+  next[index] = moved
+  next[target] = current
   segments.value = next
 }
 

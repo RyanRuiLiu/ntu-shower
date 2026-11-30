@@ -18,4 +18,4 @@ cd "$(dirname "$0")/../server"
 # 网页端门禁：eslint、stylelint、vitest + 覆盖率、构建（含 vue-tsc）、
 # schema.d.ts 对账。命令链只在 package.json 的 verify 里维护一份。
 ( cd web && npm run verify )
-( cd .. && npx --yes markdownlint-cli2@0.20.0 "*.md" "docs/*.md" "docs/adr/*.md" "deploy/*.md" ".github/*.md" --config .markdownlint.json )
+( cd .. && npx --yes markdownlint-cli2@0.24.2 "*.md" "docs/*.md" "docs/adr/*.md" "deploy/*.md" ".github/*.md" )

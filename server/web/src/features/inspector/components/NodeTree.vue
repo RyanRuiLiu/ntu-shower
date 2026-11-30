@@ -136,7 +136,8 @@ function onRowKeydown(event: KeyboardEvent, row: TreeRow) {
       toggle(index)
       focusIndex(index)
     } else if (kids.length > 0) {
-      focusIndex(kids[0])
+      const firstKid = kids[0]
+      if (firstKid !== undefined) focusIndex(firstKid)
     }
   } else if (event.key === 'ArrowLeft') {
     event.preventDefault()

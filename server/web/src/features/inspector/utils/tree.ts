@@ -44,7 +44,7 @@ export function parseTree(xml: string): UiNode[] {
   const stack: number[] = []
 
   const walk = (element: Element, depth: number) => {
-    const parent = stack.length > 0 ? stack[stack.length - 1] : -1
+    const parent = stack[stack.length - 1] ?? -1
     list.push({
       index: list.length,
       depth,
@@ -85,7 +85,11 @@ export function childMapOf(nodes: UiNode[]): Map<number, number[]> {
 export function boundsOf(node: UiNode): NodeBounds | null {
   const match = BOUNDS.exec(node.bounds)
   if (!match) return null
-  const [left, top, right, bottom] = match.slice(1).map(Number)
+  const left = Number(match[1])
+  const top = Number(match[2])
+  const right = Number(match[3])
+  const bottom = Number(match[4])
+  if (![left, top, right, bottom].every(Number.isFinite)) return null
   return { left, top, right, bottom, cx: Math.round((left + right) / 2), cy: Math.round((top + bottom) / 2) }
 }
 

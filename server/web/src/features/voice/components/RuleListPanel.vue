@@ -78,7 +78,9 @@ async function push(rule: VoiceRuleView) {
     toast.showFailure('没有在线设备可推送')
     return
   }
-  let deviceId = online[0].device_id
+  const firstOnline = online[0]
+  if (!firstOnline) return
+  let deviceId = firstOnline.device_id
   if (online.length > 1) {
     const picked = await pickDevice(online)
     if (picked === null) return

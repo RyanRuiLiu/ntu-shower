@@ -29,7 +29,7 @@ venv/
 # Node 依赖与网页端构建产物
 node_modules/
 server/web/dist/
-server/web/*.tsbuildinfo
+*.tsbuildinfo
 
 # 服务端运行时数据
 server/data/

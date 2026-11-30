@@ -34,7 +34,7 @@ describe('运维档案装载', () => {
     expect(store.runtime).toEqual([{ device_id: 'dev-a1', name: '一楼' }])
     expect(store.runtimeStatus).toBe('ready')
     expect(store.runtimeFailures).toHaveLength(1)
-    expect(store.runtimeFailures[0].device_id).toBe('dev-b2')
+    expect(store.runtimeFailures[0]?.device_id).toBe('dev-b2')
   })
 
   it('全部未授权时清空档案并按完成处理', async () => {

@@ -61,7 +61,12 @@ const { inputText, keyBusy, inputBusy, rebootBusy, onGesture, sendKey, sendInput
   useInspectorInput(inputChannel, act)
 
 function tapNode(index: number) {
-  const box = boundsOf(nodes.value[index])
+  const node = nodes.value[index]
+  if (!node) {
+    toast.showFailure('选中的节点没有可用坐标')
+    return
+  }
+  const box = boundsOf(node)
   if (!box) {
     toast.showFailure('选中的节点没有可用坐标')
     return
@@ -71,7 +76,12 @@ function tapNode(index: number) {
 }
 
 function longTapNode(index: number) {
-  const box = boundsOf(nodes.value[index])
+  const node = nodes.value[index]
+  if (!node) {
+    toast.showFailure('选中的节点没有可用坐标')
+    return
+  }
+  const box = boundsOf(node)
   if (!box) {
     toast.showFailure('选中的节点没有可用坐标')
     return

@@ -65,7 +65,11 @@ async function moveDevice(deviceId: string, direction: 'up' | 'down') {
   const from = ids.indexOf(deviceId)
   const to = direction === 'up' ? from - 1 : from + 1
   if (from === -1 || to < 0 || to >= ids.length) return
-  ;[ids[from], ids[to]] = [ids[to], ids[from]]
+  const fromId = ids[from]
+  const toId = ids[to]
+  if (fromId === undefined || toId === undefined) return
+  ids[from] = toId
+  ids[to] = fromId
   try {
     await api.saveDeviceOrder(ids)
     // 清单顺序决定两份档案的渲染顺序：只刷 runtime 会沿用旧清单顺序，行位置不动

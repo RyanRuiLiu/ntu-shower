@@ -87,7 +87,7 @@ export default tseslint.config(
     settings: {
       // 路径别名由 TypeScript 配置解析；未解析的别名会被当作外部模块，边界规则即失效。
       'import-x/resolver': {
-        typescript: { project: './tsconfig.json' },
+        typescript: { project: './tsconfig.app.json' },
       },
       'boundaries/elements': [
         { type: 'api', pattern: 'src/api' },

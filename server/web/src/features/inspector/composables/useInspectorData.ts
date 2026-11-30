@@ -24,7 +24,7 @@ export function useInspectorData(autoCapture: Ref<boolean>, autoTree: Ref<boolea
   const capturing = ref(false)
   const treeBusy = ref(false)
 
-  const selectedNode = computed(() => (selectedIndex.value >= 0 ? nodes.value[selectedIndex.value] : null))
+  const selectedNode = computed(() => (selectedIndex.value >= 0 ? (nodes.value[selectedIndex.value] ?? null) : null))
   const highlight = computed<NodeBounds | null>(() => {
     const box = selectedNode.value ? boundsOf(selectedNode.value) : null
     return box && deviceWidth.value > 0 ? box : null

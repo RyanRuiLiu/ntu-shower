@@ -56,7 +56,9 @@ const paramSummary = (params: unknown) => {
   return flat ? (flat.length > 48 ? `${flat.slice(0, 48)}…` : flat) : undefined
 }
 
-const TABS: Record<string, Tab> = {
+type TabKey = 'api' | 'command' | 'job' | 'install' | 'link'
+
+const TABS: Record<TabKey, Tab> = {
   api: {
     label: '接口调用',
     title: '每一次后台请求：谁、从哪个 IP、调了什么、结果如何',
@@ -137,8 +139,6 @@ const TABS: Record<string, Tab> = {
     load: (deviceId, limit) => api.linkEvents({ device_id: deviceId || undefined, limit }),
   },
 }
-
-type TabKey = keyof typeof TABS & string
 
 const tab = ref<TabKey>('api')
 const rows = ref<Record<string, Row[]>>({})
@@ -232,8 +232,10 @@ function onTableKeydown(event: KeyboardEvent) {
   if (next < 0) return
   event.preventDefault()
   rowsEls.forEach((el) => (el.tabIndex = -1))
-  rowsEls[next].tabIndex = 0
-  rowsEls[next].focus()
+  const nextRow = rowsEls[next]
+  if (!nextRow) return
+  nextRow.tabIndex = 0
+  nextRow.focus()
 }
 
 function detailEntries(row: Row): [string, unknown][] {
