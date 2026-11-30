@@ -12,14 +12,16 @@ from __future__ import annotations
 
 import os
 from logging.config import fileConfig
+from pathlib import Path
 
 from alembic import context
+
+from app.db.base import Base, UtcDateTime
+from app.db.engine import create_db_engine
 
 # 表模型分散在各域目录：这里逐个导入，metadata 才完整——漏一个模型，
 # 自动生成的迁移就会包含一条「删表」。
 from app.modules.auth.models import ApiKey, User  # noqa: F401
-from app.db.base import Base, UtcDateTime
-from app.db.engine import create_db_engine
 from app.modules.config.models import AppSettings  # noqa: F401
 from app.modules.device.models import (  # noqa: F401
     Device,
@@ -69,7 +71,7 @@ def database_url() -> str:
     # 延迟导入：环境搭建阶段不需要把整个应用加载一遍
     from app.core.config import settings
 
-    return f"sqlite:///{settings.db_path}"
+    return f"sqlite:///{Path(settings.db_path).as_posix()}"
 
 
 def run_migrations_offline() -> None:

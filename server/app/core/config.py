@@ -2,19 +2,29 @@
 
 from pathlib import Path
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BASE_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=str(BASE_DIR / ".env"), env_file_encoding="utf-8", extra="ignore")
 
-    db_path: str = "data/ntu-shower.db"
+    db_path: str = str(BASE_DIR / "data/ntu-shower.db")
     #: 显式的数据库连接串（环境变量 DATABASE_URL）。留空时由 db_path 推导。
     #: 迁移工具与数据转换脚本用同一份来源，避免「迁移打的库和应用连的库」分叉。
     database_url: str = ""
     max_ota_bytes: int = 50 * 1024 * 1024  # OTA 上传/存储的单文件上限
-    ota_dir: str = "ota_releases"  # APK 发布文件目录（相对 server 工作目录）
-    voice_dir: str = "data/voice"  # 固定音频素材目录（assets/，随 data/ 保留）
+    ota_dir: str = str(BASE_DIR / "ota_releases")  # APK 发布文件目录
+    voice_dir: str = str(BASE_DIR / "data/voice")  # 固定音频素材目录（assets/，随 data/ 保留）
+
+    @field_validator("db_path", "ota_dir", "voice_dir")
+    @classmethod
+    def anchor_paths(cls, value: str) -> str:
+        """把相对环境值锚定到 server/：从其他目录启动也写同一份数据。"""
+        path = Path(value)
+        return str(path if path.is_absolute() else BASE_DIR / path)
 
     # ── 日志 ──
     # 应用日志级别（DEBUG/INFO/WARNING/ERROR）；uvicorn 的访问日志级别另由
