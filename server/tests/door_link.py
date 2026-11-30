@@ -20,10 +20,10 @@ def feed(device_id: str, payload: dict[str, Any]) -> object:
     设备不在册时先登记：线上帧只来自已握手在册的设备，直注入的测试补齐同一前提。
     已在册的不动——信任位等档案字段归测试自己管（有「未信任设备」的场景）。
     """
+    from tests import device_link
+
     from app.modules.device.models import Device
     from app.modules.door import service
-
-    from . import device_link
 
     with session_scope() as session:
         registered = session.scalar(select(Device.id).where(Device.id == device_id)) is not None

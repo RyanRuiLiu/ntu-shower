@@ -48,6 +48,7 @@ select = [
     "LOG", # flake8-logging
     "G",   # flake8-logging-format
     "TD",  # flake8-todos
+    "TID", # flake8-tidy-imports（禁止相对导入）
 ]
 ignore = [
     # 中文文档与注释中的全角标点是正常排版，非"视觉歧义字符"
@@ -58,6 +59,10 @@ ignore = [
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+# Google Python Style Guide「Do not use relative names in imports」。
+ban-relative-imports = "all"
 
 [tool.ruff.lint.per-file-ignores]
 # FastAPI 依赖注入的 File()/Header()/Depends() 默认值是框架标准用法
