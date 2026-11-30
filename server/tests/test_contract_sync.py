@@ -88,6 +88,23 @@ def test_bridge_action_names_match_their_message_types() -> None:
     assert actions.BRIDGE_CLOSE == message_types.BRIDGE_CLOSE
 
 
+def test_committed_openapi_spec_matches_the_app() -> None:
+    """网页端 schema.d.ts 的源头是 protocol/openapi.json（tools.export_openapi 导出）。
+
+    这条守链条的前半段：接口形状变了而没重新导出，就在这里红。schema.d.ts 的
+    新鲜度由 CI 的 web job 守（从入库规格重新生成并 git diff）。
+    """
+    import json
+
+    from app.main import app
+
+    committed = json.loads((REPO_ROOT / "protocol" / "openapi.json").read_text(encoding="utf-8"))
+    assert committed == app.openapi(), (
+        "protocol/openapi.json 与应用不一致——跑 `python -m tools.export_openapi`，"
+        "再在 server/webapp 跑 `npm run openapi`。"
+    )
+
+
 def test_every_message_type_has_a_server_side_consumer() -> None:
     """每个消息类型在服务端都有消费者（发送方或接收方）：schema 只登记没人用的
     消息，是"看起来有协议、实际没实现"的静默缺口。"""

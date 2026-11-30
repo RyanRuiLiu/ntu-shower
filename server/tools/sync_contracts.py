@@ -33,7 +33,6 @@ import sys
 from pathlib import Path
 
 from app.core.actions import ALL_ACTIONS
-from app.core.events import DEVICE_UPDATE, DOOR_UPDATE
 from app.core.outcomes import ALL as OUTCOME_STATUSES
 from app.core.reason_codes import REGISTRY as REASON_CODES
 from app.modules.config.spec import (
@@ -47,7 +46,6 @@ from app.modules.config.spec import (
     ConfigKind,
     ConfigSpec,
 )
-from app.modules.doors.schemas import DoorState
 from app.modules.ota.service import VERSION_PATTERN as OTA_VERSION_PATTERN
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -61,9 +59,6 @@ KOTLIN_OUTCOMES = REPO_ROOT / "android/app/src/main/java/com/ryanliu/ntushower/t
 KOTLIN_REASONS = REPO_ROOT / "android/app/src/main/java/com/ryanliu/ntushower/transport/ReasonCodes.kt"
 KOTLIN_OTA = REPO_ROOT / "android/app/src/main/java/com/ryanliu/ntushower/transport/OtaContract.kt"
 KOTLIN_DEFAULTS = REPO_ROOT / "android/app/src/main/java/com/ryanliu/ntushower/core/config/ConfigDefaults.kt"
-# 网页端持有同一份契约常量：内容与设备端逐字节同源，一并纳入逐字节守卫——漏掉它，
-# 改了服务端取值后界面静默显示原始英文。
-WEB_CONTRACT = REPO_ROOT / "server/web/core/contract.js"
 
 #: 生成物都带这一行，避免有人手改后被下一轮生成悄悄覆盖。
 GENERATED_MARK = "由 tools/sync_contracts.py 生成"
@@ -382,63 +377,6 @@ def _server_message_types(stems: list[str]) -> str:
     return "\n".join(lines)
 
 
-def _javascript() -> str:
-    """网页端要用的契约常量。
-
-    只暴露它**真的会用到**的：动作名网页端不消费（它走 HTTP 路径），状态取值要用——
-    网页端的状态文案表以这些值为键，键写错就静默显示成原始英文，不报错。
-    """
-    states = [state.value for state in DoorState]
-    # 设备输入能力的两组闭集，直接取服务端 Literal 的取值——网页端的按钮清单此前是手抄的：
-    # 服务端删一个取值，按钮还在，点了得到 422 而页面看不出为什么。
-    #
-    # 只生成网页端**真用得上的**：闭集多的是，没被页面用到的（与 CHANNELS 同一个道理）
-    # 不生成——没人 import 的副本只会各自漂移。
-    from typing import get_args
-
-    from app.modules.devices.schemas import DeviceUiKeyRequest, DeviceUiTextRequest
-
-    key_names = get_args(DeviceUiKeyRequest.model_fields["key"].annotation)
-    input_channels = get_args(DeviceUiTextRequest.model_fields["channel"].annotation)
-    lines = [
-        "/**",
-        f" * 跨端契约常量。**本文件{GENERATED_MARK}，不要手改**。",
-        " *",
-        " * 来源：服务端的 `core/actions.py`、`doors/schemas.py`、`modules/config/spec.py`。",
-        " * 重新生成：`cd server && python -m tools.sync_contracts --write`。",
-        " */",
-        "",
-        "/** 喷头的七种状态取值（与服务端 `DoorState` 一致）。 */",
-        "export const DOOR_STATES = Object.freeze([",
-    ]
-    lines.extend(f"  '{state}'," for state in states)
-    lines.append("])")
-    lines.append("")
-    lines.append("/** 命令结果状态 → 中文名。取值与中文都取自服务端的 core/outcomes.py。 */")
-    lines.append("export const OUTCOME_LABELS = Object.freeze({")
-    for item in OUTCOME_STATUSES:
-        lines.append(f"  '{item.value}': '{item.label}',")
-    lines.append("})")
-    lines.append("")
-    lines.append("/** 推送事件类型。取值取自服务端的 core/events.py。 */")
-    lines.append("export const EVENT_TYPES = Object.freeze({")
-    lines.append(f"  DEVICE_UPDATE: '{DEVICE_UPDATE}',")
-    lines.append(f"  DOOR_UPDATE: '{DOOR_UPDATE}',")
-    lines.append("})")
-    lines.append("")
-    lines.append("/** 系统按键（与服务端 `DeviceUiKeyRequest.key` 一致）。 */")
-    lines.append("export const UI_KEYS = Object.freeze([")
-    lines.extend(f"  '{key}'," for key in key_names)
-    lines.append("])")
-    lines.append("")
-    lines.append("/** 文本注入的两条通路（clipboard 支持中文；keys 仅 ASCII）。 */")
-    lines.append("export const INPUT_CHANNELS = Object.freeze([")
-    lines.extend(f"  '{channel}'," for channel in input_channels)
-    lines.append("])")
-    lines.append("")
-    return "\n".join(lines)
-
-
 def artifacts() -> dict[Path, str]:
     """全部生成产物：路径 → 内容。
 
@@ -454,7 +392,6 @@ def artifacts() -> dict[Path, str]:
         KOTLIN_REASONS: _kotlin_reason_codes(),
         KOTLIN_OTA: _kotlin_ota(),
         KOTLIN_DEFAULTS: _kotlin_config_defaults(),
-        WEB_CONTRACT: _javascript(),
     }
     return {path: content.rstrip() + "\n" for path, content in raw.items()}
 

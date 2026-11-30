@@ -1,0 +1,86 @@
+/* 基础：reset、文档字型、滚动条、选区、焦点。 */
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  height: 100%;
+}
+
+/* 定高外壳：普通页内容超出时走文档滚动，工具页靠 flex 拿满剩余高度 */
+body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  height: 100%;
+}
+
+/* 数据一律等宽数字：同一列的数字上下对齐才可比对 */
+.bar-mono,
+.mono,
+code,
+.kpi-num,
+td.mono {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: var(--accent-bg-strong);
+  color: var(--text);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--bg);
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 纵横滚动条的夹角：不着色就是一块亮色缺口 */
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* 键盘可达性：焦点一律可见。用 outline 画指示——随元素自身圆角走、
+   不参与布局，也没有圆角被改形的问题；鼠标点击的焦点不显环。 */
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 600;
+  line-height: var(--lh-tight);
+}

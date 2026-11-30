@@ -13,9 +13,8 @@ cd "$(dirname "$0")/../server"
 .venv/Scripts/pre-commit.exe run semgrep-sast --hook-stage manual
 .venv/Scripts/pre-commit.exe run semgrep-project --hook-stage manual
 .venv/Scripts/python.exe -m pytest -q --cov=app --cov-report=term-missing
-# 网页端门禁：eslint no-undef（漏导入即红——2026-11-10 生产事故的教训）+ stylelint
-# CSS 令牌纪律。零构建前端，工具链自持（devDependencies 仅 eslint/stylelint，npm ci）；
-# 从 web/ 目录内跑，ESLint v10 要求 CLI 目标落在 config 所在目录之内。与 CI 的 web
-# job 逐条一致。
-( cd web && npx eslint . --config eslint.config.mjs && npx stylelint "style/*.css" --config .stylelintrc.json )
+# 网页端门禁：eslint（vue-tsc 由 build 带）、stylelint CSS 令牌纪律、vitest 单测、
+# 构建与 schema.d.ts 对账。与 CI 的 web job 逐条一致。
+( cd webapp && npx eslint . --config eslint.config.mjs && npm run lint:css && npm test && npm run build \
+  && npx openapi-typescript ../../protocol/openapi.json -o src/api/schema.d.ts && git diff --exit-code -- src/api/schema.d.ts )
 ( cd .. && npx --yes markdownlint-cli2@0.20.0 "*.md" "docs/*.md" "docs/adr/*.md" "deploy/*.md" ".github/*.md" --config .markdownlint.json )

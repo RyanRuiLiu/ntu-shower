@@ -24,7 +24,7 @@ from . import time_windows as time_rules
 
 VOLUME_MIN = 0
 VOLUME_MAX = 5
-VOLUME_DEFAULT = 3
+VOLUME_DEFAULT = 5
 
 MAX_SEGMENTS_PER_RULE = 32
 MAX_PAUSE_MS = 5_000

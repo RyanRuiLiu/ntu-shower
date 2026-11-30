@@ -91,4 +91,4 @@
 import Python，所以另两端拿到的是**生成产物**，由 `server/tools/sync_contracts.py` 生成、
 `test_contract_sync.py` 断言逐字节相同。**改契约就是改 schema 里的源**，不要手改生成物。
 
-`/stream` 的消息类型唯一出处是 `app/core/events.py`，`server/web/core/contract.js` 由同一脚本生成。
+`/stream` 的消息类型唯一出处是 `app/core/events.py`。网页端的接口类型走另一条生成链：`protocol/openapi.json`（`tools.export_openapi` 导出）→ webapp `npm run openapi` → `src/api/schema.d.ts`，两端新鲜度分别由 pytest 与 CI web job 守（ADR-0026）。

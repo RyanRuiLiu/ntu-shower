@@ -1,0 +1,232 @@
+/* 概览：KPI 条与喷头卡片墙。 */
+
+.kpi {
+  display: grid;
+  /* auto-fit：卡片数固定为 6，空轨收缩后每行排满，右侧不留死区 */
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: var(--sp-3);
+}
+
+.kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.kpi-label {
+  color: var(--dim);
+  font-size: var(--fs-small);
+  font-weight: 500;
+}
+
+/* 数字与占比条共用卡片上的 tone 类着色 */
+.kpi-num {
+  color: var(--tone, var(--text));
+  font: 700 var(--fs-kpi) var(--font-mono);
+  line-height: var(--lh-tight);
+}
+
+.kpi-bar {
+  height: 3px;
+  margin-top: var(--sp-1);
+  overflow: hidden;
+  background: var(--elevated);
+  border-radius: var(--radius-xs);
+}
+
+.kpi-fill {
+  width: var(--ratio, 0);
+  height: 100%;
+  background: var(--tone, var(--text));
+  transition: width var(--t-med);
+}
+
+.tone-green {
+  --tone: var(--green);
+}
+
+.tone-blue {
+  --tone: var(--blue);
+}
+
+.tone-purple {
+  --tone: var(--purple);
+}
+
+.tone-amber {
+  --tone: var(--amber);
+}
+
+.tone-orange {
+  --tone: var(--orange);
+}
+
+.tone-gray {
+  --tone: var(--text);
+}
+
+/* ── 喷头卡片墙 ── */
+.doors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: var(--sp-3);
+}
+
+.door {
+  position: relative;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  transition: border-color var(--t-fast);
+}
+
+.door:hover {
+  border-color: var(--muted);
+}
+
+/* 状态由头部彩色药丸表达，不再另画左侧色条 */
+.door-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.door-no {
+  font-family: var(--font-mono);
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+
+.door-tag {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  height: 22px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-small);
+  font-weight: 500;
+  background: var(--gray-bg);
+  color: var(--dim);
+}
+
+.door.free .door-tag {
+  color: var(--green);
+  background: var(--green-bg);
+}
+
+.door.selected .door-tag {
+  color: var(--purple);
+  background: var(--purple-bg);
+}
+
+.door.waiting .door-tag {
+  color: var(--blue);
+  background: var(--blue-bg);
+}
+
+.door.bathing .door-tag {
+  color: var(--amber);
+  background: var(--amber-bg);
+}
+
+.door.paused .door-tag {
+  color: var(--orange);
+  background: var(--orange-bg);
+}
+
+.door-last-used {
+  margin-left: auto;
+  text-align: right;
+}
+
+.door-last-used .k {
+  display: block;
+  padding: 0;
+}
+
+.door-last-used .k,
+.door-last-used .v {
+  white-space: nowrap;
+}
+
+.door-last-used .v {
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+}
+
+/* ── 占用明细：两列网格；数值一律等宽，时间用正文色，正在走的时长用强调色 ── */
+.door-cert {
+  margin-top: var(--sp-2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-body);
+  letter-spacing: 0.3px;
+}
+
+.door-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px var(--sp-3);
+  margin-top: var(--sp-2);
+}
+
+.door-cell .k,
+.door-cell .v {
+  white-space: nowrap;
+}
+
+.door-cell .v {
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+}
+
+.door-cell .v.time {
+  color: var(--text);
+}
+
+.door-cell .v.live,
+.door-cell .v.running {
+  color: var(--accent);
+}
+
+.door-cell .v.warn {
+  color: var(--amber);
+}
+
+/* 状态刚变化的一次性闪现：底色脉冲一下再退去 */
+.door.flash {
+  animation: door-flash 900ms ease-out;
+}
+
+@keyframes door-flash {
+  0% {
+    background: var(--elevated);
+  }
+
+  100% {
+    background: var(--surface);
+  }
+}
+
+/* ── 水控行（管理可见）：徽章与按钮同行，按钮靠右 ── */
+.door-water {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-2);
+}
+
+.door-water .btn-row {
+  margin-left: auto;
+}
+
+.door-water + .door-grid {
+  margin-top: var(--sp-2);
+}

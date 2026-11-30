@@ -1,0 +1,186 @@
+/* 布局：顶栏（品牌 + 导航 + 设备上下文 + 链路态）与内容区。 */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-2) var(--sp-5);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.brand {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  white-space: nowrap;
+  margin-right: var(--sp-2);
+}
+
+.bar-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 2px;
+  min-width: 0;
+}
+
+.bar-nav-item {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h-sm);
+  padding: 0 var(--sp-3);
+  border-radius: var(--radius-sm);
+  color: var(--dim);
+  font-size: var(--fs-body);
+  white-space: nowrap;
+  transition:
+    background var(--t-fast),
+    color var(--t-fast);
+}
+
+.bar-nav-item:hover {
+  background: var(--accent-bg);
+  color: var(--text);
+}
+
+.bar-nav-item.is-active {
+  background: var(--accent-bg-strong);
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.bar-nav-sep {
+  flex: none;
+  width: 1px;
+  height: var(--control-h-sm);
+  margin: 0 var(--sp-2);
+  background: var(--border);
+}
+
+/* 设备上下文：选择器 + 在线态。可随宽度收缩（select 压缩），不把右簇挤折行。 */
+.bar-context {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-left: var(--sp-2);
+  min-width: 0;
+}
+
+.device-picker {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.device-picker select {
+  min-width: 0;
+}
+
+/* 清单为空时选择器收缩到极窄，占位文案读不出：给空态一个可读宽度 */
+.device-picker select:disabled {
+  min-width: 132px;
+}
+
+.device-picker label {
+  color: var(--muted);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+
+.bar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-left: auto;
+}
+
+.bar-mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  color: var(--dim);
+}
+
+/* ── 内容区 ──
+ * #app 是列向 flex：普通页按内容自然生长，工具型页（路由 meta.flush）
+ * 靠 flex 链拿满顶栏之下的剩余高度。 */
+#app {
+  display: flex;
+  flex-direction: column;
+}
+
+.content {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: var(--sp-4);
+  width: 100%;
+}
+
+/* 全出血工具页：外框与间隙全部归零，页面自己管内部布局 */
+.content.flush {
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  padding: 0;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+/* ── 窄屏：三行网格，每个元素有确定位置 ── */
+@media (max-width: 1150px) {
+  .bar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'brand context identity'
+      'nav nav nav';
+    align-items: center;
+    row-gap: var(--sp-2);
+    column-gap: var(--sp-3);
+    padding: var(--sp-2) var(--sp-4);
+  }
+
+  .brand {
+    grid-area: brand;
+  }
+
+  .bar-context {
+    grid-area: context;
+    margin-left: 0;
+  }
+
+  .bar-right {
+    grid-area: identity;
+    margin-left: 0;
+  }
+
+  .bar-nav {
+    grid-area: nav;
+  }
+
+  .content {
+    padding: var(--sp-4);
+  }
+}
+
+/* 极窄（手机竖屏）：三列放不下，上下文独占一行，禁止互相叠压 */
+@media (max-width: 480px) {
+  .bar {
+    grid-template-columns: auto auto;
+    grid-template-areas:
+      'brand identity'
+      'context context'
+      'nav nav';
+    justify-content: space-between;
+  }
+}

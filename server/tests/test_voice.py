@@ -121,7 +121,7 @@ def _payload(asset_id: str, **overrides: object) -> dict[str, Any]:
         "certs": ["C1"],
         "events": ["assigned"],
         "segments": [_asset_segment(asset_id)],
-        "volume": 3,
+        "volume": schemas.VOLUME_DEFAULT,
         "enabled": True,
     }
     payload.update(overrides)
@@ -205,7 +205,7 @@ def test_spec_and_status(
         "released_while_paused": "已暂停 → 空闲",
     }
     assert [item["phase"] for item in spec["events"]].count("用水") == 3
-    assert spec["volume"] == {"minimum": 0, "maximum": 5, "default": 3}
+    assert spec["volume"] == {"minimum": 0, "maximum": 5, "default": 5}
     assert spec["digits"] == []
     assert spec["asset_count"] == 0
     assert spec["max_segments"] == schemas.MAX_SEGMENTS_PER_RULE
@@ -401,7 +401,7 @@ def test_rule_crud_and_summary(
         segments[2],
     ]
     assert created["summary"] == "停顿 0.5 秒 · 喷头号 · 请到"
-    assert created["volume"] == 3
+    assert created["volume"] == 5
     assert created["enabled"] is True
 
     updated = client.put(
@@ -902,7 +902,7 @@ def test_push_records_manual_delivery(
     assert body["duration_ms"] > 0
     assert [action for action, _params in calls] == ["voice.play"]
     _action, params = calls[0]
-    assert params["volume"] == 3
+    assert params["volume"] == 5
     assert params["download_budget_ms"] == service.PLAY_DOWNLOAD_BUDGET_MS
     segments = params["segments"]
     assert isinstance(segments, list)

@@ -71,13 +71,11 @@ cp gradle.properties.example gradle.properties
 
 ## 网页端开发
 
-网页端是 `server/web/` 下的零构建单页（index.html + views/ 视图切换），由服务端直接托管在根路径，修改后刷新页面即可。网络访问只能经统一 API 客户端 `core/api.js`，路径与参数只在其中出现。
+网页端是 `server/webapp/` 下的 Vue 3 + Vite + TypeScript 单页，构建产物（`dist/`）由服务端托管在根路径。本地开发：`npm run dev`（Vite dev server，`/api` 等前缀代理到服务端，可用 `WEBAPP_PROXY_TARGET` 指向本机后端）。接口类型唯一来源是 `src/api/schema.d.ts`，由 `protocol/openapi.json` 经 `npm run openapi` 生成——服务端接口变了，先 `python -m tools.export_openapi` 再 `npm run openapi`；视图不直接出网，网络访问只经 `src/api/index.ts`。
 
-- 使用 ES 模块、`const`/`let`、单引号、不写分号；eslint（no-undef）约束漏导入。
-- 共享状态集中管理；组件卸载时解除订阅与定时器；异步失败必须落到界面上。
-- 不得把未转义的外部内容写入 `innerHTML`；不得写内联事件处理器。
+- 组件用 `<script setup>`；共享状态进 Pinia store；组件卸载时解除订阅与定时器；异步失败必须落到界面上。
 - 交互必须可键盘完成、焦点可见；颜色不是唯一信息载体；尊重减少动态效果的系统设置。
-- CSS 使用设计令牌、小写 kebab-case 类名；不得用 ID 作样式选择器、不得用 `!important`。
+- CSS 使用设计令牌（`src/styles/tokens.css`）、小写 kebab-case 类名；不得用 ID 作样式选择器、不得用 `!important`。
 - 图片必须有替代文本；颜色对比度与目标尺寸满足 WCAG 2.2 AA。
 
 ## 质量门

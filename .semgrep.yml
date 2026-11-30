@@ -109,7 +109,7 @@ rules:
         - ".semgrep.yml"
       include:
         - "server/app/**"
-        - "server/web/**"
+        - "server/webapp/src/**"
     pattern-regex: '(能力位|X-Identity)'
 
   - id: silent-except

@@ -1,0 +1,142 @@
+/**
+ * 网页标记契约（fitness function，Building Evolutionary Architectures：项目特定的
+ * 结构规则以脚本检查执行——"architecture rules are only real if they are enforced"）。
+ *
+ * 工具能查的已交给行业标准工具：类型与 URL 对账由 vue-tsc + schema.d.ts 生成链承担，
+ * CSS 令牌纪律由 stylelint 承担。本文件只留这些工具表达不了或表达后更晦涩的
+ * **标记语义契约**——每条都对应一次真实事故或设计决策：
+ *
+ * - 内联样式：静态样式只能落在样式表；运行时几何（适配尺寸、坐标、菜单位置）只能
+ *   写 CSS 自定义属性（--*），由样式表 var() 消费——布局规则仍只有 CSS 一处。
+ * - 表格动作列：必须带表头并以 col-actions 收窄，且不固定（sticky 会盖住数据列）。
+ * - 按钮组件体系：动作按钮复用 .btn；按组件登记的非动作按钮单列。
+ * - 表格时刻：历史记录一律带年份（fmtFullDateTime）。
+ * - 设备名与学号：跨视图同义，只允许 shared/cells 一份实现。
+ */
+
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+const SRC = join(__dirname, '')
+const ALLOWED_BUTTON_CLASSES = ['btn', 'audit-tab', 'tab', 'crumb', 'ctx-item', 'detail-card', 'node-toggle', 'toast-close', 'badge-water', 'props-tap']
+
+function* sources(ext: string): Generator<{ file: string; text: string }> {
+  for (const entry of readdirSync(SRC, { recursive: true, encoding: 'utf-8' })) {
+    const file = entry.replaceAll('\\', '/')
+    if (!file.endsWith(ext)) continue
+    const full = join(SRC, entry)
+    if (!statSync(full).isFile()) continue
+    if (file.endsWith('.test.ts') || file.startsWith('api/')) continue
+    yield { file, text: readFileSync(full, 'utf-8') }
+  }
+}
+
+describe('内联样式契约', () => {
+  it('模板不得写静态 style 属性', () => {
+    const offenders: string[] = []
+    for (const { file, text } of sources('.vue')) {
+      if (/(?<![!\w:])style="/.test(text)) offenders.push(file)
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('脚本不得直写样式属性；setProperty 只写自定义属性', () => {
+    const offenders: string[] = []
+    for (const { file, text } of sources('.vue')) {
+      for (const m of text.matchAll(/\.style\.(?!setProperty\()/g)) offenders.push(`${file} @${m.index}`)
+      for (const m of text.matchAll(/\.style\.setProperty\(\s*['"](?!--)/g)) offenders.push(`${file} @${m.index}`)
+    }
+    for (const { file, text } of sources('.ts')) {
+      for (const m of text.matchAll(/\.style\.(?!setProperty\()/g)) offenders.push(`${file} @${m.index}`)
+      for (const m of text.matchAll(/\.style\.setProperty\(\s*['"](?!--)/g)) offenders.push(`${file} @${m.index}`)
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('模板 :style 绑定只写自定义属性', () => {
+    const offenders: string[] = []
+    for (const { file, text } of sources('.vue')) {
+      // 单行绑定：取引号内对象键；多行对象在 computed 里，键名出现在模板行内
+      for (const line of text.split('\n')) {
+        if (!line.includes(':style=')) continue
+        for (const key of line.matchAll(/(?:^|[{,])\s*(['"]?)([a-zA-Z-]+)\1\s*:/g)) {
+          if (!key[2].startsWith('--')) offenders.push(`${file}: ${key[2]}`)
+        }
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+})
+
+describe('表格标记契约', () => {
+  it('动作列必须带表头并收窄', () => {
+    const offenders: string[] = []
+    for (const { file, text } of sources('.vue')) {
+      if (!text.includes('<table')) continue
+      if (/<th>\s*<\/th>/.test(text)) offenders.push(`${file}: 空表头`)
+      if (/<th>操作<\/th>/.test(text)) offenders.push(`${file}: 操作列未加 col-actions`)
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('动作列不固定覆盖数据列', () => {
+    const offenders: string[] = []
+    for (const { file, text } of sources('.css')) {
+      for (const m of text.matchAll(/([^{}]*\.col-actions[^{}]*)\{([^}]*)\}/g)) {
+        if (m[2].includes('sticky')) offenders.push(`${file}: ${m[1].trim()}`)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('表格时刻一律带年份', () => {
+    const offenders: string[] = []
+    for (const { file, text } of sources('.vue')) {
+      if (!text.includes('<table')) continue
+      if (/fmtDateTime\(/.test(text)) offenders.push(file)
+    }
+    expect(offenders).toEqual([])
+  })
+})
+
+describe('组件体系契约', () => {
+  it('按钮只能用 .btn 体系或登记的非动作组件类', () => {
+    const offenders: string[] = []
+    for (const { file, text } of sources('.vue')) {
+      for (const m of text.matchAll(/<button\b[^>]*?>/g)) {
+        const tag = m[0]
+        const cls = /class="([^"]*)"/.exec(tag)?.[1] ?? ''
+        if (!ALLOWED_BUTTON_CLASSES.some((name) => cls.split(' ').includes(name))) {
+          offenders.push(`${file}: ${tag.slice(0, 80)}`)
+        }
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('设备名与学号只有 shared/cells 一份实现', () => {
+    const offenders: string[] = []
+    for (const { file, text } of sources('.vue')) {
+      if (/\bfunction deviceCell\b|\bconst deviceCell\b|\bfunction deviceName\b|\bconst deviceName\b/.test(text)) {
+        offenders.push(`${file}: 本地重定义设备单元格`)
+      }
+      if (/mono\([^)\n]*\bcert_no\b/.test(text)) offenders.push(`${file}: 学号请用 codeCell`)
+    }
+    for (const { file, text } of sources('.ts')) {
+      if (file.replace(/\\/g, '/').includes('shared/cells')) continue
+      if (/\bfunction deviceCell\b|\bconst deviceCell\b|\bfunction deviceName\b|\bconst deviceName\b/.test(text)) {
+        offenders.push(`${file}: 本地重定义设备单元格`)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+})
+
+describe('跨面钉子', () => {
+  it('看板按 ScheduledAction.job 分组（字段改名时前端漏改的表现是四个任务段永远为空）', () => {
+    const board = readFileSync(join(SRC, 'features/overview/TaskBoard.vue'), 'utf-8')
+    expect(board).toContain('row.job')
+    expect(board).not.toContain('row.task')
+  })
+})

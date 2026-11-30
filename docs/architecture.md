@@ -15,7 +15,7 @@
                                              └─────────────────────────┘
 ```
 
-前端是 `server/web/` 下的零构建静态文件，由本进程挂在根路径
+前端是 `server/webapp/` 的 Vue 3 单页（ADR-0026），构建产物 `dist/` 由本进程挂在根路径
 （`/api/v1`、`/ota`、`/gateway` 与 `/healthz` 的路由注册在前，不会被静态文件抢走）。
 用户面接口无需凭据即可查询状态，操作类需 `Authorization: Bearer` 密钥（或管理台
 签名会话 Cookie）+ scope，见 auth 的守卫。

@@ -1,0 +1,97 @@
+/**
+ * 设计令牌 —— 全站唯一一份，组件样式只允许引用这里的变量。
+ *
+ * 配色以 GitHub 官方暗色主题为基底；状态色与品牌语义沿用原面板的一套。
+ * 字号/间距/控件尺寸走行业标准刻度：14px 正文、32px 控件、4px 间距网格。
+ */
+:root {
+  color-scheme: dark;
+
+  /* 层次：背景 → 面板 → 浮起 */
+  --bg: #0d1117;
+  --surface: #161b22;
+  --elevated: #1c2129;
+  --border: #30363d;
+
+  /* 文字：正文 → 次要 → 静默 */
+  --text: #e6edf3;
+  --dim: #8b949e;
+  --muted: #6e7681;
+
+  /* 强调色 */
+  --accent: #58a6ff;
+  --accent-on: #000;
+  --accent-bg: rgb(88 166 255 / 6%);
+  --accent-bg-strong: rgb(88 166 255 / 14%);
+  --row-alt: rgb(255 255 255 / 1.2%);
+
+  /* 状态色：与喷头的七个状态一一对应 */
+  --green: #22c55e;
+  --blue: #3b82f6;
+  --amber: #f59e0b;
+  --orange: #f97316;
+  --purple: #a855f7;
+  --red: #ef4444;
+  /* 危险面（红底）上的文字 */
+  --red-on: #fff;
+  --gray: #6b7280;
+
+  /* 状态色的浅底：标签与徽章的背景 */
+  --green-bg: rgb(34 197 94 / 13%);
+  --blue-bg: rgb(59 130 246 / 13%);
+  --amber-bg: rgb(245 158 11 / 13%);
+  --orange-bg: rgb(249 115 22 / 13%);
+  --purple-bg: rgb(168 85 247 / 13%);
+  --red-bg: rgb(239 68 68 / 13%);
+  --gray-bg: rgb(107 114 128 / 13%);
+
+  /* 字体：界面用系统栈，数字与标识用等宽 */
+  --font-ui: -apple-system, blinkmacsystemfont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'SF Mono', 'Cascadia Code', Consolas, Monaco, monospace;
+
+  /* 字号：11 徽标 / 12 次要 / 13 正文与控件（顶栏、导航、表格、输入全用这一档）/
+     15 标题 / 18 对话框题 / 26 KPI。正文一档管到底，是大小一致的根本。 */
+  --fs-micro: 11px;
+  --fs-small: 12px;
+  --fs-body: 13px;
+  --fs-title: 15px;
+  --fs-h2: 18px;
+  --fs-kpi: 26px;
+
+  /* 行高 */
+  --lh-tight: 1.27;
+  --lh-body: 1.5;
+
+  /* 间距（4px 网格） */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 40px;
+
+  /* 控件尺寸：标准控件 32px，紧凑控件 28px */
+  --control-h: 32px;
+  --control-h-sm: 28px;
+  --bar-h: 48px;
+
+  /* 圆角 */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  /* 交互态 */
+  --focus-ring: 0 0 0 3px rgb(88 166 255 / 30%);
+  --t-fast: 0.12s ease;
+  --t-med: 0.18s ease;
+
+  /* 表格在窄容器里的最小宽度：列多时横向滚动，不靠压缩单元格换行 */
+  --table-min-width: 780px;
+
+  /* 浮层 */
+  --overlay-dialog: rgb(1 4 9 / 55%);
+  --shadow-overlay: 0 16px 40px rgb(1 4 9 / 55%);
+}

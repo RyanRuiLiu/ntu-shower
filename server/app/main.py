@@ -257,11 +257,11 @@ def create_app() -> FastAPI:
                 return ProblemDoc(code=problem.code, title=problem.title, status=problem.status)
         raise StarletteHTTPException(status_code=404)
 
-    # 网页端挂在根路径：零构建单页（index.html + views/ 视图切换，无前端路由），
-    # StaticFiles html=True 直接托管源码树。挂在全部 API 路由之后，未匹配路径才
-    # 落到这里；StaticFiles 对不存在的文件抛 404，经统一错误面回 problem+json——
-    # 接口错误与未知路径都不伪装成 200 的 HTML。
-    web_dir = Path(__file__).resolve().parent.parent / "web"
+    # 网页端挂在根路径：Vue3 单页的构建产物（webapp/dist，由镜像构建期 npm run
+    # build 生成；本地跑服务端前先在 webapp 里 build 一次）。挂在全部 API 路由
+    # 之后，未匹配路径才落到这里；StaticFiles 对不存在的文件抛 404，经统一错误
+    # 面回 problem+json——接口错误与未知路径都不伪装成 200 的 HTML。
+    web_dir = Path(__file__).resolve().parent.parent / "webapp" / "dist"
 
     app.mount("/", StaticFiles(directory=str(web_dir), html=True), name="web")
 

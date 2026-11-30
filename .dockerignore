@@ -24,6 +24,7 @@ data/
 server/data/
 server/ota_releases/
 server/tests/
+server/webapp/
 server/backups/
 server/.env
 .env

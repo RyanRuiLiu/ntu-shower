@@ -7,6 +7,19 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     pip install --no-cache-dir --prefix=/install -r /tmp/requirements.txt
 
 
+# 网页端是构建产物：Vue3+Vite 的 dist 由镜像构建期生成（npm run build 含 vue-tsc
+# 类型门禁），只把 dist 带进运行镜像；源码与 node_modules 不进（.dockerignore 排除
+# server/webapp）。node 基镜像同样按 digest 钉版。
+FROM node:24-slim@sha256:e0e989b967dacc279681ed81774b2ce9eeebbb0efb8e0c427573235bebf1eda1 AS web-builder
+
+WORKDIR /build
+COPY server/webapp/package.json server/webapp/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci
+COPY server/webapp/ ./
+RUN npm run build
+
+
 FROM python:3.13.13-slim-bookworm@sha256:355bfa66770995d7e9a0da4b3473b44d0cb451f6b56f5615ad9c39e3c4eca03f AS runtime
 
 ENV PYTHONUNBUFFERED=1 \
@@ -17,8 +30,8 @@ COPY --from=builder /install /usr/local
 
 WORKDIR /app/server
 
-# 网页端是零构建静态树：源码即产物，随 server/ 一起进运行镜像
 COPY --chown=997:997 server/ ./
+COPY --from=web-builder --chown=997:997 /build/dist ./webapp/dist
 
 RUN mkdir -p /var/lib/ntu-shower && chown 997:997 /var/lib/ntu-shower
 

@@ -1,0 +1,555 @@
+/* 组件原语：按钮、徽标、输入、面板、表格、结果区、对话框、kv、toast。
+ * 控件统一 32px 高（紧凑 28px），尺寸全部由令牌推导。 */
+
+/* ── 按钮 ─────────────────────────────────────────────────────
+ * 默认即主操作（实心强调色）；ghost 次级；danger 破坏性。 */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control-h);
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--accent-on);
+  font: 500 var(--fs-body) var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    opacity var(--t-fast),
+    background var(--t-fast),
+    color var(--t-fast),
+    border-color var(--t-fast);
+}
+
+.btn:hover {
+  opacity: 0.88;
+}
+
+.btn:active {
+  opacity: 0.76;
+}
+
+.btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.btn-ghost {
+  background: var(--elevated);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.btn-ghost:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  opacity: 1;
+}
+
+.btn-danger {
+  background: var(--red-bg);
+  color: var(--red);
+  border-color: var(--red);
+}
+
+.btn-danger:hover {
+  background: var(--red);
+  color: var(--red-on);
+  opacity: 1;
+}
+
+.btn-sm {
+  height: var(--control-h-sm);
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-small);
+}
+
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+/* ── 徽标：22px 高的着色药丸，色随语义；与相邻 28px 控件居中对齐 ── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-small);
+  font-weight: 500;
+  color: var(--dim);
+  background: var(--gray-bg);
+  white-space: nowrap;
+}
+
+.badge-green {
+  color: var(--green);
+  background: var(--green-bg);
+}
+
+.badge-blue {
+  color: var(--blue);
+  background: var(--blue-bg);
+}
+
+.badge-purple {
+  color: var(--purple);
+  background: var(--purple-bg);
+}
+
+.badge-amber {
+  color: var(--amber);
+  background: var(--amber-bg);
+}
+
+.badge-orange {
+  color: var(--orange);
+  background: var(--orange-bg);
+}
+
+.badge-red {
+  color: var(--red);
+  background: var(--red-bg);
+}
+
+/* ── 输入：32px 标准，聚焦环画在边框外 ── */
+input,
+select,
+textarea {
+  appearance: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  height: var(--control-h);
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-body);
+  font-family: inherit;
+  transition: border-color var(--t-fast);
+}
+
+textarea {
+  height: auto;
+  min-height: calc(var(--control-h) * 2);
+  padding: var(--sp-2) var(--sp-3);
+  resize: vertical;
+  font-family: var(--font-mono);
+  line-height: var(--lh-body);
+}
+
+input:hover,
+select:hover,
+textarea:hover {
+  border-color: var(--muted);
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+}
+
+/* 勾选框恢复原生外观：appearance:none 会连勾选标记一起抹掉，只剩一个空圈；
+   主题色走 accent-color（原生渲染的标准做法） */
+input[type='checkbox'] {
+  appearance: auto;
+  width: 15px;
+  height: 15px;
+  min-height: 15px;
+  padding: 0;
+  border: none;
+  background: none;
+  accent-color: var(--accent);
+}
+
+select {
+  padding-right: var(--sp-6);
+  background-image: linear-gradient(45deg, transparent 50%, var(--dim) 50%),
+    linear-gradient(135deg, var(--dim) 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) calc(50% - 1px),
+    calc(100% - 10px) calc(50% - 1px);
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+}
+
+/* 展开后的选项列表：Chromium 按 option 自身配色渲染，不写就是白底黑字 */
+option {
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* ── 页签：分区/目标切换的通用原语 ── */
+.tab {
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--dim);
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab.is-active {
+  background: var(--accent-bg-strong);
+  color: var(--accent);
+}
+
+/* ── 表单 ── */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-3);
+}
+
+.field label,
+.field-label {
+  font-size: var(--fs-small);
+  color: var(--dim);
+}
+
+.field-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.field-row label {
+  color: var(--text);
+}
+
+.hint {
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+
+.muted {
+  color: var(--dim);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* ── 面板（卡片）── */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  min-height: var(--control-h);
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-title {
+  white-space: nowrap;
+}
+
+.panel-title {
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.panel-note {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.panel-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+
+.panel-body {
+  padding: var(--sp-4);
+}
+
+.panel-body.flush {
+  padding: 0;
+  overflow-x: auto;
+}
+
+.panel-split-label {
+  font-size: var(--fs-small);
+  color: var(--muted);
+  margin: var(--sp-3) 0 var(--sp-2);
+}
+
+/* ── 表格 ── */
+.table {
+  width: 100%;
+  min-width: var(--table-min-width);
+  border-collapse: collapse;
+  font-size: var(--fs-body);
+}
+
+.table th {
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  letter-spacing: 0.3px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.table tbody tr {
+  transition: background var(--t-fast);
+}
+
+.table tbody tr:hover {
+  background: var(--accent-bg);
+}
+
+.table tbody tr.is-selected {
+  background: var(--accent-bg-strong);
+}
+
+.col-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 操作列按钮成行不折：折成竖排会把行高撑到失控 */
+.col-actions .btn-row {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
+/* ── 字段校验错误：显示在字段下方，不承接操作反馈 ── */
+.field-error {
+  margin-top: var(--sp-1);
+  color: var(--red);
+  font-size: var(--fs-small);
+}
+
+/* 系统声明减少动态效果时，动画与过渡只剩瞬间切换 */
+@media (prefers-reduced-motion: reduce) {
+  :root *,
+  :root *::before,
+  :root *::after {
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    transition-duration: 0.01ms;
+    scroll-behavior: auto;
+  }
+}
+
+.empty {
+  padding: var(--sp-6) var(--sp-4);
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--fs-body);
+}
+
+/* ── kv 行 ── */
+.kv {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: 2px 0;
+  min-width: 0;
+}
+
+.kv .k {
+  color: var(--muted);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+
+.kv .v {
+  color: var(--text);
+  text-align: right;
+  min-width: 0;
+}
+
+/* ── 对话框 ──
+ * 显隐走标准语义（showModal/close），浏览器自己切 display；这里只给外观。
+ * reset 抹掉了 UA 的 margin: auto，不写回来对话框会钉在左上角。 */
+dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(400px, calc(100vw - 2 * var(--sp-4)));
+  height: fit-content;
+  padding: var(--sp-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-overlay);
+}
+
+dialog::backdrop {
+  background: var(--overlay-dialog);
+  backdrop-filter: blur(2px);
+}
+
+.dialog-title {
+  font-size: var(--fs-h2);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+  margin-bottom: var(--sp-4);
+}
+
+dialog .field:last-of-type {
+  margin-bottom: var(--sp-4);
+}
+
+dialog .btn-row {
+  justify-content: flex-end;
+  margin-top: var(--sp-4);
+}
+
+/* ── 通知 ──
+ * 操作的瞬时结果：右下角堆叠、按严重度着色、可关闭、悬停暂停自动关闭。 */
+.toast-region {
+  position: fixed;
+  right: var(--sp-5);
+  bottom: var(--sp-5);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--sp-2);
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  max-width: 360px;
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--elevated);
+  color: var(--text);
+  box-shadow: var(--shadow-overlay);
+  font-size: var(--fs-body);
+  pointer-events: auto;
+}
+
+.toast-icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+.toast-info .toast-icon {
+  color: var(--accent);
+}
+
+.toast-success .toast-icon {
+  color: var(--green);
+}
+
+.toast-error {
+  border-color: var(--red);
+}
+
+.toast-error .toast-icon {
+  color: var(--red);
+}
+
+.toast-message {
+  overflow-wrap: anywhere;
+}
+
+.toast-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.toast-close:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.toast-enter-active,
+.toast-leave-active {
+  transition:
+    opacity var(--t-med),
+    transform var(--t-med);
+}
+
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+/* ── 可点击徽章（水控板重读入口）：与静态徽标同形，交互态齐全 ── */
+button.badge {
+  cursor: pointer;
+  border: 1px solid transparent;
+  font-family: var(--font-ui);
+  transition:
+    background var(--t-fast),
+    color var(--t-fast);
+}
+
+button.badge:hover {
+  filter: brightness(1.25);
+}
+
+button.badge:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
