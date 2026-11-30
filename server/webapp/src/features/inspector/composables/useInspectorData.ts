@@ -3,7 +3,7 @@ import { api } from '@/api'
 import { outcomeText, problemText } from '@/shared/outcome'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toast'
-import { boundsOf, parseTree, type NodeBounds, type UiNode } from './tree'
+import { boundsOf, parseTree, type NodeBounds, type UiNode } from '../utils/tree'
 
 /**
  * 界面检视的数据面：截图、界面树，以及操作后的自动重取。

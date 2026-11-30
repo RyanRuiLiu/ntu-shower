@@ -2,7 +2,7 @@
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { copyText } from '@/composables/copyText'
-import { childMapOf, boundsOf, matchesSearch, parseSearch, shortClass, type UiNode } from '../composables/tree'
+import { childMapOf, boundsOf, matchesSearch, parseSearch, shortClass, type UiNode } from '../utils/tree'
 
 /**
  * 界面节点树：折叠展开、前缀搜索、键盘导航、面包屑与右键菜单。

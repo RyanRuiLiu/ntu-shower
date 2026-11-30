@@ -5,7 +5,7 @@ import { confirmModal, promptModal } from '@/stores/modal'
 import { problemText } from '@/shared/outcome'
 import { useToastStore } from '@/stores/toast'
 import { api } from '@/api'
-import { fmtMs, fmtSize } from '../format'
+import { fmtMs, fmtSize } from '../utils/format'
 
 /**
  * 音频素材库：素材状态（ffmpeg/数字/单位）、素材表（试听/改名/删除）与上传。

@@ -18,7 +18,7 @@ import AssetPanel from '../components/AssetPanel.vue'
 import DeliveryPanel from '../components/DeliveryPanel.vue'
 import RuleEditor from '../components/RuleEditor.vue'
 import RuleListPanel from '../components/RuleListPanel.vue'
-import { playResolved } from '../preview'
+import { playResolved } from '../utils/preview'
 
 /**
  * 语音播报：固定音频素材库 + 自定义分段规则。

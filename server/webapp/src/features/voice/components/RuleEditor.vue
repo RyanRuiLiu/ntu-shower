@@ -15,9 +15,9 @@ import { WEEKDAY_LABELS } from '@/shared/weekdays'
 import { useToastStore } from '@/stores/toast'
 import { api } from '@/api'
 import DeviceScopeEditor from '@/components/DeviceScopeEditor.vue'
-import { fmtMs } from '../format'
-import { buildVoiceRulePayload, readCertLines } from '../ruleForm'
-import { playResolved, stopPreview } from '../preview'
+import { fmtMs } from '../utils/format'
+import { buildVoiceRulePayload, readCertLines } from '../utils/ruleForm'
+import { playResolved, stopPreview } from '../utils/preview'
 
 /**
  * 语音规则编辑器：设备作用域、学号（通配/排除）、事件勾选、生效时段、

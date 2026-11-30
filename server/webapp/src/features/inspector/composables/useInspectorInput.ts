@@ -7,7 +7,7 @@ import { confirmModal } from '@/stores/modal'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toast'
 import type { ScreenGesture } from '../components/DeviceScreen.vue'
-import { isAsciiOnly } from './keys'
+import { isAsciiOnly } from '../utils/keys'
 
 /** 手势到触摸载荷的映射：长按是起点等于终点的滑动，设备端按有无终点分派。 */
 export function touchBodyOf(gesture: ScreenGesture): UiTouchRequest {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { Loader2 } from 'lucide-vue-next'
-import type { NodeBounds } from '../composables/tree'
+import type { NodeBounds } from '../utils/tree'
 
 
 /**
