@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { nextTick, ref, useTemplateRef, watch } from 'vue'
-import { resolveModal, useModalState } from '@/stores/modal'
+import { resolveModal, useModalStore } from '@/stores/modal'
 
 /**
  * 全局模态：confirm（双按钮）与 prompt（带单行输入）。
  * 焦点先落输入框或确认键，Esc 取消，Enter 提交；校验不过不关。
  */
-const modal = useModalState()
+const modal = useModalStore()
 const input = ref('')
 const inputError = ref('')
 const box = useTemplateRef<HTMLDialogElement>('box')
+const confirmButton = useTemplateRef<HTMLButtonElement>('confirmButton')
 
 watch(
   () => modal.current,
@@ -20,7 +21,7 @@ watch(
       await nextTick()
       box.value?.showModal()
       await nextTick()
-      ;(req.input ? (document.getElementById('modalInput') as HTMLElement | null) : (box.value?.querySelector('button.btn') as HTMLElement | null))?.focus()
+      ;(req.input ? (document.getElementById('modalInput') as HTMLElement | null) : confirmButton.value)?.focus()
       return
     }
     box.value?.close()
@@ -101,6 +102,7 @@ function cancel() {
         取消
       </button>
       <button
+        ref="confirmButton"
         type="button"
         class="btn"
         :class="{ 'btn-danger': modal.current?.danger }"

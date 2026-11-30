@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { useEventListener, useIntervalFn } from '@vueuse/core'
+import { useEventListener } from '@vueuse/core'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import DeviceInfoPanel from '@/components/DeviceInfoPanel.vue'
+import { useServerNow } from '@/composables/useServerNow'
 import { COPY } from '@/shared/copy'
-import { fmtServerTimeNow } from '@/shared/time'
+import { fmtTime } from '@/shared/time'
 import { useDevicesStore } from '@/stores/devices'
 import { useSessionStore } from '@/stores/session'
 import { useStreamStore } from '@/stores/stream'
@@ -51,10 +52,8 @@ useEventListener(
   { passive: false },
 )
 
-const clock = ref(fmtServerTimeNow())
-useIntervalFn(() => {
-  clock.value = fmtServerTimeNow()
-}, 1000)
+const now = useServerNow()
+const clock = computed(() => fmtTime(now.value))
 
 // ── 设备信息浮层 ──
 // 「设备信息」是按钮而不是常驻显示：里面是排障时才看的字段。点按钮开合，

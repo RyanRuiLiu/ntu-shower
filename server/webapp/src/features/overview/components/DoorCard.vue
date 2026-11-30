@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { DoorView } from '@/api/types'
-import { serverNowMs } from '@/api/client'
+import { useServerNow } from '@/composables/useServerNow'
 import { PLACEHOLDER } from '@/shared/constants'
 import { fmtDateTime, fmtDuration, fmtTime } from '@/shared/time'
 import { useToastStore } from '@/stores/toast'
@@ -67,11 +67,7 @@ const water = useWaterStore()
 const toast = useToastStore()
 
 /** 每秒跳动的"服务端此刻"：时长都从它推导，不用浏览器时钟。 */
-const now = ref(serverNowMs())
-const timer = window.setInterval(() => {
-  now.value = serverNowMs()
-}, 1000)
-onUnmounted(() => window.clearInterval(timer))
+const now = useServerNow()
 
 const occupied = computed(() => OCCUPIED.has(props.door.state))
 const fields = computed(() => FIELDS[props.door.state] ?? [])

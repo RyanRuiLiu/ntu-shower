@@ -22,10 +22,6 @@ export function fmtTime(value: string | number | null | undefined): string {
 }
 
 /** 服务端此刻的 `HH:MM:SS`。单独给入口，避免调用方顺手拼成本机时间。 */
-export function fmtServerTimeNow(): string {
-  return fmtTime(serverNowMs())
-}
-
 /** 时刻 → `MM-DD HH:MM:SS`；只用于现态面板，表格历史记录一律用 `fmtFullDateTime`。 */
 export function fmtDateTime(value: string | number | null | undefined): string {
   const at = parse(value)
@@ -51,10 +47,10 @@ export function fmtDuration(seconds: number): string {
 }
 
 /** 从开机时刻算"已运行多久"，给到分钟。面板是点开扫一眼的东西，秒级跳动没有意义。 */
-export function fmtUptime(bootedAt: string | null | undefined): string {
+export function fmtUptime(bootedAt: string | null | undefined, nowMs = serverNowMs()): string {
   const at = parse(bootedAt)
   if (!at) return PLACEHOLDER
-  const total = Math.max(0, Math.floor((serverNowMs() - at.getTime()) / 1000))
+  const total = Math.max(0, Math.floor((nowMs - at.getTime()) / 1000))
   const days = Math.floor(total / 86400)
   const hours = Math.floor((total % 86400) / 3600)
   const minutes = Math.floor((total % 3600) / 60)
@@ -68,8 +64,8 @@ export function fmtUptime(bootedAt: string | null | undefined): string {
  * （服务端 `core/device_clock.py`），所以设备此刻 = 服务端此刻 − 偏差。
  * 用服务端此刻推算而不是设备报来的原值：原值只在那一帧到达时有效。
  */
-export function deviceNowMs(skewSeconds: number | null | undefined): number {
-  return serverNowMs() - (Number(skewSeconds) || 0) * 1000
+export function deviceNowMs(skewSeconds: number | null | undefined, nowMs = serverNowMs()): number {
+  return nowMs - (Number(skewSeconds) || 0) * 1000
 }
 
 /**

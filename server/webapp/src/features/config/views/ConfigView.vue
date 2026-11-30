@@ -350,12 +350,7 @@ loadCatalog()
             {{ NEED_DEVICE }}
           </div>
           <template v-else>
-            <div
-              v-for="item in sections"
-              v-show="item.key === section"
-              :key="item.key"
-              class="cfg-grid"
-            >
+            <div class="cfg-grid">
               <section
                 v-for="group in cardGroups"
                 :key="group.key"

@@ -3,11 +3,11 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import type { JobsStatus, ScheduledAction } from '@/api/types'
 import { api } from '@/api'
 import { deviceCell } from '@/composables/useDeviceCells'
+import { useServerNow } from '@/composables/useServerNow'
 import { esc } from '@/shared/dom'
 import { PLACEHOLDER } from '@/shared/constants'
 import { problemText } from '@/shared/outcome'
 import { fmtDateTime, fmtDuration, fmtFullDateTime } from '@/shared/time'
-import { serverNowMs } from '@/api/client'
 
 /**
  * 后台任务看板：四个任务各一段（开关与名单、下次执行倒计时、每条在等的动作明细）；
@@ -20,7 +20,7 @@ const status = ref<JobsStatus | null>(null)
 const loadError = ref('')
 const loading = ref(true)
 /** 每秒跳动的服务端此刻：倒计时与"到点执行中"的判定都从它推导。 */
-const now = ref(serverNowMs())
+const now = useServerNow()
 
 const OVERVIEW_COPY = {
   empty: '当前没有设备在今晚延长服务中',
@@ -57,15 +57,11 @@ async function reload() {
   }
 }
 
-const tick = window.setInterval(() => {
-  now.value = serverNowMs()
-}, 1000)
 const poll = window.setInterval(reload, 30_000)
 onMounted(() => {
   void reload()
 })
 onUnmounted(() => {
-  window.clearInterval(tick)
   window.clearInterval(poll)
 })
 

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { useIntervalFn } from '@vueuse/core'
 import { RefreshCw } from 'lucide-vue-next'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
+import { useServerNow } from '@/composables/useServerNow'
 import { PLACEHOLDER } from '@/shared/constants'
-import { deviceNowMs, fmtDateTime, fmtSkew, fmtUptime, serverNowMs } from '@/shared/time'
+import { deviceNowMs, fmtDateTime, fmtSkew, fmtUptime } from '@/shared/time'
 import { useDevicesStore } from '@/stores/devices'
 import { WATER_COPY } from '@/features/water/copy'
 import { useWaterStore } from '@/stores/water'
@@ -23,10 +23,7 @@ const devices = useDevicesStore()
 const water = useWaterStore()
 
 /** 每秒跳动的服务端此刻：已运行与设备时间都从它推导。 */
-const now = ref(serverNowMs())
-useIntervalFn(() => {
-  now.value = serverNowMs()
-}, 1000)
+const now = useServerNow()
 
 const caps = computed(() => devices.currentRuntime?.capabilities ?? [])
 
@@ -65,11 +62,11 @@ const tailRows = computed<Row[]>(() => {
 
 /* 两个会自己走的值：只更新各自的文本，不重算整份行表 */
 const uptimeText = computed(() =>
-  devices.currentRuntime ? fmtUptime(devices.currentRuntime.booted_at) : PLACEHOLDER,
+  devices.currentRuntime ? fmtUptime(devices.currentRuntime.booted_at, now.value) : PLACEHOLDER,
 )
 const deviceTimeText = computed(() => {
   const diag = devices.currentRuntime
-  return diag ? `${fmtDateTime(deviceNowMs(diag.clock_skew_s))}（${fmtSkew(diag.clock_skew_s)}）` : PLACEHOLDER
+  return diag ? `${fmtDateTime(deviceNowMs(diag.clock_skew_s, now.value))}（${fmtSkew(diag.clock_skew_s)}）` : PLACEHOLDER
 })
 
 /** 水控板行：只显示板信息与应用范围，不展示板自报门数；未读到给状态一行。 */
