@@ -1,6 +1,6 @@
 /** 跨视图同义单元格：「设备」列与不透明标识，全站一种外观。 */
-import { esc } from './dom'
-import { PLACEHOLDER } from './constants'
+import { esc } from '@/shared/dom'
+import { PLACEHOLDER } from '@/shared/constants'
 import { useDevicesStore } from '@/stores/devices'
 
 /** 设备显示名（纯文本）：名称缺失回退设备 ID；HTML 单元格由它派生。 */

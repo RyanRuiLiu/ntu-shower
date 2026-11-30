@@ -6,7 +6,7 @@ import { PLACEHOLDER } from '@/shared/constants'
 import { deviceNowMs, fmtDateTime, fmtSkew, fmtUptime, serverNowMs } from '@/shared/time'
 import { useDevicesStore } from '@/stores/devices'
 import { WATER_COPY } from '@/features/water/copy'
-import { useWaterStore } from '@/features/water/store'
+import { useWaterStore } from '@/stores/water'
 
 /**
  * 设备信息浮层：当前设备是谁、能不能收命令、排障要拿去搜日志的那几项。

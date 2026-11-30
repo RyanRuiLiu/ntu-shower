@@ -11,7 +11,7 @@
  * - 表格动作列：必须带表头并以 col-actions 收窄，且不固定（sticky 会盖住数据列）。
  * - 按钮组件体系：动作按钮复用 .btn；按组件登记的非动作按钮单列。
  * - 表格时刻：历史记录一律带年份（fmtFullDateTime）。
- * - 设备名与学号：跨视图同义，只允许 shared/cells 一份实现。
+ * - 设备名与学号：跨视图同义，只允许 composables/useDeviceCells 一份实现。
  */
 
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -115,7 +115,7 @@ describe('组件体系契约', () => {
     expect(offenders).toEqual([])
   })
 
-  it('设备名与学号只有 shared/cells 一份实现', () => {
+  it('设备名与学号只有 composables/useDeviceCells 一份实现', () => {
     const offenders: string[] = []
     for (const { file, text } of sources('.vue')) {
       if (/\bfunction deviceCell\b|\bconst deviceCell\b|\bfunction deviceName\b|\bconst deviceName\b/.test(text)) {
@@ -124,7 +124,7 @@ describe('组件体系契约', () => {
       if (/mono\([^)\n]*\bcert_no\b/.test(text)) offenders.push(`${file}: 学号请用 codeCell`)
     }
     for (const { file, text } of sources('.ts')) {
-      if (file.replace(/\\/g, '/').includes('shared/cells')) continue
+      if (file.replace(/\\/g, '/').includes('composables/useDeviceCells')) continue
       if (/\bfunction deviceCell\b|\bconst deviceCell\b|\bfunction deviceName\b|\bconst deviceName\b/.test(text)) {
         offenders.push(`${file}: 本地重定义设备单元格`)
       }
@@ -147,7 +147,7 @@ describe('跨面钉子', () => {
   })
 
   it('看板按 ScheduledAction.job 分组（字段改名时前端漏改的表现是四个任务段永远为空）', () => {
-    const board = readFileSync(join(SRC, 'features/overview/TaskBoard.vue'), 'utf-8')
+    const board = readFileSync(join(SRC, 'features/overview/components/JobsBoard.vue'), 'utf-8')
     expect(board).toContain('row.job')
     expect(board).not.toContain('row.task')
   })

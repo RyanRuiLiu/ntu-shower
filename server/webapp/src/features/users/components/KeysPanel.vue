@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import type { KeyView, ScopeOption } from '@/api/types'
 import DeviceScopeEditor from '@/shared/DeviceScopeEditor.vue'
-import { confirmModal } from '@/shared/modal'
+import { confirmModal } from '@/stores/modal'
 import { problemText } from '@/shared/outcome'
 
 import { useToastStore } from '@/stores/toast'

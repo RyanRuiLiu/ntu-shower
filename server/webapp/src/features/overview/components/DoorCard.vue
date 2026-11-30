@@ -6,7 +6,7 @@ import { PLACEHOLDER } from '@/shared/constants'
 import { fmtDateTime, fmtDuration, fmtTime } from '@/shared/time'
 import { useToastStore } from '@/stores/toast'
 import { useSessionStore } from '@/stores/session'
-import { useWaterStore } from '@/features/water/store'
+import { useWaterStore } from '@/stores/water'
 import {
   WATER_COPY,
   canAuthorize,

@@ -13,6 +13,7 @@
 - **服务端入口改为应用工厂**：`app.main:create_app --factory` 默认挂载 `webapp/dist`；只提供 API 时用 `app.main:create_api_app --factory`，服务端测试与前端开发不再依赖前端构建产物。
 - **服务端模块与文件命名标准化**：模块包改为单数（`device`/`door`/`session`/`job`），`auth` 移入 `modules/`，审计中间件与保留任务移入 `infrastructure/`；持久化模型拆分；统一检索动词、校验函数、审计路由函数与配置单位，导入全部绝对化。
 - **OpenAPI 契约命名标准化（BREAKING CHANGE）**：所有操作使用显式 `resource_action` operationId；响应模型按 `View`/`Result`/`Row`/`Request` 后缀统一；协议 schema 的 `$id` 改为仓库 raw URL。外部客户端需重新生成。
+- **网页端结构标准化**：路由视图改为 `features/<feature>/views/*View.vue`，feature 组件进 `components/`，检视页纯函数进 `composables/`；全部 Pinia store 集中到 `stores/`；`TaskBoard` 改为 `JobsBoard`；概览样式回到 feature；API 类型全部取自 OpenAPI。
 - **网页管理台整体重写为 Vue 3 单页（ADR-0026）**：`server/webapp/` 新树（Vue 3 `<script setup>` + Vite + TypeScript strict + Pinia + vue-router + openapi-fetch），概览、设备、界面检视、配置、语音播报、用户、发布、审计八类视图全部重写并逐状态验证；交互口径统一（操作结果走全局通知、进行中由按钮自身表达、长输出就地表内滚、工具型页全出血布局）；设计令牌以 GitHub 深色为基底，状态词与产品词严格对齐 ADR-0025。构建产物 `dist/` 由服务端托管在根路径，运行镜像多阶段构建中生成（node 段 digest 钉版）；缓存协商（静态 no-cache、API no-store）不变。
 - **契约生成链换轨**：网页端接口类型改由 `protocol/openapi.json`（`tools.export_openapi` 导出，pytest 守应用一致）经 `npm run openapi` 生成 `src/api/schema.d.ts`（CI web job 重新生成对账）；`sync_contracts.py` 不再产出 `server/web/core/contract.js`。
 - **门禁随代码迁移**：CI web job 与 `scripts/check.sh` 改跑 webapp 的 eslint + stylelint（令牌纪律）+ vitest（纯函数单测：节点树解析/搜索前缀、时间与字节换算、命令结果呈现）+ `npm run build`（含 vue-tsc）；dependabot 与 stale-terminology 扫描根同步指向 webapp。

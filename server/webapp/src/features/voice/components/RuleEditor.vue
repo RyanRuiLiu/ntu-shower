@@ -14,8 +14,8 @@ import { problemText } from '@/shared/outcome'
 import { useToastStore } from '@/stores/toast'
 import { api } from '@/api'
 import DeviceScopeEditor from '@/shared/DeviceScopeEditor.vue'
-import { fmtMs } from './format'
-import { playResolved, stopPreview } from './preview'
+import { fmtMs } from '../format'
+import { playResolved, stopPreview } from '../preview'
 
 /**
  * 语音规则编辑器：设备作用域、学号（通配/排除）、事件勾选、生效时段、

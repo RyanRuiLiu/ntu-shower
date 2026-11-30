@@ -2,13 +2,13 @@
 import { onMounted, ref } from 'vue'
 import { api } from '@/api'
 import type { ScopeOption, UserView } from '@/api/types'
-import { confirmModal } from '@/shared/modal'
+import { confirmModal } from '@/stores/modal'
 import { problemText } from '@/shared/outcome'
 import StateViews from '@/shared/StateViews.vue'
 import { fmtFullDateTime } from '@/shared/time'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toast'
-import KeysPanel from './KeysPanel.vue'
+import KeysPanel from '../components/KeysPanel.vue'
 
 /**
  * 用户：谁可以用这个系统、有什么权限、对哪些设备。

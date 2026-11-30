@@ -5,7 +5,7 @@ import type { CommandOutcome } from '@/api/types'
 import { NEED_DEVICE } from '@/shared/copy'
 import { outcomeText, problemText } from '@/shared/outcome'
 import { useDevicesStore } from '@/stores/devices'
-import { WATER_COPY } from './copy'
+import { WATER_COPY } from '@/features/water/copy'
 
 /** 一块板的状态：waterList 板信息 + F4 B1 配置 + 截断到喷头数的门状态。 */
 export interface WaterDoorStatus {

@@ -4,12 +4,12 @@ import { api } from '@/api'
 
 import type { ConfigSpecView, ConfigValue } from '@/api/types'
 import { NEED_DEVICE } from '@/shared/copy'
-import { confirmModal } from '@/shared/modal'
+import { confirmModal } from '@/stores/modal'
 import { problemText } from '@/shared/outcome'
 import StateViews from '@/shared/StateViews.vue'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toast'
-import ConfigControl from './ConfigControl.vue'
+import ConfigControl from '../components/ConfigControl.vue'
 
 /**
  * 配置：全局为主、设备覆盖为辅的设置继承模式。

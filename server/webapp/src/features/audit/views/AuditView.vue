@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import type { CommandAuditRecord, JobRun, OtaInstallRow } from '@/api/types'
 import { api } from '@/api'
-import { deviceCell, codeCell } from '@/shared/cells'
+import { deviceCell, codeCell } from '@/composables/useDeviceCells'
 import { esc } from '@/shared/dom'
 import { PLACEHOLDER } from '@/shared/constants'
 import { problemText, statusLabel } from '@/shared/outcome'

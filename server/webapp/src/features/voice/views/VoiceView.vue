@@ -14,11 +14,11 @@ import StateViews from '@/shared/StateViews.vue'
 import { useDevicesStore } from '@/stores/devices'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
-import AssetPanel from './AssetPanel.vue'
-import DeliveryPanel from './DeliveryPanel.vue'
-import RuleEditor from './RuleEditor.vue'
-import RuleListPanel from './RuleListPanel.vue'
-import { playResolved } from './preview'
+import AssetPanel from '../components/AssetPanel.vue'
+import DeliveryPanel from '../components/DeliveryPanel.vue'
+import RuleEditor from '../components/RuleEditor.vue'
+import RuleListPanel from '../components/RuleListPanel.vue'
+import { playResolved } from '../preview'
 
 /**
  * 语音播报：固定音频素材库 + 自定义分段规则。

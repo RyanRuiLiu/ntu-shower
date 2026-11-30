@@ -8,7 +8,6 @@ import './styles/tokens.css'
 import './styles/base.css'
 import './styles/layout.css'
 import './styles/components.css'
-import './styles/overview.css'
 
 const app = createApp(App)
 app.use(createPinia())

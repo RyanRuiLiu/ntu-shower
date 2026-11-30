@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
-import { childMapOf, boundsOf, matchesSearch, parseSearch, shortClass, type UiNode } from './tree'
+import { childMapOf, boundsOf, matchesSearch, parseSearch, shortClass, type UiNode } from '../composables/tree'
 import { useToastStore } from '@/stores/toast'
 
 /**

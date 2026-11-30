@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { VoiceDeliveryView, VoiceEventView } from '@/api/types'
 import { fmtFullDateTime } from '@/shared/time'
-import { deviceName } from '@/shared/cells'
+import { deviceName } from '@/composables/useDeviceCells'
 import { OUTCOME_BADGE, statusLabel } from '@/shared/outcome'
-import { fmtMs } from './format'
+import { fmtMs } from '../format'
 
 /**
  * 最近推送：一次播报投递的事件、设备、分段摘要与执行结果。

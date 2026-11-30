@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { boundsOf, type UiNode } from './tree'
+import { boundsOf, type UiNode } from '../composables/tree'
 
 /** 选中节点的属性：结构固定、高度固定，选择变化不推动周围布局。 */
 const props = defineProps<{ node: UiNode | null }>()

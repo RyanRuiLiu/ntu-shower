@@ -3,13 +3,8 @@ import type { components } from './schema'
 
 export type DoorView = components['schemas']['DoorView']
 
-/** 设备命令结果：对齐 device.command_result（data 按命令而异，保持开放）。 */
-export interface CommandOutcome {
-  status: string
-  reason_code?: string
-  terminal_message?: string
-  data?: Record<string, unknown> | null
-}
+/** 设备命令结果：取自 OpenAPI 组件；可空字段保留为可选，避免前端伪造默认值。 */
+export type CommandOutcome = Partial<components['schemas']['CommandOutcome']> & { status: string }
 
 export type DeviceRecord = components['schemas']['DeviceRecord']
 export type DeviceListItem = components['schemas']['DeviceListItem']
@@ -27,13 +22,7 @@ export type ScheduledAction = components['schemas']['ScheduledAction']
 /** 界面检视：按键与注入通道取请求模型的闭集，不手抄。 */
 export type UiKey = components['schemas']['DeviceUiKeyRequest']['key']
 export type UiInputChannel = components['schemas']['DeviceUiTextRequest']['channel']
-export interface UiTouchRequest {
-  x: number
-  y: number
-  to_x?: number | null
-  to_y?: number | null
-  duration_ms?: number | null
-}
+export type UiTouchRequest = components['schemas']['DeviceUiTouchRequest']
 
 /** 配置：控件形态、归属与读模型全部取自登记表下发，前端不另抄键表。 */
 export type ConfigKind = components['schemas']['ConfigKind']

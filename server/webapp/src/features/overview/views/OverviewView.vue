@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import DoorCard from './DoorCard.vue'
-import TaskBoard from './TaskBoard.vue'
-import SessionActions from './SessionActions.vue'
+import DoorCard from '../components/DoorCard.vue'
+import JobsBoard from '../components/JobsBoard.vue'
+import SessionActions from '../components/SessionActions.vue'
 import EmptyState from '@/shared/EmptyState.vue'
 import StateViews from '@/shared/StateViews.vue'
 import { useDoorsStore } from '@/stores/doors'
 import { useSessionStore } from '@/stores/session'
+import '../overview.css'
 
 /**
  * 概览：喷头状态的公开展示面（KPI 六格 + 喷头卡片墙）。
@@ -90,7 +91,7 @@ function retry() {
 
       <SessionActions v-if="session.active" />
 
-      <TaskBoard v-if="session.active" />
+      <JobsBoard v-if="session.active" />
     </StateViews>
   </div>
 </template>

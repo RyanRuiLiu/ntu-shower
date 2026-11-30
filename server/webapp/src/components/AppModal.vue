@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, useTemplateRef, watch } from 'vue'
-import { resolveModal, useModalState } from '@/shared/modal'
+import { resolveModal, useModalState } from '@/stores/modal'
 
 /**
  * 全局模态：confirm（双按钮）与 prompt（带单行输入）。

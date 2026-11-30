@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { VoiceEventView, VoiceRuleView } from '@/api/types'
-import { confirmModal, promptModal } from '@/shared/modal'
+import { confirmModal, promptModal } from '@/stores/modal'
 import { problemText } from '@/shared/outcome'
-import { deviceName } from '@/shared/cells'
+import { deviceName } from '@/composables/useDeviceCells'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toast'
 import { api } from '@/api'

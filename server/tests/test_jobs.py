@@ -71,7 +71,14 @@ def test_frontend_groups_scheduled_rows_by_the_job_field() -> None:
     永远显示"当前没有排定的动作"——静默且无人报错，这里钉住消费的字段名。
     """
     source = (
-        Path(__file__).resolve().parents[2] / "server" / "webapp" / "src" / "features" / "overview" / "TaskBoard.vue"
+        Path(__file__).resolve().parents[2]
+        / "server"
+        / "webapp"
+        / "src"
+        / "features"
+        / "overview"
+        / "components"
+        / "JobsBoard.vue"
     ).read_text(encoding="utf-8")
     assert "row.job" in source
     assert "row.task" not in source

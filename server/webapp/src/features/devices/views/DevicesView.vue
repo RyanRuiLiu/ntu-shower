@@ -2,14 +2,15 @@
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api'
 import { COPY, NEED_DEVICE, REBOOT_CONFIRM } from '@/shared/copy'
-import { confirmModal, promptModal } from '@/shared/modal'
+import { confirmModal, promptModal } from '@/stores/modal'
 import { ArrowDown, ArrowUp } from 'lucide-vue-next'
 import { fmtFullDateTime } from '@/shared/time'
 import { serverNowMs } from '@/api/client'
 import { outcomeText, problemText } from '@/shared/outcome'
 import StateViews from '@/shared/StateViews.vue'
 import { HOLD_COPY } from '@/features/hold/copy'
-import { useHold } from '@/features/hold/hold'
+import { storeToRefs } from 'pinia'
+import { useHoldStore } from '@/stores/hold'
 import { PLACEHOLDER } from '@/shared/constants'
 import { useDevicesStore } from '@/stores/devices'
 import { useSessionStore } from '@/stores/session'
@@ -24,8 +25,8 @@ import { useToastStore } from '@/stores/toast'
 const devices = useDevicesStore()
 const session = useSessionStore()
 const toast = useToastStore()
-const hold = useHold()
-const { working: holdWorking } = hold
+const hold = useHoldStore()
+const { working: holdWorking } = storeToRefs(hold)
 
 /** 维护动作互斥：任一进行中整组禁用，进行中的那个换标签。 */
 const maintBusy = ref('')
@@ -255,7 +256,7 @@ async function doAppRestart() {
 }
 
 async function doReboot() {
-  if (hold.locksPowerRewrite()) {
+  if (hold.locksPowerRewrite) {
     toast.show(HOLD_COPY.lock, 'error')
     return
   }
@@ -272,7 +273,7 @@ async function doReboot() {
 }
 
 async function onClockSet() {
-  if (hold.locksPowerRewrite()) {
+  if (hold.locksPowerRewrite) {
     toast.show(HOLD_COPY.lock, 'error')
     return
   }
@@ -299,7 +300,7 @@ async function onClockSet() {
 }
 
 async function onBathRestart() {
-  if (hold.locksPowerRewrite()) {
+  if (hold.locksPowerRewrite) {
     toast.show(HOLD_COPY.lock, 'error')
     return
   }
@@ -464,8 +465,8 @@ const currentLabel = computed(() => {
   return device ? device.name || device.device_id : '未选择设备'
 })
 
-const holdStatusLine = computed(() => hold.statusLine())
-const holdButtonText = computed(() => hold.buttonText())
+const holdStatusLine = computed(() => hold.statusLine)
+const holdButtonText = computed(() => hold.buttonText)
 
 /** 挂载即装载一次；切设备：命令、名单、桥全部回到"新设备的未操作态"。
  *  日志不随进入/切设备自动读取——设备上没有上送记录时每次都会撞出一次提示；

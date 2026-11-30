@@ -8,7 +8,7 @@ import { useDevicesStore } from '@/stores/devices'
 import { useDoorsStore } from '@/stores/doors'
 import { useSessionStore } from '@/stores/session'
 import { useStreamStore } from '@/stores/stream'
-import { useWaterStore } from '@/features/water/store'
+import { useWaterStore } from '@/stores/water'
 import { NAV_GROUPS } from '@/router'
 
 const emit = defineEmits<{ login: [] }>()

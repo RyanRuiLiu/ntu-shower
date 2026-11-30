@@ -2,7 +2,7 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import type { JobsStatus, ScheduledAction } from '@/api/types'
 import { api } from '@/api'
-import { deviceCell } from '@/shared/cells'
+import { deviceCell } from '@/composables/useDeviceCells'
 import { esc } from '@/shared/dom'
 import { PLACEHOLDER } from '@/shared/constants'
 import { problemText } from '@/shared/outcome'
@@ -80,16 +80,16 @@ function chainOf(row: ScheduledAction): string {
 
 function holdFlags(hold: JobsStatus['holds'][number]): string {
   if (hold.state !== 'applied') {
-    return `<span class="task-flag no">${esc(OVERVIEW_COPY.pending(hold.state))}</span>`
+    return `<span class="job-flag no">${esc(OVERVIEW_COPY.pending(hold.state))}</span>`
   }
   const flags = [
     { ok: hold.past_close, ...OVERVIEW_COPY.pastClose },
     { ok: hold.idle, ...OVERVIEW_COPY.idle },
   ]
-    .map(({ ok, yes, no }) => `<span class="task-flag ${ok ? 'ok' : 'no'}">${esc(ok ? yes : no)}</span>`)
+    .map(({ ok, yes, no }) => `<span class="job-flag ${ok ? 'ok' : 'no'}">${esc(ok ? yes : no)}</span>`)
     .join('')
   const soon =
-    hold.past_close && hold.idle ? `<span class="task-flag ok">${esc(OVERVIEW_COPY.soon)}</span>` : ''
+    hold.past_close && hold.idle ? `<span class="job-flag ok">${esc(OVERVIEW_COPY.soon)}</span>` : ''
   return flags + soon
 }
 </script>
@@ -127,20 +127,20 @@ function holdFlags(hold: JobsStatus['holds'][number]): string {
         <div
           v-for="task in status.jobs"
           :key="task.key"
-          class="task-section"
+          class="job-section"
         >
-          <div class="task-head">
-            <span class="task-name">{{ task.title }}</span>
+          <div class="job-head">
+            <span class="job-name">{{ task.title }}</span>
             <span
               class="badge"
               :class="task.enabled ? 'badge-green' : ''"
             >
               {{ task.enabled ? '启用' : '停用' }}
             </span>
-            <span class="task-meta">名单 {{ task.students_count }} 人</span>
+            <span class="job-meta">名单 {{ task.students_count }} 人</span>
             <span
               v-if="scheduledFor(status, task.key).length > 0"
-              class="task-next"
+              class="job-next"
             >
               下次执行
               {{ countdownText(scheduledFor(status, task.key).map((row) => row.at).sort()[0]) }}
@@ -150,24 +150,24 @@ function holdFlags(hold: JobsStatus['holds'][number]): string {
           <template v-if="task.key === 'power'">
             <div
               v-if="status.holds.length === 0"
-              class="task-hint"
+              class="job-hint"
             >
               {{ OVERVIEW_COPY.empty }}
             </div>
             <div
               v-for="hold in status.holds"
               :key="hold.device_id"
-              class="task-entry"
+              class="job-entry"
             >
-              <div class="task-line">
-                <span v-html="deviceCell(hold.device_id, 'task-dev')" />
+              <div class="job-line">
+                <span v-html="deviceCell(hold.device_id, 'job-dev')" />
                 <span class="muted">
                   {{ OVERVIEW_COPY.state(hold.state) }}（{{ OVERVIEW_COPY.source(hold.hold_source === 'manual') }}，{{
                     fmtDateTime(hold.hold_started_at)
                   }}）
                 </span>
               </div>
-              <div class="task-sub">
+              <div class="job-sub">
                 <span v-if="hold.state === 'applied'">
                   {{ OVERVIEW_COPY.resumeAt }} <span class="mono">{{ fmtFullDateTime(hold.resume_at) }}</span>
                 </span>
@@ -179,7 +179,7 @@ function holdFlags(hold: JobsStatus['holds'][number]): string {
               </div>
               <div
                 v-if="hold.pending.length > 0"
-                class="task-sub"
+                class="job-sub"
               >
                 {{ OVERVIEW_COPY.pendingReassign }} {{ hold.pending.length }} 人：{{
                   hold.pending.map((item) => `#${item.door_no} ${item.cert_no}`).join('  ')
@@ -191,24 +191,24 @@ function holdFlags(hold: JobsStatus['holds'][number]): string {
           <template v-else>
             <div
               v-if="scheduledFor(status, task.key).length === 0"
-              class="task-hint"
+              class="job-hint"
             >
               当前没有排定的动作
             </div>
             <div
               v-for="row in scheduledFor(status, task.key)"
               :key="row.session_id"
-              class="task-entry"
+              class="job-entry"
             >
-              <div class="task-line">
-                <span v-html="deviceCell(row.device_id, 'task-dev')" />
+              <div class="job-line">
+                <span v-html="deviceCell(row.device_id, 'job-dev')" />
                 <span>#{{ row.door_no }}</span>
                 <span class="mono">{{ row.cert_no || PLACEHOLDER }}</span>
-                <span class="task-at">下次动手 {{ fmtDateTime(row.at) }}</span>
+                <span class="job-at">下次动手 {{ fmtDateTime(row.at) }}</span>
               </div>
               <div
                 v-if="row.run_started_at"
-                class="task-sub"
+                class="job-sub"
                 v-html="chainOf(row)"
               />
             </div>
@@ -221,13 +221,13 @@ function holdFlags(hold: JobsStatus['holds'][number]): string {
 </template>
 
 <style scoped>
-.task-section + .task-section {
+.job-section + .job-section {
   margin-top: var(--sp-4);
   padding-top: var(--sp-4);
   border-top: 1px solid var(--border);
 }
 
-.task-head {
+.job-head {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -235,44 +235,44 @@ function holdFlags(hold: JobsStatus['holds'][number]): string {
   margin-bottom: var(--sp-2);
 }
 
-.task-name {
+.job-name {
   font-weight: 600;
 }
 
-.task-meta,
-.task-next {
+.job-meta,
+.job-next {
   font-size: var(--fs-small);
   color: var(--muted);
 }
 
-.task-next .mono,
-.task-next {
+.job-next .mono,
+.job-next {
   font-variant-numeric: tabular-nums;
 }
 
-.task-entry {
+.job-entry {
   padding: var(--sp-2) 0;
   border-top: 1px dashed var(--border);
 }
 
-.task-line {
+.job-line {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
   gap: var(--sp-3);
 }
 
-.task-line .task-dev {
+.job-line .job-dev {
   font-weight: 600;
 }
 
-.task-at {
+.job-at {
   margin-left: auto;
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
 
-.task-sub {
+.job-sub {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -282,24 +282,24 @@ function holdFlags(hold: JobsStatus['holds'][number]): string {
   color: var(--dim);
 }
 
-.task-hint {
+.job-hint {
   color: var(--muted);
   font-size: var(--fs-small);
   padding: var(--sp-1) 0;
 }
 
-.task-flag {
+.job-flag {
   padding: 0 var(--sp-2);
   border-radius: var(--radius-pill);
   font-size: var(--fs-micro);
 }
 
-.task-flag.ok {
+.job-flag.ok {
   background: var(--green-bg);
   color: var(--green);
 }
 
-.task-flag.no {
+.job-flag.no {
   background: var(--gray-bg);
   color: var(--dim);
 }
