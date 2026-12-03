@@ -261,7 +261,7 @@ dependencies {
     // 系统 TLS 栈（API 19）没有 AEAD；Conscrypt 自带 BoringSSL，提供 TLS1.2 GCM/CHACHA20。
     implementation("org.conscrypt:conscrypt-android:2.5.3")
     // 格式规则集（ktlint 规则镜像）：import 顺序/空白等格式强制，与服务端 ruff format 对位
-    detektPlugins("dev.detekt:detekt-rules-ktlint-wrapper:2.0.0-alpha.6")
+    detektPlugins("dev.detekt:detekt-rules-ktlint-wrapper:2.0.0-alpha.7")
     testImplementation("junit:junit:4.13.2")
     // 本地单测使用真实 org.json 实现（android.jar 内为抛异常的桩）
     testImplementation("org.json:json:20260814")
