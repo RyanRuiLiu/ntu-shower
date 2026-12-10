@@ -56,7 +56,7 @@ class AdbBridge:
         self.recycled = False
 
     @classmethod
-    async def open(cls, device_id: str, generation: int, port: int, on_client: ClientHandler) -> "AdbBridge":
+    async def open(cls, device_id: str, generation: int, port: int, on_client: ClientHandler) -> AdbBridge:
         """建桥：绑定本机回环监听，成功后登记进注册表。
 
         失败一律抛出且不留半个桥：没进注册表的东西没人回收，因此这里保证要么

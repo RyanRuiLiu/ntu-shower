@@ -12,7 +12,7 @@ repos:
         name: semgrep SAST (p/python + p/security-audit)
         entry: semgrep scan --error --quiet
         language: python
-        additional_dependencies: ["semgrep==1.187.0"]
+        additional_dependencies: ["semgrep==1.189.0"]
         args: ["--config", "p/python", "--config", "p/security-audit", "server/app"]
         pass_filenames: false
         always_run: true
@@ -21,7 +21,7 @@ repos:
         name: semgrep project rules (.semgrep.yml)
         entry: semgrep scan --error --quiet
         language: python
-        additional_dependencies: ["semgrep==1.187.0"]
+        additional_dependencies: ["semgrep==1.189.0"]
         args: ["--config", ".semgrep.yml", "."]
         pass_filenames: false
         always_run: true

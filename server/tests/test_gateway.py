@@ -736,7 +736,7 @@ def test_device_log_upload_keeps_only_recent_per_kind(
 
 
 @contextmanager
-def _svc_session() -> "AbstractContextManager[Session]":
+def _svc_session() -> AbstractContextManager[Session]:
     """直调 service 层的短会话。"""
     from app.db.session import session_scope
 

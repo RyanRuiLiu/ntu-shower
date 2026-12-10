@@ -33,8 +33,8 @@
 
 ```bash
 cd server
-python3.13 -m venv .venv
-python3.13 -m pip install -r requirements-dev.txt
+python3.15 -m venv .venv
+python3.15 -m pip install -r requirements-dev.txt
 cp .env.example .env
 python -c "import secrets; print(secrets.token_urlsafe(32))"   # 填入 .env 的 SESSION_SECRET
 .venv/bin/alembic upgrade head                      # 首次运行先建 schema（Windows: .venv\Scripts\alembic.exe）
@@ -44,7 +44,7 @@ npm --prefix web run build                       # 管理台构建产物（首�
 # 只调 API、不做界面：uvicorn app.main:create_api_app --factory --reload --port 8000
 ```
 
-生产运行时为 Python 3.13；合并前必须在 Python 3.13 下通过质量门。`SESSION_SECRET` 留空时服务端拒绝启动；`web/dist` 缺失时完整界面组合同样拒绝启动。
+生产运行时为 Python 3.15.3；合并前必须在 Python 3.15 下通过质量门。`SESSION_SECRET` 留空时服务端拒绝启动；`web/dist` 缺失时完整界面组合同样拒绝启动。
 
 ### 设备端
 

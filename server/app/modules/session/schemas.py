@@ -5,7 +5,20 @@ problem+json 的 422。响应形状是命令结果（CommandOutcome，见 app.co
 不需要本文件另立一份。
 """
 
+from dataclasses import dataclass
+
 from pydantic import BaseModel, Field
+
+
+@dataclass(frozen=True)
+class SessionSettled:
+    """一次成功的结算（命令层）通知：设备与会话学号。
+
+    只用于跨域联动（power 取消该学号的 hold 重分配）；不是对外契约。
+    """
+
+    device_id: str
+    cert_no: str
 
 
 class AssignRequest(BaseModel):

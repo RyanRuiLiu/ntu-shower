@@ -44,7 +44,7 @@ _STATUS_DESCRIPTIONS: dict[int, str] = {
 }
 
 
-def problem_responses(*statuses: int) -> "dict[int | str, dict[str, Any]]":
+def problem_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
     """构建 OpenAPI responses 声明：错误响应一律 problem+json（RFC 9457）。
 
     FastAPI 对带校验参数的路由会自动生成 422 响应，形状是框架默认的

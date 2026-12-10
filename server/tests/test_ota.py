@@ -21,7 +21,7 @@ def ota_dir(fresh_db: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> P
     return Path(config_module.settings.ota_dir)
 
 
-def _db() -> "AbstractContextManager[Session]":
+def _db() -> AbstractContextManager[Session]:
     """持久化直调的短会话。"""
     from app.db.session import session_scope
 

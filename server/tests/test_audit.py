@@ -270,7 +270,7 @@ def test_store_body_replaces_oversize_payload() -> None:
 
 
 @contextmanager
-def _svc() -> "AbstractContextManager[Session]":
+def _svc() -> AbstractContextManager[Session]:
     """审计清理直调的短会话。"""
     from app.db.session import session_scope
 

@@ -2,7 +2,7 @@
 name = "ntu-shower-server"
 version = "0.8.21"
 description = "NTU 浴室系统服务端：设备网关 / 用户 API / 管理面 / OTA（FastAPI 模块化单体）"
-requires-python = ">=3.13"
+requires-python = ">=3.15"
 # 抽象依赖（兼容范围）。精确锁定版本见 requirements.txt——PyPA 标准分工：
 # pyproject 表达"能兼容什么"，requirements.txt 表达"生产上跑什么"。
 dependencies = [
@@ -21,7 +21,7 @@ dependencies = [
 
 [tool.ruff]
 line-length = 120
-target-version = "py313"
+target-version = "py315"
 src = ["app", "tests"]
 
 [tool.ruff.lint]
@@ -77,7 +77,7 @@ ban-relative-imports = "all"
 # ─────────────────────────────────────────────────────────────
 
 [tool.mypy]
-python_version = "3.13"
+python_version = "3.15"
 strict = true
 ignore_missing_imports = true
 

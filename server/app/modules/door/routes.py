@@ -56,7 +56,7 @@ async def stream(ws: WebSocket, device_id: str | None = None) -> None:
             if device_id is not None and not _mentions_device(message, device_id):
                 continue
             await ws.send_text(message)
-    except (WebSocketDisconnect, RuntimeError):
+    except WebSocketDisconnect, RuntimeError:
         # 客户端在推送途中消失：属正常结束，收尾走 finally
         pass
     finally:

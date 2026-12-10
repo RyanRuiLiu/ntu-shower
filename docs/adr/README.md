@@ -30,3 +30,4 @@
 | [ADR-0024](0024-power-hold.md) | 电源计划域——设备自报计划、hold 替代拨钟、对账与租约 | Accepted（第 4 条被 0025 取代） |
 | [ADR-0025](0025-single-arming-hold.md) | hold 单次布防——整夜覆盖，恢复写准（2026-11-21 事故的结构性修正） | Accepted |
 | [ADR-0026](0026-web-vite-vue.md) | 网页管理台重写为 Vue 3 单页 | Accepted |
+| [ADR-0027](0027-device-automation-serial.md) | 设备自动化单写边界——每设备串行执行器与分配在途租约 | Accepted |

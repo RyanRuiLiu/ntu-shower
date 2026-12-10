@@ -41,7 +41,7 @@ def parse_rfc3339(text: object) -> datetime | None:
 
     入参声明为 object 而非 str：设备上报的时间字段是未验证的 JSON 值，类型错误必须
     在这一层被吸收，而不是抛到调用栈上。`fromisoformat` 自 3.11 起原生解析 `Z` 后缀
-    （本仓库 requires-python >= 3.13），大写 `Z` 合法、小写按标准外形态拒绝——
+    （本仓库 requires-python >= 3.15），大写 `Z` 合法、小写按标准外形态拒绝——
     RFC 3339 的注记虽允许 `T`/`Z` 小写，本系统两端都只产大写，严格认一种。
     """
     if not isinstance(text, str) or not text:

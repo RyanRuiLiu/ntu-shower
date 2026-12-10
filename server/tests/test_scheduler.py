@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 from tests import device_link, door_link
 
 from app.contracts import CommandOutcome, DoorState
-from app.core import device_clock, outcomes, problems
+from app.core import device_automation, device_clock, outcomes, problems
 from app.core.clock import now_rfc3339, parse_rfc3339, rfc3339_ago, shift_rfc3339
 from app.core.problems import ApiProblemError, Problem
 from app.core.protocol import JsonObject
@@ -43,6 +43,12 @@ def _read_snapshots(device_id: str) -> list:
     """直读 _snapshots 的短会话包装：测试直调辅助。"""
     with session_scope() as session:
         return scheduler._snapshots(session, device_id, scheduler.DeviceCaps())
+
+
+def _queued(device_id: str) -> int:
+    """该设备在共享执行器里排队的任务数（执行器 worker 还没建时为 0）。"""
+    worker = device_automation._workers.get(device_id)
+    return 0 if worker is None else worker.queue.qsize()
 
 
 SCHEDULER_PATH = Path(scheduler.__file__)
@@ -290,7 +296,7 @@ def test_fire_skips_when_recheck_fails(monkeypatch: pytest.MonkeyPatch, fresh_db
         _prepare(monkeypatch, [])  # 会话没了
         scheduler._fire("dev-1", WAITING, scheduler.Trigger(JOB_RENEW_WAIT, delay_s=0.0, threshold_s=270))
 
-        assert scheduler._workers["dev-1"].queue.empty()
+        assert _queued("dev-1") == 0
 
     asyncio.run(body())
 
@@ -301,7 +307,7 @@ def test_fire_enqueues_a_settle(monkeypatch: pytest.MonkeyPatch, fresh_db: str) 
         _prepare(monkeypatch, [WAITING])
         scheduler._fire("dev-1", WAITING, scheduler.Trigger(JOB_RENEW_WAIT, delay_s=0.0, threshold_s=270))
 
-        assert scheduler._workers["dev-1"].queue.qsize() == 1
+        assert _queued("dev-1") == 1
         assert 3 in scheduler._workers["dev-1"].busy
 
     asyncio.run(body())
@@ -401,7 +407,7 @@ def test_same_door_is_not_queued_twice(monkeypatch: pytest.MonkeyPatch, fresh_db
         scheduler._enqueue_settle(WAITING, JOB_RENEW_WAIT, THRESHOLDS[JOB_RENEW_WAIT])
         scheduler._enqueue_settle(WAITING, JOB_RENEW_WAIT, THRESHOLDS[JOB_RENEW_WAIT])
 
-        assert scheduler._workers["dev-1"].queue.qsize() == 1
+        assert _queued("dev-1") == 1
 
     asyncio.run(body())
 
@@ -555,7 +561,7 @@ def test_pending_assign_is_handed_to_the_domain_layer(monkeypatch: pytest.Monkey
         scheduler._flush_pending_assign("dev-1")
 
         assert ("dev-1", 3) in scheduler._pending_assigns
-        assert scheduler._workers["dev-1"].queue.qsize() == 1
+        assert _queued("dev-1") == 1
 
     asyncio.run(body())
 
@@ -611,7 +617,7 @@ def test_pending_assign_fires_once_the_door_is_free(monkeypatch: pytest.MonkeyPa
         _arm(monkeypatch)
         scheduler._flush_pending_assign("dev-1")
 
-        assert scheduler._workers["dev-1"].queue.qsize() == 1
+        assert _queued("dev-1") == 1
         assert ("dev-1", 3) in scheduler._pending_assigns
 
     asyncio.run(body())
@@ -643,9 +649,9 @@ def test_each_device_has_its_own_worker(monkeypatch: pytest.MonkeyPatch, fresh_d
         scheduler._enqueue_settle(other, JOB_AUTO_SETTLE, THRESHOLDS[JOB_AUTO_SETTLE])
 
         assert set(scheduler._workers) == {"dev-1", "dev-2"}
-        assert scheduler._workers["dev-1"].queue.qsize() == 1
-        assert scheduler._workers["dev-2"].queue.qsize() == 1
-        assert scheduler._workers["dev-1"].task is not scheduler._workers["dev-2"].task
+        assert _queued("dev-1") == 1
+        assert _queued("dev-2") == 1
+        assert device_automation._workers["dev-1"].task is not device_automation._workers["dev-2"].task
 
     asyncio.run(body())
 
@@ -658,7 +664,7 @@ def test_worker_runs_jobs_back_to_back(monkeypatch: pytest.MonkeyPatch, fresh_db
         scheduler.start()
         for door_no in (3, 4):
             scheduler._enqueue_assign(_assign_job(door_no))
-        await asyncio.wait_for(scheduler._workers["dev-1"].queue.join(), timeout=3)
+        await asyncio.wait_for(device_automation.join("dev-1"), timeout=3)
 
         assert [call[2]["door_no"] for call in calls] == [3, 4]
 
@@ -679,11 +685,12 @@ def test_worker_survives_a_failing_job(monkeypatch: pytest.MonkeyPatch, fresh_db
 
         monkeypatch.setattr(scheduler, "_perform_settle", boom)
         scheduler._enqueue_settle(WAITING, JOB_RENEW_WAIT, THRESHOLDS[JOB_RENEW_WAIT])
-        await asyncio.wait_for(scheduler._workers["dev-1"].queue.join(), timeout=3)
+        await asyncio.wait_for(device_automation.join("dev-1"), timeout=3)
 
         assert scheduler._workers["dev-1"].busy == set()
-        assert scheduler._workers["dev-1"].task is not None
-        assert not scheduler._workers["dev-1"].task.done()
+        executor_worker = device_automation._workers["dev-1"]
+        assert executor_worker.task is not None
+        assert not executor_worker.task.done()
 
     asyncio.run(body())
 
@@ -706,8 +713,8 @@ def test_reload_reschedules_every_known_device(monkeypatch: pytest.MonkeyPatch) 
     asyncio.run(body())
 
 
-def test_stop_cancels_timers_and_tasks(monkeypatch: pytest.MonkeyPatch) -> None:
-    """停机要把挂着的定时器与常驻任务都收掉，否则重启用例里它们会串台。"""
+def test_stop_clears_timers_and_scheduler_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    """停机清掉调度器自己的定时器与状态；执行器 worker 由执行器的 stop 负责。"""
 
     async def body() -> None:
         scheduler.start()
@@ -716,12 +723,10 @@ def test_stop_cancels_timers_and_tasks(monkeypatch: pytest.MonkeyPatch) -> None:
         scheduler._enqueue_settle(WAITING, JOB_RENEW_WAIT, THRESHOLDS[JOB_RENEW_WAIT])
         worker = scheduler._workers["dev-1"]
         assert worker.timers
-        assert worker.task is not None
 
         await scheduler.stop()
 
         assert worker.timers == {}
-        assert worker.task is None
         assert scheduler._workers == {}
         assert scheduler._pending_assigns == {}
 

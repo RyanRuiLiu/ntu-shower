@@ -64,21 +64,22 @@ hold 意图先落库（devices 行），动作随后；审计（job_runs）独�
 
 from __future__ import annotations
 
-import asyncio
 import time as time_module
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta, timezone
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException
 
 from app.contracts import CommandOutcome, HoldSource, JobOutcome
-from app.core import actions, device_clock, outcomes, problems, reason_codes
-from app.core.clock import format_rfc3339
+from app.core import actions, device_automation, device_clock, outcomes, problems, reason_codes
+from app.core.clock import format_rfc3339, parse_rfc3339
 from app.core.connections import manager
 from app.core.logging import log_event
 from app.core.problems import DEVICE_NOT_FOUND, ApiProblemError
 from app.core.protocol import JsonObject
+from app.db.base import utcnow
 from app.db.session import session_scope
 from app.modules.config import store as config_store
 from app.modules.config.spec import HOLD_ENABLED_KEY, HOLD_STUDENTS_KEY, parse_time
@@ -90,11 +91,19 @@ from app.modules.door import service as doors_service
 from app.modules.power.schemas import DoorAssignment, HoldState, HoldStatus, ResumeOutcome, ResumeResult
 from app.modules.session import service as sessions_service
 from app.modules.session.policies import students_of
-from app.modules.session.schemas import AssignRequest
+from app.modules.session.schemas import AssignRequest, SessionSettled
 from app.persistence import audit as audit_store
 
 #: 对账间隔（秒）。触发窗（close − 10 分钟起、到 close 止）按 30 秒一轮有约二十次机会。
 TICK_INTERVAL_S = 30.0
+
+#: 单台设备一轮对账在共享执行器里的排队 + 执行预算（秒）。一轮最多两条命令
+#: （布防 + 拨钟，各 30 秒），留出排队余量；超时只影响本轮，下一轮重试。
+RECONCILE_TIMEOUT_S = 120.0
+
+#: 分配命令成功之后等待会话被观察到的时限（秒）。命令 ok 只说明浴室 App 的 UI
+#: 流程走完，真正的事实是会话行；超过这个时限仍看不到会话就记为失败，不再重试。
+ASSIGN_OBSERVE_TIMEOUT_S = 15.0
 
 #: hold 触发提前量（分钟）：浴室 App 自己的新人分配闸门在 close − 8 分钟，触发线
 #: 再提前 2 分钟——布防与拨钟两条命令在这段窗内从容完成。是相对余量（策略），
@@ -119,7 +128,6 @@ WARN_THROTTLE_S = 60.0
 #: 持有——重启丢失只影响一窗告警豁免，方向安全。
 OTA_INSTALL_REBOOT_GRACE_S = 300.0
 
-_tasks: set[asyncio.Task[None]] = set()
 #: 同设备同事件的 WARNING 限频标记（循环单调钟）。进程级：重启后的首轮多做一次
 #: 幂等留痕（内容相同），注释即承诺。
 _last_warn_at: dict[str, float] = {}
@@ -297,13 +305,37 @@ def _skipped_close_moment(hold_started_at: datetime, close_minute: int, zone_off
 
 
 async def tick_once() -> None:
-    """对账入口：core/background 每 [TICK_INTERVAL_S] 调一轮。会话在本协程内开、内关。"""
+    """对账入口：core/background 每 [TICK_INTERVAL_S] 调一轮。
+
+    每台设备一轮对账是一个完整的「读状态 → 决定 → 下发」任务，提交到共享执行器；
+    与调度器的续期、power 的帧驱动重分配、手动分配/结算共用同一条串行边界。
+    上一轮尚未结束时本轮直接跳过（coalesce），不堆积重复对账。
+    """
     with session_scope() as session:
-        devices = devices_service.list_devices(session)
-        for record in devices:
-            if record["retired"]:
-                continue
-            await _reconcile_device(session, str(record["device_id"]))
+        device_ids = [
+            str(record["device_id"]) for record in devices_service.list_devices(session) if not record["retired"]
+        ]
+    for device_id in device_ids:
+        try:
+            await device_automation.run(
+                device_id,
+                "power.reconcile",
+                _reconcile_factory(device_id),
+                timeout_s=RECONCILE_TIMEOUT_S,
+                coalesce=True,
+            )
+        except device_automation.QueueFullError:
+            _warn_once(device_id, "automation-queue", "power.queue-full", "设备自动化队列已满，本轮跳过")
+        except device_automation.JobTimeoutError:
+            _warn_once(device_id, "automation-timeout", "power.reconcile-timeout", "对账任务超时，下一轮重试")
+
+
+def _reconcile_factory(device_id: str) -> Callable[[device_automation.JobContext], Awaitable[None]]:
+    async def run(_context: device_automation.JobContext) -> None:
+        with session_scope() as session:
+            await _reconcile_device(session, device_id)
+
+    return run
 
 
 async def _reconcile_device(session: Session, device_id: str) -> None:
@@ -328,6 +360,12 @@ async def _reconcile_device(session: Session, device_id: str) -> None:
         await _apply_hold(session, device_id, config, hold, facts)
         return
     _watch_armed(device_id, hold)
+    # 帧驱动的重分配之外，对账也补一次：丢帧或瞬时前置拒绝都能在下一轮收敛。
+    # 有分配正在执行时让路——命令结果到帧派生之间不能拿旧现态再判一次。
+    if _has_pending_assignments(hold) and not _session_work_pending(device_id):
+        students = students_of(config, HOLD_STUDENTS_KEY)
+        occupying = {item.cert_no: item for item in doors_service.open_sessions(session, device_id)}
+        await _reassign(session, device_id, hold, students, occupying)
     await _resume_if_due(session, device_id, hold)
 
 
@@ -410,6 +448,11 @@ async def _apply_hold(
         return  # 离线发不出命令：不发、不落审计行，上线后下一轮自动施加
     if not device_clock.has(device_id):
         _warn_once(device_id, "no-skew", "power.no-skew", "还没有钟偏差记录，暂缓施加")
+        return
+    if _session_work_pending(device_id):
+        # 跳钟会清空喷头；此刻有会话命令在途或排队（含命令已结束、帧尚未派生的
+        # 宽限），先让这一轮过去，下一轮再施加。意图保留在影子行上。
+        log_event("INFO", "power.hold-waiting-assign", "有会话命令在途，本轮不施加今晚延长服务", device_id=device_id)
         return
     local_now = _local_now(device_id, zone)
     offset_s = _resume_offset_s(local_now, _fact_minute(close), _fact_minute(open_at))
@@ -498,6 +541,8 @@ async def _resume_if_due(session: Session, device_id: str, hold: dict[str, Any])
         return
     if _now_utc() < started_at + timedelta(seconds=offset_s):
         return
+    if _session_work_pending(device_id) or _has_recent_attempt(hold):
+        return  # 会话命令在途/刚下发：钟跳会清掉它，下一轮再恢复
     if doors_service.open_sessions(session, device_id):
         return  # 有人在用：钟跳会清掉会话，等人走再恢复
     if not manager.is_online(device_id):
@@ -522,6 +567,8 @@ async def _correct_clock(session: Session, device_id: str, config: JsonObject, f
         return
     if not device_clock.has(device_id):
         return  # 还没有偏差记录（首次 pong 之前），无从判
+    if _session_work_pending(device_id):
+        return  # 会话命令在途：校钟的跳变会清掉它，下一轮再校
     if doors_service.open_sessions(session, device_id):
         return  # 有人占用：校钟的跳变会清掉会话，等人走再校
     if not manager.is_online(device_id):
@@ -549,18 +596,20 @@ async def _correct_clock(session: Session, device_id: str, config: JsonObject, f
 def on_frame(device_id: str) -> None:
     """帧到达：把 hold 施加那一刻被结算清场的名单学生重分配回原喷头（每人一次）。
 
-    同步、立刻返回——帧处理路径不能等命令；真正的分配推到后台任务。重分配标记在
+    同步、立刻返回——帧处理路径不能等命令。真正的分配提交到共享执行器；同类
+    任务按设备合并，任务开始执行时才读 hold 与会话现态。重分配标记在
     hold_assignments 的 JSON 里（done/failed），进程重启不丢。
     """
     if not _running:
         return
-    try:
-        task = asyncio.get_running_loop().create_task(_on_frame_task(device_id))
-    except Exception as exc:  # noqa: BLE001 —— 调度失败只留痕，不拖垮帧回执
-        log_event("ERROR", "power.schedule-failed", "重分配任务调度失败", device_id=device_id, error=str(exc))
-        return
-    _tasks.add(task)
-    task.add_done_callback(_tasks.discard)
+    device_automation.submit(device_id, "power.reassign", _reassign_factory(device_id))
+
+
+def _reassign_factory(device_id: str) -> Callable[[device_automation.JobContext], Awaitable[None]]:
+    async def run(_context: device_automation.JobContext) -> None:
+        await _on_frame_task(device_id)
+
+    return run
 
 
 async def _on_frame_task(device_id: str) -> None:
@@ -572,6 +621,60 @@ async def _on_frame_task(device_id: str) -> None:
         students = students_of(config, HOLD_STUDENTS_KEY)
         occupying = {item.cert_no: item for item in doors_service.open_sessions(session, device_id)}
         await _reassign(session, device_id, hold, students, occupying)
+
+
+def _has_pending_assignments(hold: dict[str, Any]) -> bool:
+    """hold 里是否还有未完成的分配（done/failed/cancelled 都不再动）。"""
+    return any(
+        not item.get("done") and not item.get("failed") and not item.get("cancelled")
+        for item in hold.get("assignments") or []
+    )
+
+
+def _session_work_pending(device_id: str) -> bool:
+    """该设备是否有会话命令在途或排队。
+
+    租约覆盖「命令已结束、帧尚未派生」的窗口；执行器队列覆盖「会话命令已提交、
+    但还没轮到执行」的窗口（手动分配/结算、调度器续期）。两者任一成立时，
+    power 的写钟/恢复都必须让路。
+    """
+    return sessions_service.has_inflight_assign(device_id) or device_automation.has_pending(device_id, "session:")
+
+
+def _has_recent_attempt(hold: dict[str, Any]) -> bool:
+    """是否有刚下发、尚在观察时限内的分配：写钟/恢复必须先等它落定。"""
+    now = utcnow()
+    for item in hold.get("assignments") or []:
+        if item.get("done") or item.get("failed") or item.get("cancelled"):
+            continue
+        attempted_at = parse_rfc3339(str(item.get("attempted_at") or ""))
+        if attempted_at is not None and (now - attempted_at).total_seconds() < ASSIGN_OBSERVE_TIMEOUT_S:
+            return True
+    return False
+
+
+def on_session_settled(event: SessionSettled) -> None:
+    """结算成功：取消该学号尚未完成的 hold 重分配。
+
+    结算代表用户主动结束（或自动结算判定他已离开），比 hold 施加时的重分配意图
+    更新；不取消的话，下一次帧/对账会把他重新分配回来。
+    """
+    with session_scope() as session:
+        hold = devices_crud.get_hold(session, event.device_id)
+        if hold is None or hold["offset_s"] is None:
+            return
+        for index, assignment in enumerate(hold.get("assignments") or []):
+            if str(assignment.get("cert_no")) != event.cert_no:
+                continue
+            if assignment.get("done") or assignment.get("failed") or assignment.get("cancelled"):
+                continue
+            devices_crud.cancel_assignment(session, event.device_id, index)
+            _record(
+                "skipped",
+                "用户已结算，取消今晚延长服务的重分配",
+                event.device_id,
+                cert_no=event.cert_no,
+            )
 
 
 async def _reassign(
@@ -586,11 +689,13 @@ async def _reassign(
     - 施加后他自己重开了会话（assigned_at ≥ hold_started_at）→ 已成立，标记 done；
     - 施加前的残留会话还在（浴室端尚未清场）→ 等，不标记；
     - 前置拒（门被别人占着、他已有会话）→ 命令根本没下发，等下一帧，不算重试；
-    - 命令真发出去而失败 → 标记 failed，不再试（每轮重发不会有不同结果）。
+    - 命令发出去且 ok → 先记 attempted，观察到会话才 done；超过观察时限仍无会话
+      → 标记 failed，不再重试；
+    - 用户已显式结算 → cancelled，不再重分配。
     """
     started_at = format_rfc3339(hold["started_at"])
     for index, assignment in enumerate(hold["assignments"]):
-        if assignment.get("done") or assignment.get("failed"):
+        if assignment.get("done") or assignment.get("failed") or assignment.get("cancelled"):
             continue
         door_no = int(assignment["door_no"])
         cert_no = str(assignment["cert_no"])
@@ -602,9 +707,31 @@ async def _reassign(
         door_session = occupying.get(cert_no)
         if door_session is not None and str(door_session.assigned_at) >= started_at:
             devices_crud.mark_assignment(session, device_id, index, done=True)  # 已成立
+            _record(
+                "reassigned",
+                "已重分配回原喷头",
+                device_id,
+                door_no=door_no,
+                cert_no=cert_no,
+            )
             continue
         if door_session is not None:
             continue  # 施加前的残留会话还没被清场：等
+        attempted = assignment.get("attempted_at")
+        if attempted:
+            attempted_at = parse_rfc3339(str(attempted))
+            if attempted_at is not None and (utcnow() - attempted_at).total_seconds() < ASSIGN_OBSERVE_TIMEOUT_S:
+                continue  # 命令已下发，等待会话行从帧派生
+            devices_crud.mark_assignment(session, device_id, index, done=False)
+            _record(
+                "reassign-failed",
+                "分配命令已下发但未观察到会话，记为失败",
+                device_id,
+                level="WARNING",
+                door_no=door_no,
+                cert_no=cert_no,
+            )
+            continue
         try:
             result = await sessions_service.perform_assign(
                 session, device_id, AssignRequest(door_no=door_no, cert_no=cert_no, password=password)
@@ -619,17 +746,28 @@ async def _reassign(
                 problem=exc.problem.code,
             )
             continue
-        ok = result.get("status") == outcomes.OK.value
-        devices_crud.mark_assignment(session, device_id, index, done=ok)
-        _record(
-            "reassigned" if ok else "reassign-failed",
-            "已重分配回原喷头" if ok else "重分配没成功，这次不再替他试",
-            device_id,
-            level="INFO" if ok else "WARNING",
-            door_no=door_no,
-            cert_no=cert_no,
-            reason_code=str(result.get("reason_code") or "-"),
-        )
+        if result.get("status") == outcomes.OK.value:
+            # 命令 ok 只代表 UI 流程走完；会话行才是事实。先记为"等待确认"，
+            # 下一帧/下一轮对账观察到会话后才标记 done（见模块顶部的单写边界）。
+            devices_crud.mark_assignment_attempted(session, device_id, index, format_rfc3339(utcnow()))
+            _record(
+                "assign-waiting",
+                "分配命令已下发，等待会话确认",
+                device_id,
+                door_no=door_no,
+                cert_no=cert_no,
+            )
+        else:
+            devices_crud.mark_assignment(session, device_id, index, done=False)
+            _record(
+                "reassign-failed",
+                "重分配没成功，这次不再替他试",
+                device_id,
+                level="WARNING",
+                door_no=door_no,
+                cert_no=cert_no,
+                reason_code=str(result.get("reason_code") or "-"),
+            )
 
 
 # ── 端点核心与看板 ────────────────────────────────────────────────────────
@@ -761,6 +899,13 @@ async def resume(session: Session, device_id: str, *, origin: HoldSource) -> Res
             "outcome": ResumeOutcome.CANCELLED,
             "clock_restored": False,
         }
+    if _session_work_pending(device_id) or _has_recent_attempt(hold):
+        log_event("WARNING", "power.resume-deferred-assign", "有会话命令在途或尚未确认，暂缓恢复", device_id=device_id)
+        raise ApiProblemError(
+            problems.HOLD_APPLYING,
+            "设备正在执行分配或等待确认，请稍后重试",
+            headers={"Retry-After": str(int(TICK_INTERVAL_S))},
+        )
     facts = devices_service.device_facts(session, device_id)
     if facts is None:
         if origin is HoldSource.AUTOMATED:
@@ -846,7 +991,7 @@ def _hold_view(session: Session, device_id: str, hold: dict[str, Any]) -> HoldSt
     pending: list[DoorAssignment] = [
         {"door_no": int(item["door_no"]), "cert_no": str(item["cert_no"])}
         for item in assignments
-        if not item.get("done") and not item.get("failed")
+        if not item.get("done") and not item.get("failed") and not item.get("cancelled")
     ]
     return {
         "device_id": device_id,
@@ -864,6 +1009,31 @@ def _hold_view(session: Session, device_id: str, hold: dict[str, Any]) -> HoldSt
     }
 
 
+async def resume_serialized(device_id: str, *, origin: HoldSource) -> ResumeResult:
+    """手动恢复的串行入口：与分配、续期、对账共用每设备执行器。
+
+    恢复会写墙钟；分配在途时写钟会清掉刚建立的会话，因此必须排在同一队列里，
+    且由 [resume] 在锁内再检查一次在途租约。
+    """
+
+    async def job(_context: device_automation.JobContext) -> ResumeResult:
+        with session_scope() as session:
+            return await resume(session, device_id, origin=origin)
+
+    try:
+        result = await device_automation.run(
+            device_id,
+            f"power.resume:{origin.value}",
+            job,
+            timeout_s=RECONCILE_TIMEOUT_S,
+        )
+    except device_automation.QueueFullError as exc:
+        raise ApiProblemError(problems.SERVER_OVERLOADED, "设备自动化队列已满，请稍后重试") from exc
+    except device_automation.JobTimeoutError as exc:
+        raise ApiProblemError(problems.DEVICE_TIMEOUT, "设备自动化排队超时，请稍后重试") from exc
+    return cast(ResumeResult, result)
+
+
 # ── 生命周期 ──────────────────────────────────────────────────────────────
 
 
@@ -876,9 +1046,6 @@ def start() -> None:
 async def stop() -> None:
     global _running
     _running = False
-    if _tasks:
-        await asyncio.gather(*list(_tasks), return_exceptions=True)
-    _tasks.clear()
     _last_warn_at.clear()
     _install_reboot_at.clear()
 
@@ -891,8 +1058,10 @@ __all__ = [
     "holds",
     "note_install_started",
     "on_frame",
+    "on_session_settled",
     "request_hold",
     "resume",
+    "resume_serialized",
     "start",
     "stop",
     "tick_once",

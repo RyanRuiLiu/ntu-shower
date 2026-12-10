@@ -457,7 +457,7 @@ def test_lifespan_aborts_pending_commands(fresh_db: str) -> None:
 
 
 @contextmanager
-def _svc_session() -> "AbstractContextManager[Session]":
+def _svc_session() -> AbstractContextManager[Session]:
     """直调命令审计持久化的短会话。"""
     from app.db.session import session_scope
 
@@ -465,7 +465,7 @@ def _svc_session() -> "AbstractContextManager[Session]":
         yield session
 
 
-async def _send(device_id: str, action: str, params: object, **kw: object) -> "object":
+async def _send(device_id: str, action: str, params: object, **kw: object) -> object:
     """命令直调的统一入口：会话在这里打开，测试体不感知。"""
     from app.db.session import session_scope
 

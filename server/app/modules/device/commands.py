@@ -470,7 +470,7 @@ def resolve_config_ack(device_id: str, revision: int) -> bool:
     pending, expected = entry
     try:
         revision = int(revision)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return False
     if revision != expected:
         log_event(

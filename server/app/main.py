@@ -43,6 +43,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 from typing_extensions import TypedDict
 
+from app.core import device_automation
 from app.core.background import Background
 from app.core.config import settings
 from app.core.errors import install_error_handlers, problem_responses
@@ -77,6 +78,7 @@ from app.modules.ota.routes import router as ota_router
 from app.modules.power import service as power_service
 from app.modules.power.routes import router as power_router
 from app.modules.session import scheduler as sessions_scheduler
+from app.modules.session import service as sessions_service
 from app.modules.session.routes import router as sessions_router
 from app.modules.status_line import service as status_line_service
 from app.modules.voice.routes import admin_router as voice_admin_router
@@ -163,6 +165,8 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
         # 库维护：设备夜间关机后的静默窗口里归还滚动删除留下的空闲页（VACUUM）
         background.interval("maintenance", retention.VACUUM_INTERVAL_S, retention.maybe_vacuum)
         _abort_pending_commands()
+        # 设备自动化执行器是会话/电源状态变更的唯一串行边界：先于所有后台任务启动。
+        device_automation.start()
         power_service.start()
         background.start()
         # 事件驱动型任务保持自己的模型：按设备惰性起 worker，不占统一循环。
@@ -174,6 +178,7 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
         await sessions_scheduler.stop()
         await background.stop()
         await power_service.stop()
+        await device_automation.stop()
         _app.state.database.dispose()
 
     # 调试 UI（/docs、/redoc）不对外：对外契约是 /openapi.json（外部调用方拿它
@@ -222,6 +227,9 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
     # 不 import 任何订阅方，见 modules/config/notifier.py 的模块注释）。
     config_notifier.register(devices_push.on_config_change)
     config_notifier.register(sessions_scheduler.on_config_change)
+    # 结算成功 → power 取消该学号尚未完成的 hold 重分配。写侧不 import power，
+    # 订阅关系在组合根装配（与 config_notifier 同型）。
+    sessions_service.subscribe_settled(power_service.on_session_settled)
 
     app.include_router(gateway_router)
     app.include_router(doors_router)

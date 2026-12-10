@@ -11,6 +11,7 @@
 """
 
 import asyncio
+import time
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
@@ -19,7 +20,7 @@ from tests import device_link, door_link
 from tests.test_scheduler import _frame
 
 from app.contracts import HoldSource, JobOutcome
-from app.core import device_clock
+from app.core import device_automation, device_clock
 from app.core.clock import format_rfc3339, parse_rfc3339
 from app.core.problems import DOOR_NOT_FREE, ApiProblemError
 from app.db.base import utcnow
@@ -29,6 +30,7 @@ from app.modules.config.spec import parse_time
 from app.modules.device import crud as devices_store
 from app.modules.device import service as devices_service
 from app.modules.power import service as power
+from app.modules.session.schemas import SessionSettled
 
 DEVICE = "dev-hold"
 
@@ -692,7 +694,10 @@ def _seed_applied_hold_with_assignment(fresh_db: str, started_at: str, monkeypat
     )
 
 
-def test_reassign_marks_done_after_a_successful_assign(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_reassign_waits_for_the_observed_session_after_a_successful_assign(
+    fresh_db: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """命令 ok 不是完成：先记 attempted，观察到会话才算 done。"""
     _prepare(monkeypatch, "2026-11-20 23:51:00", skew_s=-660.0)
     _seed_applied_hold_with_assignment(fresh_db, "2026-11-20T15:49:00.000Z", monkeypatch)
 
@@ -705,7 +710,57 @@ def test_reassign_marks_done_after_a_successful_assign(fresh_db: str, monkeypatc
 
     hold = _get_hold(fresh_db)
     assert hold is not None
+    assert hold["assignments"][0]["done"] is False
+    assert hold["assignments"][0]["attempted_at"]
+
+    _with_session("2026-11-20T16:00:00.000Z")
+    _run_on_frame()
+
+    hold = _get_hold(fresh_db)
+    assert hold is not None
     assert hold["assignments"][0]["done"] is True
+
+
+def test_reassign_marks_failed_when_the_session_never_appears(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """命令 ok 但观察时限内没有会话：记失败，不再重试。"""
+    _prepare(monkeypatch, "2026-11-20 23:51:00", skew_s=-660.0)
+    _seed_applied_hold_with_assignment(fresh_db, "2026-11-20T15:49:00.000Z", monkeypatch)
+    with session_scope() as session:
+        devices_store.mark_assignment_attempted(
+            session,
+            DEVICE,
+            0,
+            format_rfc3339(utcnow() - timedelta(seconds=30)),
+        )
+
+    calls: list[object] = []
+
+    async def ok_assign(_session: object, _device_id: str, _req: object) -> object:
+        calls.append(_req)
+        return {"status": "ok", "reason_code": "", "terminal_message": "", "data": None}
+
+    monkeypatch.setattr(power.sessions_service, "perform_assign", ok_assign)
+    monkeypatch.setattr(power, "_running", True)
+    _run_on_frame()
+
+    hold = _get_hold(fresh_db)
+    assert hold is not None
+    assert hold["assignments"][0]["failed"] is True
+    assert hold["assignments"][0]["done"] is False
+    assert calls == []
+
+
+def test_settle_cancels_a_pending_hold_reassignment(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """用户已结算：hold 不得再把他分配回来。"""
+    _prepare(monkeypatch, "2026-11-20 23:51:00", skew_s=-660.0)
+    _seed_applied_hold_with_assignment(fresh_db, "2026-11-20T15:49:00.000Z", monkeypatch)
+
+    power.on_session_settled(SessionSettled(device_id=DEVICE, cert_no="9999999001"))
+
+    hold = _get_hold(fresh_db)
+    assert hold is not None
+    assert hold["assignments"][0]["cancelled"] is True
+    assert power._has_pending_assignments(hold) is False
 
 
 def test_reassign_waits_for_a_residual_session_from_before_the_hold(
@@ -757,6 +812,148 @@ def test_reassign_counts_a_self_reopened_session_as_already_back(
     hold = _get_hold(fresh_db)
     assert hold is not None
     assert hold["assignments"][0]["done"] is True
+
+
+def test_two_frames_during_one_reassign_dispatch_only_one_command(
+    fresh_db: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2026-12-10 23:48 的回归：分配命令执行期间到达的第二帧不得再下发一条分配。
+
+    旧实现每帧起一个任务，两个任务都在开始时读到「assignment 未完成」，于是各发
+    一条 assign；第二条把第一条刚建立的 waiting 会话结算掉。共享执行器让第二帧
+    成为排在后面的后续任务，它在新的现态（done=true）上重新判断。
+    """
+    _prepare(monkeypatch, "2026-11-20 23:51:00", skew_s=-660.0)
+    _seed_applied_hold_with_assignment(fresh_db, "2026-11-20T15:49:00.000Z", monkeypatch)
+    calls: list[object] = []
+
+    async def body() -> None:
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def slow_assign(_session: object, _device_id: str, _req: object) -> object:
+            calls.append(_req)
+            started.set()
+            await release.wait()
+            return {"status": "ok", "reason_code": "", "terminal_message": "", "data": None}
+
+        monkeypatch.setattr(power.sessions_service, "perform_assign", slow_assign)
+        monkeypatch.setattr(power, "_running", True)
+        power.on_frame(DEVICE)
+        await started.wait()
+        power.on_frame(DEVICE)  # 第一条命令执行期间到达的第二帧
+        release.set()
+        await asyncio.wait_for(device_automation.join(DEVICE), timeout=3)
+
+    asyncio.run(body())
+    assert len(calls) == 1
+
+
+def test_hold_apply_defers_while_an_assign_is_in_flight(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """分配在途（含命令结束后的观察宽限）时不得施加 hold：跳钟会清掉刚分配的会话。"""
+    sent: list[tuple[str, object]] = []
+    _prepare(monkeypatch, "2026-11-20 23:50:00", sent, skew_s=-660.0)
+    _with_session("2026-11-20T15:40:00.000Z")
+    key = (DEVICE, "door", "3")
+    power.sessions_service._pending_assigns[key] = time.monotonic() + 60
+    try:
+        _tick()
+    finally:
+        power.sessions_service._pending_assigns.pop(key, None)
+
+    assert sent == []
+    hold = _get_hold(fresh_db)
+    assert hold is not None
+    assert hold["offset_s"] is None
+
+
+def test_apply_hold_returns_before_any_command_when_an_assign_is_in_flight(
+    fresh_db: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """直接验 `_apply_hold` 的静默检查：有在途分配时连一条命令都不发。"""
+    sent: list[tuple[str, object]] = []
+    _prepare(monkeypatch, "2026-11-20 23:50:00", sent, skew_s=-660.0)
+    _with_session("2026-11-20T15:40:00.000Z")
+    with session_scope() as session:
+        devices_store.start_hold(session, DEVICE, HoldSource.MANUAL)
+    with session_scope() as session:
+        facts = devices_service.device_facts(session, DEVICE)
+        hold = devices_store.get_hold(session, DEVICE)
+        assert facts is not None
+        assert hold is not None
+        key = (DEVICE, "door", "3")
+        power.sessions_service._pending_assigns[key] = time.monotonic() + 60
+        assert power.sessions_service.has_inflight_assign(DEVICE)
+        try:
+            asyncio.run(power._apply_hold(session, DEVICE, CONFIG, hold, facts))
+        finally:
+            power.sessions_service._pending_assigns.pop(key, None)
+
+    assert sent == []
+
+
+def test_apply_hold_defers_while_a_session_job_is_queued(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """执行器里还有会话命令排队时，hold 也不得先跳钟。"""
+    sent: list[tuple[str, object]] = []
+    _prepare(monkeypatch, "2026-11-20 23:50:00", sent, skew_s=-660.0)
+    _with_session("2026-11-20T15:40:00.000Z")
+    with session_scope() as session:
+        devices_store.start_hold(session, DEVICE, HoldSource.MANUAL)
+
+    async def body() -> None:
+        release = asyncio.Event()
+
+        async def block(_context: device_automation.JobContext) -> None:
+            await release.wait()
+
+        assert device_automation.submit(DEVICE, "session:test", block)
+        await asyncio.sleep(0)
+        with session_scope() as session:
+            facts = devices_service.device_facts(session, DEVICE)
+            hold = devices_store.get_hold(session, DEVICE)
+            assert facts is not None
+            assert hold is not None
+            await power._apply_hold(session, DEVICE, CONFIG, hold, facts)
+        release.set()
+        await asyncio.wait_for(device_automation.join(DEVICE), timeout=2)
+
+    asyncio.run(body())
+    assert sent == []
+
+
+def test_resume_defers_while_an_assign_is_in_flight(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """恢复写钟会清空喷头：有在途分配时本轮不恢复。"""
+    sent: list[tuple[str, object]] = []
+    _prepare(monkeypatch, "2026-11-20 23:51:00", sent, skew_s=-660.0)
+    _seed_applied_hold_with_assignment(fresh_db, "2026-11-20T15:30:00.000Z", monkeypatch)
+    key = (DEVICE, "door", "3")
+    power.sessions_service._pending_assigns[key] = time.monotonic() + 60
+    try:
+        with session_scope() as session:
+            hold = devices_store.get_hold(session, DEVICE)
+            assert hold is not None
+            asyncio.run(power._resume_if_due(session, DEVICE, hold))
+    finally:
+        power.sessions_service._pending_assigns.pop(key, None)
+
+    assert sent == []
+
+
+def test_time_sync_defers_while_an_assign_is_in_flight(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """自动校时写钟会清空喷头：有在途分配时本轮不校。"""
+    sent: list[tuple[str, object]] = []
+    _prepare(monkeypatch, "2026-11-20 12:00:00", sent, skew_s=120.0)
+    with session_scope() as session:
+        facts = devices_service.device_facts(session, DEVICE)
+        assert facts is not None
+        key = (DEVICE, "door", "3")
+        power.sessions_service._pending_assigns[key] = time.monotonic() + 60
+        try:
+            asyncio.run(power._correct_clock(session, DEVICE, CONFIG, facts))
+        finally:
+            power.sessions_service._pending_assigns.pop(key, None)
+
+    assert sent == []
 
 
 # ── 端点 ──────────────────────────────────────────────────────────────────
@@ -1406,8 +1603,8 @@ def devices_clear_hold() -> None:
         devices_store.clear_hold(session, DEVICE)
 
 
-def test_stop_awaits_inflight_reassign_tasks(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """stop 等待在途重分配任务结束（asyncio.gather），不留悬挂任务。"""
+def test_stop_cancels_executor_owned_reassign_tasks(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """power.stop 不再拥有重分配任务；执行器 stop 取消在途任务，不留悬挂。"""
     _prepare(monkeypatch, "2026-11-20 23:51:00", skew_s=-660.0)
     _seed_applied_hold_with_assignment(fresh_db, "2026-11-20T15:49:00.000Z", monkeypatch)
     _with_session("2026-11-20T16:00:00.000Z")
@@ -1416,12 +1613,11 @@ def test_stop_awaits_inflight_reassign_tasks(fresh_db: str, monkeypatch: pytest.
     async def run_frame_then_stop() -> None:
         power.on_frame(DEVICE)
         await power.stop()
+        await device_automation.stop()
 
     asyncio.run(run_frame_then_stop())
 
-    hold = _get_hold(fresh_db)
-    assert hold is not None
-    assert hold["assignments"][0]["done"] is True
+    assert device_automation._workers == {}
 
 
 # ── 边界：未知设备、离线恢复与限频 ────────────────────────────────────────

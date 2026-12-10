@@ -56,7 +56,7 @@ def hold_status(device_id: str, session: Session = Depends(get_db)) -> HoldStatu
     dependencies=[Security(caller, scopes=["devices:write"])],
     summary="恢复常规电源计划",
 )
-async def resume_device(device_id: str, session: Session = Depends(get_db)) -> ResumeResult:
+async def resume_device(device_id: str) -> ResumeResult:
     """把墙钟写回真实时刻、清 hold 列，回到 following_schedule。
 
     成功族返回 `ResumeResult`：applied 写回钟并清状态、pending 零命令取消、本来
@@ -64,7 +64,7 @@ async def resume_device(device_id: str, session: Session = Depends(get_db)) -> R
     设备离线/超时/失败）一律 problem+json；`hold-applying` 与 `hold-arming-pending`
     带 Retry-After。
     """
-    return await service.resume(session, device_id, origin=HoldSource.MANUAL)
+    return await service.resume_serialized(device_id, origin=HoldSource.MANUAL)
 
 
 __all__ = ["router"]

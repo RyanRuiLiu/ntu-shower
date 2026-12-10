@@ -33,7 +33,7 @@ DOOR_UPDATE = "door.update"
 
 @dataclass(frozen=True)
 class _Subscriber:
-    queue: "asyncio.Queue[str]"
+    queue: asyncio.Queue[str]
     loop: asyncio.AbstractEventLoop
 
 
@@ -42,7 +42,7 @@ _seq = itertools.count(1)
 _lock = threading.Lock()
 
 
-def subscribe() -> "tuple[int, asyncio.Queue[str]]":
+def subscribe() -> tuple[int, asyncio.Queue[str]]:
     """注册订阅者，返回 (订阅号, 队列)；队列有界，满则丢弃新事件。"""
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue[str] = asyncio.Queue(maxsize=QUEUE_MAX_SIZE)

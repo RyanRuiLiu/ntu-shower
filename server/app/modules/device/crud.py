@@ -263,6 +263,30 @@ def mark_assignment(session: Session, device_id: str, index: int, *, done: bool)
         session.commit()
 
 
+def mark_assignment_attempted(session: Session, device_id: str, index: int, attempted_at: str) -> None:
+    """命令已下发、会话尚未观察：记录尝试时刻，等待下一帧/下一轮对账确认。"""
+    row = _find(session, device_id)
+    if row is None or row.hold_assignments is None:
+        return
+    assignments = list(row.hold_assignments)
+    if 0 <= index < len(assignments):
+        assignments[index] = {**assignments[index], "attempted_at": attempted_at}
+        row.hold_assignments = assignments
+        session.commit()
+
+
+def cancel_assignment(session: Session, device_id: str, index: int) -> None:
+    """取消一条尚未完成的重分配（用户已显式结算）：不再尝试，也不计为已重分配。"""
+    row = _find(session, device_id)
+    if row is None or row.hold_assignments is None:
+        return
+    assignments = list(row.hold_assignments)
+    if 0 <= index < len(assignments):
+        assignments[index] = {**assignments[index], "cancelled": True}
+        row.hold_assignments = assignments
+        session.commit()
+
+
 def set_order(session: Session, device_ids: list[str]) -> None:
     for position, device_id in enumerate(device_ids):
         row = _find(session, device_id)
@@ -512,6 +536,7 @@ __all__: list[str] = [
     "append_device_log",
     "as_record",
     "authenticate_device",
+    "cancel_assignment",
     "clear_hold",
     "device_facts",
     "get",
@@ -526,6 +551,7 @@ __all__: list[str] = [
     "list_for_device",
     "list_link_events",
     "mark_assignment",
+    "mark_assignment_attempted",
     "mark_hold_applied",
     "mark_hold_armed",
     "register",

@@ -10,6 +10,8 @@ from tests import device_link, door_link, frames
 from tests.identity import bearer
 
 from app.contracts import ASSIGNABLE_STATES, DoorState
+from app.core import device_automation, outcomes, reason_codes
+from app.modules.session import routes as session_routes
 
 TRUSTED = "dev-test-0001"
 ASSIGN_PAYLOAD = {"door_no": 1, "cert_no": "C", "password": "P"}
@@ -216,6 +218,92 @@ def test_assign_round_trip_returns_device_outcome(
     body = outcome["r"].json()
     assert body["status"] == "ok"
     assert body["terminal_message"] == "已分配"
+
+
+def test_assign_reports_automation_queue_full_as_overloaded(
+    client: TestClient,
+    ops_headers: dict[str, str],
+    admin_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """执行器队列满：与命令通道满同一语义，409 server-overloaded。"""
+
+    async def full(*_args: object, **_kwargs: object) -> object:
+        message = "满"
+        raise device_automation.QueueFullError(message)
+
+    monkeypatch.setattr(session_routes.device_automation, "run", full)
+    with device_link.trusted_online(client, TRUSTED, admin_headers):
+        r = client.post(f"/api/v1/devices/{TRUSTED}/assign", json=ASSIGN_PAYLOAD, headers=ops_headers)
+
+    assert r.status_code == 409
+    assert r.json()["type"].endswith("/problems/server-overloaded")
+
+
+def test_settle_reports_automation_queue_timeout_as_command_timeout(
+    client: TestClient,
+    ops_headers: dict[str, str],
+    admin_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """执行器排队超时沿用命令层的超时结果，不新增 HTTP 状态。"""
+
+    async def timeout(*_args: object, **_kwargs: object) -> object:
+        message = "超时"
+        raise device_automation.JobTimeoutError(message)
+
+    monkeypatch.setattr(session_routes.device_automation, "run", timeout)
+    with device_link.trusted_online(client, TRUSTED, admin_headers):
+        r = client.post(
+            f"/api/v1/devices/{TRUSTED}/settle",
+            json={"cert_no": "C", "password": "P"},
+            headers=ops_headers,
+        )
+
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == outcomes.TIMEOUT.value
+    assert body["reason_code"] == reason_codes.DEADLINE_EXCEEDED.code
+
+
+def test_assign_reports_automation_queue_timeout_as_command_timeout(
+    client: TestClient,
+    ops_headers: dict[str, str],
+    admin_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def timeout(*_args: object, **_kwargs: object) -> object:
+        message = "超时"
+        raise device_automation.JobTimeoutError(message)
+
+    monkeypatch.setattr(session_routes.device_automation, "run", timeout)
+    with device_link.trusted_online(client, TRUSTED, admin_headers):
+        r = client.post(f"/api/v1/devices/{TRUSTED}/assign", json=ASSIGN_PAYLOAD, headers=ops_headers)
+
+    assert r.status_code == 200
+    assert r.json()["status"] == outcomes.TIMEOUT.value
+
+
+def test_settle_reports_automation_queue_full_as_overloaded(
+    client: TestClient,
+    ops_headers: dict[str, str],
+    admin_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def full(*_args: object, **_kwargs: object) -> object:
+        message = "满"
+        raise device_automation.QueueFullError(message)
+
+    monkeypatch.setattr(session_routes.device_automation, "run", full)
+    with device_link.trusted_online(client, TRUSTED, admin_headers):
+        r = client.post(
+            f"/api/v1/devices/{TRUSTED}/settle",
+            json={"cert_no": "C", "password": "P"},
+            headers=ops_headers,
+        )
+
+    assert r.status_code == 409
+    assert r.json()["type"].endswith("/problems/server-overloaded")
 
 
 def test_validation_error_is_problem_json(client: TestClient, ops_headers: dict[str, str]) -> None:

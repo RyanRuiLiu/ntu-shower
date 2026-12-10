@@ -12,7 +12,7 @@
 
 | 工具 | 要求 |
 |---|---|
-| Python | 生产运行时 3.13；CI 使用 3.13 |
+| Python | 生产运行时 3.15.3；CI 使用 3.15 |
 | Node | 26.13.1 LTS（随附 npm 11.20.0）；网页端构建与质量门使用该版本 |
 | JDK | 25；`android/app/build.gradle.kts` 的编译目标为 Java 22 |
 | Android SDK | 与 `android/app/build.gradle.kts` 的编译版本一致 |

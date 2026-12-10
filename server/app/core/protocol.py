@@ -90,6 +90,6 @@ def as_int(value: object, default: int = 0) -> int:
     if isinstance(value, (int, float, str)):
         try:
             return int(value)
-        except (ValueError, TypeError, OverflowError):
+        except ValueError, TypeError, OverflowError:
             return default
     return default

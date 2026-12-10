@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from tests import device_link, door_link
 
 from app.contracts import DoorState
-from app.core import device_clock, outcomes
+from app.core import device_automation, device_clock, outcomes
 from app.core.clock import now_rfc3339, seconds_between
 from app.db.session import session_scope
 from app.modules.device import commands as device_actions
@@ -503,6 +503,7 @@ def test_a_real_shape_ends_in_a_settle(
         scheduler.start()
         scheduler.on_frame("dev-1")
         await _let_the_loop_run()
+        await asyncio.wait_for(device_automation.join("dev-1"), timeout=3)
 
         assert [action for action, _params in calls] == ["session.settle"]
 

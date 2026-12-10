@@ -102,7 +102,7 @@ ssh <deploy-user>@<deploy-host> 'cd /opt/ntu-shower && NTU_SHOWER_TAG=<上一个
 
 ### 注意事项
 
-- 运行时由镜像锁定（`python:3.13-slim`），CI 测的就是同一份依赖集；"本地通过不代表生产通过"
+- 运行时由镜像锁定（`python:3.15.3-slim-bookworm`），CI 测的就是同一份依赖集；"本地通过不代表生产通过"
   的旧预检教训由镜像同一性天然解决（历史教训：3.10 时代 `typing.TypedDict` 被
   pydantic 拒绝，本地全绿线上即崩——那正是当年的 `deploy.sh` 预检存在的理由）。
 - 打包与依赖安装不再存在：依赖变更走 requirements.txt → CI 镜像 → pull。

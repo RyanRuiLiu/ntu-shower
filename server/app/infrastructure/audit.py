@@ -172,7 +172,7 @@ class AuditMiddleware:
         path: str,
         method: str,
         request_body: str,
-        captured: "_ResponseCapture",
+        captured: _ResponseCapture,
         duration_ms: int,
     ) -> None:
         query = (scope.get("query_string") or b"").decode("latin-1")

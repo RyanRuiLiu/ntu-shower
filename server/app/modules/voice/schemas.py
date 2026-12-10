@@ -163,7 +163,7 @@ class TimeWindow(BaseModel):
         return list(time_rules.normalize_days(value))
 
     @model_validator(mode="after")
-    def _check_span(self) -> "TimeWindow":
+    def _check_span(self) -> TimeWindow:
         if time_rules.parse_time(self.start) == time_rules.parse_time(self.end):
             raise ValueError(time_rules.ERR_SPAN)
         return self

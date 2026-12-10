@@ -20,9 +20,11 @@
 ## 串行
 
 `devices.actions.send_command_and_wait` 已经按 (设备, 通道) 加了串行锁，而 assign 与
-settle 同属 automation 通道，所以**单条命令**不会并发。这里再加一层**每设备一个队列 +
-一个 worker**，是为了让"结算 → 分配"这个**两步序列**原子化：不串行的话两场续期会交错
-成 settle(A) settle(B) … assign(A) assign(B)，而每一步都要读服务端现态。
+settle 同属 automation 通道，所以**单条命令**不会并发。真正的决策串行由
+`core.device_automation` 提供：每设备一个队列 + 一个 worker，调度器、power 的
+hold/重分配/恢复与手动分配/结算共用这一条边界，任务在**执行时**才读服务端现态。
+不串行的话两场续期会交错成 settle(A) settle(B) … assign(A) assign(B)，power 的
+帧驱动重分配也会与续期互相踩到同一份旧状态（2026-12-10 23:48 的重复分配）。
 
 ## 走领域层，不另写一份判据
 
@@ -51,14 +53,14 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
 from sqlalchemy.orm import Session
 
 from app.contracts import CommandOutcome, DeviceCaps, DoorState
-from app.core import actions, outcomes, problems
+from app.core import actions, device_automation, outcomes, problems
 from app.core.clock import now_rfc3339, shift_rfc3339
 from app.core.logging import log_event
 from app.core.problems import ApiProblemError
@@ -208,16 +210,17 @@ class _Planned:
 
 
 class _DeviceWorker:
-    """一台设备的串行执行者。设备只能串行，串行的边界就是设备。"""
+    """一台设备的调度状态：定时器与喷头级去重。
+
+    任务的排队与执行在 `core.device_automation`；这里只保留调度器自己的计划。
+    """
 
     def __init__(self, device_id: str) -> None:
         self.device_id = device_id
-        self.queue: asyncio.Queue[_SettleJob | _AssignJob] = asyncio.Queue()
         #: 在途的喷头：同一喷头不排两个待办
         self.busy: set[int] = set()
         #: door_no → 该门下一个到点（句柄与计划同放，见 [_Planned]）
         self.timers: dict[int, _Planned] = {}
-        self.task: asyncio.Task[None] | None = None
 
 
 _workers: dict[str, _DeviceWorker] = {}
@@ -495,13 +498,15 @@ def _fire(device_id: str, candidate: Candidate, trigger: Trigger) -> None:
 
 
 def _enqueue_settle(candidate: Candidate, job: str, threshold_s: int) -> None:
-    """把一次结算排进该设备的队列。同一喷头已在途就不再排。"""
+    """把一次结算排进该设备的共享执行器。同一喷头已在途就不再排。"""
     worker = _worker(candidate.device_id)
     if candidate.door_no in worker.busy:
         return
     worker.busy.add(candidate.door_no)
-    worker.queue.put_nowait(_SettleJob(candidate=candidate, job=job, threshold_s=threshold_s))
-    _ensure_worker_task(candidate.device_id)
+    settle = _SettleJob(candidate=candidate, job=job, threshold_s=threshold_s)
+    key = f"session:{candidate.session_id}:{job}:{candidate.door_no}"
+    if not device_automation.submit(candidate.device_id, key, _settle_factory(settle)):
+        worker.busy.discard(candidate.door_no)
 
 
 def _enqueue_assign(job: _AssignJob) -> None:
@@ -509,34 +514,49 @@ def _enqueue_assign(job: _AssignJob) -> None:
     if job.door_no in worker.busy:
         return
     worker.busy.add(job.door_no)
-    worker.queue.put_nowait(job)
-    _ensure_worker_task(job.device_id)
+    key = f"session:{job.session_id}:{job.job}:assign:{job.door_no}"
+    if not device_automation.submit(job.device_id, key, _assign_factory(job)):
+        worker.busy.discard(job.door_no)
 
 
-def _ensure_worker_task(device_id: str) -> None:
-    worker = _worker(device_id)
-    if worker.task is None or worker.task.done():
-        worker.task = asyncio.create_task(_worker_loop(device_id))
+def _settle_factory(job: _SettleJob) -> Callable[[device_automation.JobContext], Awaitable[None]]:
+    async def run(_context: device_automation.JobContext) -> None:
+        await _run_settle_job(job)
+
+    return run
 
 
-async def _worker_loop(device_id: str) -> None:
-    """一台设备的串行执行者：取一项跑一项，**之间不睡**。"""
-    worker = _worker(device_id)
-    while True:
-        job = await worker.queue.get()
-        door_no = job.door_no
-        try:
-            if isinstance(job, _AssignJob):
-                await _perform_assign(job)
-            else:
-                await _perform_settle(job)
-        except Exception as exc:  # noqa: BLE001 - 单次失败不得终止这台设备的处理
-            _record("failed", "后台任务执行异常", job, level="ERROR", error=str(exc))
-        finally:
-            worker.busy.discard(door_no)
-            worker.queue.task_done()
-            # 跑完之后现态已经变了，重算这台设备的下一个到点
-            reschedule(device_id)
+def _assign_factory(job: _AssignJob) -> Callable[[device_automation.JobContext], Awaitable[None]]:
+    async def run(_context: device_automation.JobContext) -> None:
+        await _run_assign_job(job)
+
+    return run
+
+
+async def _run_settle_job(job: _SettleJob) -> None:
+    try:
+        await _perform_settle(job)
+    except Exception as exc:  # noqa: BLE001 - 单次失败不得终止该设备的处理
+        _record("failed", "后台任务执行异常", job, level="ERROR", error=str(exc))
+    finally:
+        _release_door(job.device_id, job.door_no)
+        reschedule(job.device_id)
+
+
+async def _run_assign_job(job: _AssignJob) -> None:
+    try:
+        await _perform_assign(job)
+    except Exception as exc:  # noqa: BLE001 - 单次失败不得终止该设备的处理
+        _record("failed", "后台任务执行异常", job, level="ERROR", error=str(exc))
+    finally:
+        _release_door(job.device_id, job.door_no)
+        reschedule(job.device_id)
+
+
+def _release_door(device_id: str, door_no: int) -> None:
+    worker = _workers.get(device_id)
+    if worker is not None:
+        worker.busy.discard(door_no)
 
 
 # ── 执行 ──────────────────────────────────────────────────────────────────
@@ -711,18 +731,12 @@ def start() -> None:
 async def stop() -> None:
     global _running
     _running = False
-    tasks: list[asyncio.Task[None]] = []
     for worker in _workers.values():
         for planned in worker.timers.values():
             planned.handle.cancel()
         worker.timers.clear()
-        if worker.task is not None:
-            worker.task.cancel()
-            tasks.append(worker.task)
-            worker.task = None
+        worker.busy.clear()
     _workers.clear()
     _pending_assigns.clear()
     _attempted.clear()
-    if tasks:
-        await asyncio.gather(*tasks, return_exceptions=True)
     log_event("INFO", "job.stopped", "后台任务已停止")

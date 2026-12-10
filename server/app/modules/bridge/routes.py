@@ -186,7 +186,7 @@ async def _pump_tcp_to_ws(bridge: AdbBridge, reader: asyncio.StreamReader) -> No
                 _append(bridge.pending_to_device, data)
                 continue
             await device_ws.send_bytes(data)
-    except (OSError, WebSocketDisconnect, RuntimeError):
+    except OSError, WebSocketDisconnect, RuntimeError:
         # 本端流结束：对端断开或设备 WS 已消失。未预料的异常不在此捕获，
         # 应暴露到 asyncio 日志而不是被吞掉。
         pass

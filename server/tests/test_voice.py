@@ -40,7 +40,7 @@ def _repo_call(name: str, *args: object, **kwargs: object) -> object:
 
 
 @contextmanager
-def _svc_session() -> "AbstractContextManager[Session]":
+def _svc_session() -> AbstractContextManager[Session]:
     """直调持久化层与 service 层的短会话。"""
     with session_scope() as session:
         yield session
