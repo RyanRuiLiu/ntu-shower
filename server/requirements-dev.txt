@@ -1,12 +1,12 @@
 -r requirements.txt
 # Starlette 1.7 起 TestClient 改用它；沿用 httpx 会触发 StarletteDeprecationWarning
-httpx2==2.17.0
+httpx2==2.18.1
 # 协议 Schema 校验（tests/test_protocol_schemas.py）。曾受 semgrep 的依赖上限约束；
 # semgrep 现已隔离在 pre-commit 独立环境（见文末），此处仅跟随协议校验自身的需要。
 jsonschema==4.26.0
 mypy==2.4.1
 # 属性测试（tests/test_properties.py）：Python 生态属性测试的事实标准，pytest 插件形态
-hypothesis==6.170.27
+hypothesis==6.170.32
 pytest-cov==7.1.0
 pytest-timeout==2.4.0
 pytest-xdist==3.8.0
