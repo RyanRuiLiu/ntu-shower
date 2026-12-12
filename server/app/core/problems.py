@@ -74,6 +74,9 @@ VOICE_ASSET_IN_USE = Problem("voice-asset-in-use", 409, "音频素材正在被�
 # ── 请求格式 ──
 VALIDATION_FAILED = Problem("validation-failed", 422, "提交的内容有误")
 
+# ── 入口限流 ──
+TOO_MANY_REQUESTS = Problem("too-many-requests", 429, "请求过于频繁")
+
 # ── 服务端故障 ──
 INTERNAL = Problem("internal", 500, "服务器内部错误")
 
@@ -118,6 +121,7 @@ REGISTRY: tuple[Problem, ...] = (
     VOICE_ASSET_NOT_FOUND,
     VOICE_ASSET_IN_USE,
     VALIDATION_FAILED,
+    TOO_MANY_REQUESTS,
     INTERNAL,
 )
 

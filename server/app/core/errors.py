@@ -55,7 +55,7 @@ def problem_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
     return {status: {"description": _STATUS_DESCRIPTIONS[status], "model": ProblemDetail} for status in statuses}
 
 
-def _problem(problem: Problem, detail: str, headers: dict[str, str] | None = None) -> JSONResponse:
+def problem_response(problem: Problem, detail: str, headers: dict[str, str] | None = None) -> JSONResponse:
     base = settings.public_base_url.rstrip("/")
     return JSONResponse(
         status_code=problem.status,
@@ -75,17 +75,17 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(ApiProblemError)
     async def api_problem(_request: Request, exc: ApiProblemError) -> JSONResponse:
-        return _problem(exc.problem, exc.detail, exc.headers)
+        return problem_response(exc.problem, exc.detail, exc.headers)
 
     @app.exception_handler(StarletteHTTPException)
     async def http_exception(_request: Request, exc: StarletteHTTPException) -> JSONResponse:
         detail = exc.detail if isinstance(exc.detail, str) else "request failed"
-        return _problem(_unregistered(exc.status_code), detail)
+        return problem_response(_unregistered(exc.status_code), detail)
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception(_request: Request, exc: RequestValidationError) -> JSONResponse:
         detail = "; ".join(f"{'.'.join(str(loc) for loc in error['loc'])}: {error['msg']}" for error in exc.errors())
-        return _problem(VALIDATION_FAILED, detail)
+        return problem_response(VALIDATION_FAILED, detail)
 
     @app.exception_handler(Exception)
     async def unhandled(_request: Request, exc: Exception) -> JSONResponse:
@@ -104,7 +104,7 @@ def install_error_handlers(app: FastAPI) -> None:
             path=_request.url.path,
             trace=traceback.format_exc(),
         )
-        return _problem(INTERNAL, "服务器内部错误")
+        return problem_response(INTERNAL, "服务器内部错误")
 
 
 def _unregistered(status: int) -> Problem:

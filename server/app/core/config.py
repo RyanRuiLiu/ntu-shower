@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     #: 2026-11-17 移入部署配置——调试卡片经 bridge 状态端点读到它。
     bridge_ssh_target: str = "<user>@<server-host>"
 
+    # ── 入口限流 ──
+    # 按凭据/地址分桶的请求限流（口径见 core/rate_limit.py）。测试套件在同一进程里
+    # 发出成百上千请求，由测试夹具关闭，行为另由 tests/test_rate_limit.py 直接验证。
+    rate_limit_enabled: bool = True
+
     # ── 管理台会话 ──
     # 会话签名密钥（Starlette SessionMiddleware / itsdangerous 的 secret_key）。
     # 必须由环境变量注入；留空时 create_app 拒绝启动——签名密钥是会话安全性的全部，

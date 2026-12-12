@@ -50,6 +50,7 @@ from app.core.errors import install_error_handlers, problem_responses
 from app.core.logging import configure_logging, log_event
 from app.core.operation_ids import operation_id_for
 from app.core.problems import REGISTRY
+from app.core.rate_limit import RateLimitMiddleware
 from app.core.version import APP_VERSION
 from app.db.base import utcnow
 from app.db.session import Database
@@ -316,6 +317,11 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
         same_site="lax",
         https_only=_cookie_secure(),
     )
+
+    # 限流在最外层：在会话解析、审计与业务逻辑之前拒绝超限请求。add_middleware
+    # 越晚加越靠外，所以放在最后注册。
+    if settings.rate_limit_enabled:
+        app.add_middleware(RateLimitMiddleware)
 
     return app
 

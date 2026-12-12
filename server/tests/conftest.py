@@ -147,6 +147,9 @@ def app(tmp_path_factory: pytest.TempPathFactory) -> FastAPI:
     """
     from app.main import create_app
 
+    # 限流桶是进程内共享的：测试套件在一个会话里发出成百上千请求，会让限流本身
+    # 成为随机失败源。这里关闭，限流行为由 tests/test_rate_limit.py 直接装配验证。
+    config_module.settings.rate_limit_enabled = False
     web_dir = tmp_path_factory.mktemp("web-dist")
     (web_dir / "index.html").write_text("<!doctype html><title>test</title>", encoding="utf-8")
     return create_app(web_dir=web_dir)
