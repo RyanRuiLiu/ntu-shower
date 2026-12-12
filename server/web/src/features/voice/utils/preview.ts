@@ -31,7 +31,6 @@ function playUrl(url: string, my: number): Promise<void> {
   })
 }
 
-
 /** 播放前先 stopPreview：同刻只能有一段试听；停止时结算正在等待的播放。 */
 export function stopPreview(): void {
   token += 1

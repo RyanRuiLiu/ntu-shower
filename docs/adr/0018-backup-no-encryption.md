@@ -11,7 +11,7 @@
 
 ## 决策
 
-备份维持明文（决策本体不变）。机制后记 2026-11-14：脚本时代的 `VACUUM INTO` + 滚动保留 14 份已由 LiteStream sidecar（文件副本，`compose.yaml`）替代，副本目录 `/var/backups/ntu-shower/litestream`；明文例外与依据见 `docs/security.md`。
+备份维持明文（决策本体不变）。机制后记 2026-11-14：脚本时代的 `VACUUM INTO` + 滚动保留 14 份已由 LiteStream sidecar（文件副本，`compose.yaml`）替代，副本目录 `/var/backups/ntu-shower/litestream`；明文例外与依据见 `docs/architecture.md` 的安全章节。
 
 ## 备选方案
 
@@ -21,11 +21,11 @@
 ## 后果
 
 - 正面：备份与恢复链路简单，恢复演练已验证（2026-09-30）；无密钥管理负担。
-- 负面：备份文件泄露即可读（内含学号、浴室凭证与审计原文）；与「备份加密」的目标状态存在经记录的偏离（例外见 `CONTRIBUTING.md`）。
+- 负面：备份文件泄露即可读（内含学号、浴室凭证与审计原文）；与「备份加密」的目标状态存在经记录的偏离（例外见 `AGENTS.md`）。
 - 需要监控的风险：出现第二名运维者、备份需要离开本机（异地副本）、服务器目录权限变化——任一发生即重启加密决策。
 
 ## 验证
 
-`ls -ld /var/backups/ntu-shower` 为 700/root；本例外按 `CONTRIBUTING.md` 的例外规则不是永久豁免，复核条件即上列三条风险。
+`ls -ld /var/backups/ntu-shower` 为 700/root；本例外按 `AGENTS.md` 的例外规则不是永久豁免，复核条件即上列三条风险。
 
 ---

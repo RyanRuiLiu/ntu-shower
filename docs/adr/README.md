@@ -7,11 +7,9 @@
 | [ADR-0001](0001-overall-direction.md) | 总体取向 | Accepted |
 | [ADR-0002](0002-time-axis.md) | 时间轴：两条铁律 | Accepted |
 | [ADR-0003](0003-data-layering.md) | 数据分层：四张表 | Accepted |
-| [ADR-0004](0004-stats.md) | 统计层：口径与数据集 | Deprecated（统计功能 2026-11-14 下线删除） |
 | [ADR-0005](0005-architecture.md) | 架构与模块 | Accepted（其中「设备影子」一条 Deprecated，见文内后记） |
 | [ADR-0006](0006-protocol-contract.md) | 协议与契约 | Accepted |
 | [ADR-0007](0007-device.md) | 设备端 | Accepted |
-| [ADR-0008](0008-identity.md) | 身份与能力 | Superseded（被 ADR-0019 取代） |
 | [ADR-0009](0009-remote-config.md) | 远程配置 | Accepted |
 | [ADR-0010](0010-screen-hint.md) | 屏幕提示的控制边界 | Accepted |
 | [ADR-0011](0011-floor-status.md) | 楼层状态行的控制边界 | Accepted |
@@ -31,3 +29,7 @@
 | [ADR-0025](0025-single-arming-hold.md) | hold 单次布防——整夜覆盖，恢复写准（2026-11-21 事故的结构性修正） | Accepted |
 | [ADR-0026](0026-web-vite-vue.md) | 网页管理台重写为 Vue 3 单页 | Accepted |
 | [ADR-0027](0027-device-automation-serial.md) | 设备自动化单写边界——每设备串行执行器与分配在途租约 | Accepted |
+| [ADR-0028](0028-quality-gates.md) | 质量门——应用级最小门禁与 infra 职责边界 | Accepted |
+
+ADR-0004（统计层）与 ADR-0008（身份与能力）已随文档精简删除；前者仍可复用的口径见
+[ADR-0003](0003-data-layering.md) 的后记，后者并入 [ADR-0019](0019-auth-standardization.md) 的「前身决策」。

@@ -47,7 +47,11 @@ async function rename(deviceId: string) {
 
 async function toggleTrust(deviceId: string) {
   const device = devices.runtime.find((item) => item.device_id === deviceId)
-  await patch(deviceId, { trusted: !device?.trusted }, device?.trusted ? '已撤销信任' : '已授予信任')
+  await patch(
+    deviceId,
+    { trusted: !device?.trusted },
+    device?.trusted ? '已撤销信任' : '已授予信任',
+  )
 }
 
 async function toggleRetired(deviceId: string) {
@@ -103,13 +107,7 @@ watch(
     <div class="panel-head">
       <span class="panel-title">设备档案</span>
       <div class="panel-tools">
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm"
-          @click="reloadAll"
-        >
-          刷新
-        </button>
+        <button type="button" class="btn btn-ghost btn-sm" @click="reloadAll">刷新</button>
       </div>
     </div>
     <div class="panel-body flush">
@@ -119,36 +117,24 @@ watch(
         role="alert"
       >
         <span
-          :title="devices.runtimeFailures.map((item) => `${item.device_id}：${item.message}`).join('\n')"
-        >以下设备档案读取失败：{{ devices.runtimeFailures.map((item) => item.device_id).join('、') }}</span>
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm"
-          @click="reloadAll"
+          :title="
+            devices.runtimeFailures.map((item) => `${item.device_id}：${item.message}`).join('\n')
+          "
+          >以下设备档案读取失败：{{
+            devices.runtimeFailures.map((item) => item.device_id).join('、')
+          }}</span
         >
-          重试
-        </button>
+        <button type="button" class="btn btn-ghost btn-sm" @click="reloadAll">重试</button>
       </div>
       <StateViews
         :status="devices.runtimeStatus"
         :error-text="devices.runtimeError"
         @retry="reloadAll"
       >
-        <EmptyState
-          v-if="!session.active"
-          text="运维档案需要登录"
-        />
-        <EmptyState
-          v-else-if="devices.runtime.length === 0"
-          :text="COPY.noDevices"
-        />
-        <div
-          v-else
-          class="table-scroll device-table-scroll"
-        >
-          <table
-            class="table"
-          >
+        <EmptyState v-if="!session.active" text="运维档案需要登录" />
+        <EmptyState v-else-if="devices.runtime.length === 0" :text="COPY.noDevices" />
+        <div v-else class="table-scroll device-table-scroll">
+          <table class="table">
             <thead>
               <tr>
                 <th>设备</th>
@@ -158,9 +144,7 @@ watch(
                 <th>信任</th>
                 <th>设备动作</th>
                 <th>顺序</th>
-                <th class="col-actions">
-                  操作
-                </th>
+                <th class="col-actions">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -182,30 +166,20 @@ watch(
                   {{ device.os_version }}
                 </td>
                 <td>
-                  <span
-                    class="badge"
-                    :class="device.online ? 'badge-green' : 'badge-red'"
-                  >
+                  <span class="badge" :class="device.online ? 'badge-green' : 'badge-red'">
                     {{ device.online ? COPY.deviceOnline : COPY.deviceOffline }}
                   </span>
                 </td>
                 <td>
-                  <span
-                    class="badge"
-                    :class="device.trusted ? 'badge-green' : 'badge-amber'"
-                  >
+                  <span class="badge" :class="device.trusted ? 'badge-green' : 'badge-amber'">
                     {{ device.trusted ? '已信任' : '未信任' }}
                   </span>
-                  <span
-                    v-if="device.retired"
-                    class="badge badge-red"
-                  >已停用</span>
+                  <span v-if="device.retired" class="badge badge-red">已停用</span>
                 </td>
-                <td
-                  class="mono"
-                  :title="(device.capabilities || []).join(', ')"
-                >
-                  {{ (device.capabilities || []).length > 0 ? device.capabilities.length : '未声明' }}
+                <td class="mono" :title="(device.capabilities || []).join(', ')">
+                  {{
+                    (device.capabilities || []).length > 0 ? device.capabilities.length : '未声明'
+                  }}
                 </td>
                 <td class="mono">
                   {{ index + 1 }}
@@ -220,10 +194,7 @@ watch(
                       :disabled="index === 0"
                       @click="moveDevice(device.device_id, 'up')"
                     >
-                      <ArrowUp
-                        :size="14"
-                        aria-hidden="true"
-                      />
+                      <ArrowUp :size="14" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
@@ -233,10 +204,7 @@ watch(
                       :disabled="index === devices.runtime.length - 1"
                       @click="moveDevice(device.device_id, 'down')"
                     >
-                      <ArrowDown
-                        :size="14"
-                        aria-hidden="true"
-                      />
+                      <ArrowDown :size="14" aria-hidden="true" />
                     </button>
                     <button
                       type="button"

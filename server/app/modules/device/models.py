@@ -22,7 +22,7 @@ class Device(TimestampMixin, Base):
 
     __tablename__ = "devices"
 
-    #: 主键即设备业务标识（Android ID 一类的稳定串，ADR-0008）：稳定唯一，故
+    #: 主键即设备业务标识（Android ID 一类的稳定串，ADR-0019）：稳定唯一，故
     #: 不设代理键——全库「每表 id 主键 + <实体>_id 外键，同名同型同义」。
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     name: Mapped[str] = mapped_column(String(64), default="")

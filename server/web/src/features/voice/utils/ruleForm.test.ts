@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { DoorEventKind, TimeWindow, VoiceSegment } from '@/api/types'
-import { buildVoiceRulePayload, readCertLines, readTimeWindows, type VoiceRuleForm } from './ruleForm'
+import {
+  buildVoiceRulePayload,
+  readCertLines,
+  readTimeWindows,
+  type VoiceRuleForm,
+} from './ruleForm'
 
 const EVENT = 'door.opened' as DoorEventKind
 const SEGMENT: VoiceSegment = { kind: 'pause', ms: 500 }
@@ -46,12 +51,18 @@ describe('时段校验', () => {
   })
 
   it('缺开始或结束时刻', () => {
-    expect(readTimeWindows(false, [{ ...valid, start: '' }]).error).toBe('每个时段都要填写开始和结束时刻')
-    expect(readTimeWindows(false, [{ ...valid, end: '' }]).error).toBe('每个时段都要填写开始和结束时刻')
+    expect(readTimeWindows(false, [{ ...valid, start: '' }]).error).toBe(
+      '每个时段都要填写开始和结束时刻',
+    )
+    expect(readTimeWindows(false, [{ ...valid, end: '' }]).error).toBe(
+      '每个时段都要填写开始和结束时刻',
+    )
   })
 
   it('开始等于结束', () => {
-    expect(readTimeWindows(false, [{ ...valid, end: '08:00' }]).error).toBe('时段的开始和结束时刻不能相同')
+    expect(readTimeWindows(false, [{ ...valid, end: '08:00' }]).error).toBe(
+      '时段的开始和结束时刻不能相同',
+    )
   })
 
   it('合法时段原样返回', () => {
@@ -94,7 +105,9 @@ describe('规则载荷', () => {
 
   it('时段不合法时返回时段错误', () => {
     expect(
-      buildVoiceRulePayload(form({ timeUnlimited: false, timeWindows: [{ days: [], start: '', end: '' }] })).error,
+      buildVoiceRulePayload(
+        form({ timeUnlimited: false, timeWindows: [{ days: [], start: '', end: '' }] }),
+      ).error,
     ).toBe('每个时段至少选择一天')
   })
 

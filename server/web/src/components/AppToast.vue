@@ -17,12 +17,7 @@ const ICONS: Record<ToastKind, Component> = {
 </script>
 
 <template>
-  <TransitionGroup
-    name="toast"
-    tag="div"
-    class="toast-region"
-    aria-label="通知"
-  >
+  <TransitionGroup name="toast" tag="div" class="toast-region" aria-label="通知">
     <div
       v-for="item in toast.items"
       :key="item.id"
@@ -32,12 +27,7 @@ const ICONS: Record<ToastKind, Component> = {
       @mouseenter="toast.pause(item.id)"
       @mouseleave="toast.resume(item.id)"
     >
-      <component
-        :is="ICONS[item.kind]"
-        class="toast-icon"
-        :size="16"
-        aria-hidden="true"
-      />
+      <component :is="ICONS[item.kind]" class="toast-icon" :size="16" aria-hidden="true" />
       <span class="toast-message">{{ item.message }}</span>
       <button
         type="button"
@@ -45,10 +35,7 @@ const ICONS: Record<ToastKind, Component> = {
         aria-label="关闭通知"
         @click="toast.dismiss(item.id)"
       >
-        <X
-          :size="14"
-          aria-hidden="true"
-        />
+        <X :size="14" aria-hidden="true" />
       </button>
     </div>
   </TransitionGroup>

@@ -64,7 +64,10 @@ async function upload() {
       force: force.value,
       target: target.value,
     })
-    toast.show(`已发布 ${result.version}，已通知 ${result.notified_devices.length} 台设备`, 'success')
+    toast.show(
+      `已发布 ${result.version}，已通知 ${result.notified_devices.length} 台设备`,
+      'success',
+    )
     version.value = ''
     versionCode.value = ''
     force.value = false
@@ -78,7 +81,15 @@ async function upload() {
 }
 
 async function remove(version: string) {
-  if (!(await confirmModal({ title: '下架发布', message: `下架 ${version}？安装途中的设备将不再接收该版本。`, danger: true, confirmText: '下架' }))) return
+  if (
+    !(await confirmModal({
+      title: '下架发布',
+      message: `下架 ${version}？安装途中的设备将不再接收该版本。`,
+      danger: true,
+      confirmText: '下架',
+    }))
+  )
+    return
   try {
     await api.deleteRelease(version)
     toast.show('已下架', 'success')
@@ -95,7 +106,10 @@ async function rearm(item: ReleaseRecord) {
   }
   try {
     const result = await api.rearmRelease(item.version, devices.deviceId)
-    toast.show(result.rearmed ? '已清除该设备的安装确认，该强制发布将对其重新生效' : '该设备无安装确认记录', result.rearmed ? 'success' : 'info')
+    toast.show(
+      result.rearmed ? '已清除该设备的安装确认，该强制发布将对其重新生效' : '该设备无安装确认记录',
+      result.rearmed ? 'success' : 'info',
+    )
   } catch (error) {
     toast.showError(error)
   }
@@ -106,36 +120,18 @@ onMounted(reload)
 
 <template>
   <div class="page">
-    <StateViews
-      :status="viewStatus"
-      :error-text="loadError"
-      @retry="reload"
-    >
+    <StateViews :status="viewStatus" :error-text="loadError" @retry="reload">
       <section class="panel">
         <div class="panel-head">
           <span class="panel-title">已发布版本</span>
           <div class="panel-tools">
-            <button
-              type="button"
-              class="btn btn-ghost btn-sm"
-              @click="reload"
-            >
-              刷新
-            </button>
+            <button type="button" class="btn btn-ghost btn-sm" @click="reload">刷新</button>
           </div>
         </div>
         <div class="panel-body flush">
-          <EmptyState
-            v-if="releases.length === 0"
-            text="暂无发布记录"
-          />
-          <div
-            v-else
-            class="release-table"
-          >
-            <table
-              class="table"
-            >
+          <EmptyState v-if="releases.length === 0" text="暂无发布记录" />
+          <div v-else class="release-table">
+            <table class="table">
               <thead>
                 <tr>
                   <th>版本名</th>
@@ -144,16 +140,11 @@ onMounted(reload)
                   <th>目标</th>
                   <th>摘要</th>
                   <th>发布时间</th>
-                  <th class="col-actions">
-                    操作
-                  </th>
+                  <th class="col-actions">操作</th>
                 </tr>
               </thead>
               <tbody>
-                <tr
-                  v-for="item in releases"
-                  :key="item.version"
-                >
+                <tr v-for="item in releases" :key="item.version">
                   <td class="mono">
                     {{ item.version }}
                   </td>
@@ -161,22 +152,13 @@ onMounted(reload)
                     {{ item.version_code }}
                   </td>
                   <td>
-                    <span
-                      v-if="item.force"
-                      class="badge badge-amber"
-                    >强制</span>
-                    <span
-                      v-else
-                      class="muted"
-                    >{{ PLACEHOLDER }}</span>
+                    <span v-if="item.force" class="badge badge-amber">强制</span>
+                    <span v-else class="muted">{{ PLACEHOLDER }}</span>
                   </td>
                   <td :title="item.target.join('、')">
                     {{ item.target.join('、') }}
                   </td>
-                  <td
-                    class="mono"
-                    :title="item.sha256"
-                  >
+                  <td class="mono" :title="item.sha256">
                     {{ item.sha256.slice(0, 12) }}
                   </td>
                   <td class="mono">
@@ -217,53 +199,27 @@ onMounted(reload)
             <div class="grid-3">
               <div class="field">
                 <label for="inVersion">版本名（形如 0.3.16）</label>
-                <input
-                  id="inVersion"
-                  v-model="version"
-                  type="text"
-                >
+                <input id="inVersion" v-model="version" type="text" />
               </div>
               <div class="field">
                 <label for="inVersionCode">版本号（整数，必须递增）</label>
-                <input
-                  id="inVersionCode"
-                  v-model="versionCode"
-                  type="number"
-                  min="1"
-                >
+                <input id="inVersionCode" v-model="versionCode" type="number" min="1" />
               </div>
               <div class="field">
                 <label for="apkFile">APK 文件</label>
-                <input
-                  id="apkFile"
-                  ref="apkFile"
-                  type="file"
-                  accept=".apk"
-                >
+                <input id="apkFile" ref="apkFile" type="file" accept=".apk" />
               </div>
             </div>
             <div class="field">
               <label for="inTarget">目标设备（留空表示全部设备，或填写设备 ID）</label>
-              <input
-                id="inTarget"
-                v-model="target"
-                type="text"
-                placeholder="留空表示全部设备"
-              >
+              <input id="inTarget" v-model="target" type="text" placeholder="留空表示全部设备" />
             </div>
             <label class="check-line release-force">
-              <input
-                v-model="force"
-                type="checkbox"
-              >
+              <input v-model="force" type="checkbox" />
               <span>强制推送<span class="muted"> · 忽略版本号，仅用于调试</span></span>
             </label>
             <div class="btn-row">
-              <button
-                type="submit"
-                class="btn"
-                :disabled="uploading"
-              >
+              <button type="submit" class="btn" :disabled="uploading">
                 {{ uploading ? '正在上传…' : '发布' }}
               </button>
             </div>

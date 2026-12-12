@@ -1,18 +1,32 @@
 #!/bin/sh
-# 项目质量门的唯一本地入口。与 .github/workflows/ci.yml、CONTRIBUTING「质量门」逐条对应。
+# 项目质量门的本地入口：对应 CI 的本地可执行部分；actionlint 与 lychee 仅在 CI 执行。
 # 用法：sh scripts/check.sh
 set -eu
 cd "$(dirname "$0")/../server"
-.venv/Scripts/python.exe -m ruff format --check app tests
-.venv/Scripts/python.exe -m ruff check app tests
-.venv/Scripts/python.exe -m mypy app --strict
-./.venv/Scripts/lint-imports.exe
-# semgrep 在 pre-commit 的隔离环境里跑（见 server/requirements-dev.txt 的说明）：
-# 两段分别对应 SAST 规则集与项目自有规则，与 CI 的 semgrep job 逐条一致。
-# 必须逐 id 指定：不指定即连 project-checks 一起跑，而它调用的就是本脚本——递归。
-.venv/Scripts/pre-commit.exe run semgrep-sast --hook-stage manual
-.venv/Scripts/pre-commit.exe run semgrep-project --hook-stage manual
-.venv/Scripts/python.exe -m pytest -q --cov=app --cov-report=term-missing
+
+PY=.venv/bin/python
+LINT_IMPORTS=.venv/bin/lint-imports
+if [ -x .venv/Scripts/python.exe ]; then
+    PY=.venv/Scripts/python.exe
+    LINT_IMPORTS=.venv/Scripts/lint-imports.exe
+fi
+
+"$PY" -m ruff format --check app tests
+"$PY" -m ruff check app tests
+"$PY" -m mypy app --strict
+"$LINT_IMPORTS"
+# semgrep 用 uvx 隔离运行，不进应用依赖，也不依赖 pre-commit 的配置暂存状态。
+# 与 CI 使用同一组规则；一次扫描三端，项目规则单独一段便于定位。
+semgrep() {
+    uvx --from semgrep==1.189.0 semgrep "$@"
+}
+semgrep scan \
+    --config p/python --config p/security-audit \
+    --config p/javascript --config p/typescript --config p/kotlin \
+    --exclude '*.vue' --exclude '*.d.ts' \
+    app web/src ../android/app/src/main --error --quiet
+semgrep scan --config ../.semgrep.yml .. --error --quiet
+"$PY" -m pytest -q --cov=app --cov-report=term-missing
 # OpenAPI 破坏性变更：与基线分支的已入库规格对比（脚本内处理首次引入的跳过）。
 ( cd .. && sh scripts/check_openapi_breaking.sh )
 # 网页端门禁：eslint、stylelint、vitest + 覆盖率、构建（含 vue-tsc）、

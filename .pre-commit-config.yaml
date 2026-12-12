@@ -1,31 +1,62 @@
 # pre-commit 框架配置。官方文档：https://pre-commit.com
-# 只调用项目已有的质量门入口，不重复定义命令。
-# 启用：server/.venv/Scripts/pre-commit install
+# 本地只跑与变更文件所在端相关的快检；全量测试、SAST、构建留 CI。
+# 启用：cd server && uv run pre-commit install
 default_install_hook_types: [pre-commit, commit-msg]
 default_stages: [pre-commit]
 repos:
+  # 秘密扫描：任何变更都先查 staged 内容，不把凭据带进提交。
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+        name: gitleaks (staged)
+
+  # Python：只处理 server/app 与 server/tests 下的变更。
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-format
+        files: ^server/(app|tests)/.*\.py$
+      - id: ruff
+        args: [--fix]
+        files: ^server/(app|tests)/.*\.py$
+
   - repo: local
     hooks:
-      # semgrep 不进应用 venv（见 server/requirements-dev.txt 的说明）；
-      # language: python 让 pre-commit 为它单独建一个隔离环境。
-      - id: semgrep-sast
-        name: semgrep SAST (p/python + p/security-audit)
-        entry: semgrep scan --error --quiet
-        language: python
-        additional_dependencies: ["semgrep==1.189.0"]
-        args: ["--config", "p/python", "--config", "p/security-audit", "server/app"]
+      # mypy 依赖项目 venv 与 server/pyproject.toml，不能用 pre-commit 的隔离环境。
+      # 该钩子按 Windows 开发环境编写；CI 在 Linux 执行同一条 mypy 命令。
+      - id: mypy
+        name: mypy (server)
+        entry: cmd
+        args: ["/c", 'cd server && .venv\Scripts\python.exe -m mypy app --strict']
+        language: system
+        files: ^server/(app|tests)/.*\.py$
         pass_filenames: false
-        always_run: true
-        stages: [manual]
-      - id: semgrep-project
-        name: semgrep project rules (.semgrep.yml)
-        entry: semgrep scan --error --quiet
-        language: python
-        additional_dependencies: ["semgrep==1.189.0"]
-        args: ["--config", ".semgrep.yml", "."]
+
+      # Web：只处理 server/web 下的变更；检查全量但耗时在一秒级。
+      - id: prettier
+        name: prettier (web)
+        entry: npm --prefix server/web run format:check
+        language: system
+        files: ^server/web/
         pass_filenames: false
-        always_run: true
-        stages: [manual]
+      - id: eslint
+        name: eslint (web)
+        entry: npm --prefix server/web run lint
+        language: system
+        files: ^server/web/.*\.(ts|vue|mjs|js)$
+        pass_filenames: false
+
+      # Android：detekt 需要 Gradle，启动成本高于前几项；只在 Kotlin 变更时触发。
+      # 该钩子按 Windows 开发环境编写；CI 在 Linux 执行完整 Android 检查。
+      - id: android-detekt
+        name: detekt (android, Kotlin changes)
+        entry: cmd
+        args: ["/c", "cd android && gradlew.bat :app:detekt"]
+        language: system
+        files: ^android/app/src/.*\.kt$
+        pass_filenames: false
+
       - id: commitlint
         name: commitlint
         entry: commitlint --edit
@@ -34,9 +65,3 @@ repos:
         additional_dependencies:
           - "@commitlint/cli@21.3.0"
           - "@commitlint/config-conventional@21.3.0"
-      - id: project-checks
-        name: project checks (ruff / mypy / pytest)
-        entry: sh scripts/check.sh
-        language: system
-        pass_filenames: false
-        always_run: true

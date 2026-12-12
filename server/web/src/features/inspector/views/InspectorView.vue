@@ -40,6 +40,11 @@ function persistChannel() {
   localStorage.setItem(INPUT_CHANNEL_KEY, inputChannel.value)
 }
 
+function selectChannel(channel: 'clipboard' | 'keys') {
+  inputChannel.value = channel
+  persistChannel()
+}
+
 const {
   imageUrl,
   deviceWidth,
@@ -92,10 +97,13 @@ function longTapNode(index: number) {
 }
 
 // 切设备只清空上一台的画面与树；采集由按钮触发，不在进页时自动请求
-watch(() => devices.deviceId, () => {
-  resetData()
-  inputText.value = ''
-})
+watch(
+  () => devices.deviceId,
+  () => {
+    resetData()
+    inputText.value = ''
+  },
+)
 </script>
 
 <template>
@@ -119,19 +127,9 @@ watch(() => devices.deviceId, () => {
           >
             {{ treeBusy ? '读取中' : '界面树' }}
           </button>
-          <span
-            class="tools-sep"
-            aria-hidden="true"
-          />
-          <template
-            v-for="(group, gi) in UI_KEY_GROUPS"
-            :key="group.title"
-          >
-            <span
-              v-if="gi > 0"
-              class="tools-sep"
-              aria-hidden="true"
-            />
+          <span class="tools-sep" aria-hidden="true" />
+          <template v-for="(group, gi) in UI_KEY_GROUPS" :key="group.title">
+            <span v-if="gi > 0" class="tools-sep" aria-hidden="true" />
             <button
               v-for="key in group.keys"
               :key="key"
@@ -173,31 +171,24 @@ watch(() => devices.deviceId, () => {
       <section class="tree-panel">
         <div class="panel-head">
           <span class="panel-title">界面树</span>
-          <span
-            v-if="deviceWidth > 0"
-            class="panel-note mono"
-          >{{ deviceWidth }} × {{ deviceHeight }}</span>
+          <span v-if="deviceWidth > 0" class="panel-note mono"
+            >{{ deviceWidth }} × {{ deviceHeight }}</span
+          >
           <div class="panel-tools">
-            <label
-              class="tools-toggle"
-              title="操作后自动重截画面"
-            >
+            <label class="tools-toggle" title="操作后自动重截画面">
               <input
                 v-model="autoCapture"
                 type="checkbox"
                 @change="persistToggle(AUTO_CAPTURE_KEY, autoCapture)"
-              >
+              />
               自动截图
             </label>
-            <label
-              class="tools-toggle"
-              title="操作后自动重读界面结构"
-            >
+            <label class="tools-toggle" title="操作后自动重读界面结构">
               <input
                 v-model="autoTree"
                 type="checkbox"
                 @change="persistToggle(AUTO_TREE_KEY, autoTree)"
-              >
+              />
               自动界面树
             </label>
           </div>
@@ -211,16 +202,9 @@ watch(() => devices.deviceId, () => {
             @tap-node="tapNode"
             @long-tap-node="longTapNode"
           />
-          <NodeProps
-            :node="selectedNode"
-            @tap-selected="tapNode(selectedIndex)"
-          />
+          <NodeProps :node="selectedNode" @tap-selected="tapNode(selectedIndex)" />
           <div class="input-bar">
-            <div
-              class="channel-group"
-              role="group"
-              aria-label="注入通道"
-            >
+            <div class="channel-group" role="group" aria-label="注入通道">
               <button
                 v-for="(meta, channel) in INPUT_CHANNEL_LABELS"
                 :key="channel"
@@ -228,7 +212,7 @@ watch(() => devices.deviceId, () => {
                 class="btn btn-ghost btn-sm"
                 :class="{ 'is-active': inputChannel === channel }"
                 :title="meta.title"
-                @click="inputChannel = channel; persistChannel()"
+                @click="selectChannel(channel)"
               >
                 {{ meta.label }}
               </button>
@@ -240,7 +224,7 @@ watch(() => devices.deviceId, () => {
               aria-label="输入文本"
               :disabled="!hasCurrent"
               @keydown.enter.prevent="sendInput"
-            >
+            />
             <button
               type="button"
               class="btn btn-sm"

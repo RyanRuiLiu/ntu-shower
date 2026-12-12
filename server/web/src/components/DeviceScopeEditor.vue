@@ -29,38 +29,27 @@ function toggleDevice(id: string, on: boolean) {
 </script>
 
 <template>
-  <div
-    class="scope-group"
-    role="group"
-    aria-label="设备作用域"
-  >
+  <div class="scope-group" role="group" aria-label="设备作用域">
     <label class="scope-wildcard">
       <input
         type="checkbox"
         :checked="wildcard"
         @change="setWildcard(($event.target as HTMLInputElement).checked)"
-      >
+      />
       <span>全部设备</span>
     </label>
     <div class="scope-devices">
-      <label
-        v-for="device in devices"
-        :key="device.device_id"
-        class="scope-device"
-      >
+      <label v-for="device in devices" :key="device.device_id" class="scope-device">
         <input
           type="checkbox"
           :value="device.device_id"
           :checked="wildcard || modelValue.includes(device.device_id)"
           :disabled="wildcard"
           @change="toggleDevice(device.device_id, ($event.target as HTMLInputElement).checked)"
-        >
+        />
         <span>{{ deviceLabel(device) }}</span>
       </label>
-      <span
-        v-if="devices.length === 0"
-        class="muted"
-      >暂无设备</span>
+      <span v-if="devices.length === 0" class="muted">暂无设备</span>
     </div>
   </div>
 </template>

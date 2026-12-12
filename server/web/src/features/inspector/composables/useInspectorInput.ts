@@ -21,7 +21,13 @@ export function touchBodyOf(gesture: ScreenGesture): UiTouchRequest {
       duration_ms: gesture.durationMs,
     }
   }
-  return { x: gesture.x, y: gesture.y, to_x: gesture.toX, to_y: gesture.toY, duration_ms: gesture.durationMs }
+  return {
+    x: gesture.x,
+    y: gesture.y,
+    to_x: gesture.toX,
+    to_y: gesture.toY,
+    duration_ms: gesture.durationMs,
+  }
 }
 
 /**
@@ -108,7 +114,15 @@ export function useInspectorInput(
 
   async function doReboot() {
     if (!devices.deviceId || rebootBusy.value) return
-    if (!(await confirmModal({ title: '重启设备', message: REBOOT_CONFIRM, danger: true, confirmText: '重启' }))) return
+    if (
+      !(await confirmModal({
+        title: '重启设备',
+        message: REBOOT_CONFIRM,
+        danger: true,
+        confirmText: '重启',
+      }))
+    )
+      return
     rebootBusy.value = true
     try {
       const result = await api.reboot(devices.deviceId)

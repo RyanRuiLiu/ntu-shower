@@ -45,10 +45,18 @@ const headRows = computed<Row[]>(() => {
     { k: '设备 ID', v: summary.device_id, mono: true },
     { k: '状态', v: summary.online ? COPY.deviceOnline : COPY.deviceOffline },
     { k: '信任', v: diag ? (diag.trusted ? '已信任' : '未信任') : PLACEHOLDER },
-    { k: '应用版本', v: diag ? `${diag.app_version}（版本号 ${diag.version_code}）` : PLACEHOLDER, mono: true },
+    {
+      k: '应用版本',
+      v: diag ? `${diag.app_version}（版本号 ${diag.version_code}）` : PLACEHOLDER,
+      mono: true,
+    },
     { k: '系统版本', v: diag ? diag.os_version || PLACEHOLDER : PLACEHOLDER, mono: true },
     // 空数组是"设备未声明动作集"，不是"没有动作"，措辞要分开
-    { k: '设备动作', v: diag ? (caps.value.length > 0 ? `${caps.value.length} 项` : '未声明') : PLACEHOLDER, mono: true },
+    {
+      k: '设备动作',
+      v: diag ? (caps.value.length > 0 ? `${caps.value.length} 项` : '未声明') : PLACEHOLDER,
+      mono: true,
+    },
   ]
 })
 
@@ -67,21 +75,34 @@ const uptimeText = computed(() =>
 )
 const deviceTimeText = computed(() => {
   const diag = devices.currentRuntime
-  return diag ? `${fmtDateTime(deviceNowMs(diag.clock_skew_s, now.value))}（${fmtSkew(diag.clock_skew_s)}）` : PLACEHOLDER
+  return diag
+    ? `${fmtDateTime(deviceNowMs(diag.clock_skew_s, now.value))}（${fmtSkew(diag.clock_skew_s)}）`
+    : PLACEHOLDER
 })
 
 /** 水控板行：只显示板信息与应用范围，不展示板自报门数；未读到给状态一行。 */
 const waterRows = computed<Row[]>(() => {
   const current = water.forCurrentDevice
   if (!current) {
-    const text = water.loading ? WATER_COPY.loading : water.error ? WATER_COPY.failed : WATER_COPY.notRead
+    const text = water.loading
+      ? WATER_COPY.loading
+      : water.error
+        ? WATER_COPY.failed
+        : WATER_COPY.notRead
     return [{ k: '水控板', v: text, title: water.error || undefined }]
   }
   return current.boards.flatMap((board) => [
-    { k: '水控板', v: `${board.name || board.code || board.ip}${board.code ? `（${board.code}）` : ''}` },
+    {
+      k: '水控板',
+      v: `${board.name || board.code || board.ip}${board.code ? `（${board.code}）` : ''}`,
+    },
     { k: '地址', v: `${board.ip}:${board.port}`, mono: true },
     { k: 'POS', v: String(board.pos), mono: true },
-    { k: '喷头数', v: `${board.start}–${board.start + board.count - 1}（${board.count} 个）`, mono: true },
+    {
+      k: '喷头数',
+      v: `${board.start}–${board.start + board.count - 1}（${board.count} 个）`,
+      mono: true,
+    },
   ])
 })
 
@@ -92,22 +113,11 @@ function refreshWater() {
 </script>
 
 <template>
-  <div
-    class="device-info"
-    @click.stop
-  >
+  <div class="device-info" @click.stop>
     <div class="info-rows">
-      <div
-        v-for="row in headRows"
-        :key="row.k"
-        class="kv"
-      >
+      <div v-for="row in headRows" :key="row.k" class="kv">
         <span class="k">{{ row.k }}</span>
-        <span
-          class="v"
-          :class="{ mono: row.mono }"
-          :title="row.title"
-        >{{ row.v }}</span>
+        <span class="v" :class="{ mono: row.mono }" :title="row.title">{{ row.v }}</span>
       </div>
       <div class="kv">
         <span class="k">已运行</span>
@@ -117,30 +127,15 @@ function refreshWater() {
         <span class="k">设备时间</span>
         <span class="v mono">{{ deviceTimeText }}</span>
       </div>
-      <div
-        v-for="row in tailRows"
-        :key="row.k"
-        class="kv"
-      >
+      <div v-for="row in tailRows" :key="row.k" class="kv">
         <span class="k">{{ row.k }}</span>
-        <span
-          class="v"
-          :class="{ mono: row.mono }"
-          :title="row.title"
-        >{{ row.v }}</span>
+        <span class="v" :class="{ mono: row.mono }" :title="row.title">{{ row.v }}</span>
       </div>
     </div>
 
     <!-- 动作名照原样显示：与审计页同一原则，翻译成中文反而搜不到 -->
-    <div
-      v-if="caps.length > 0"
-      class="info-caps"
-    >
-      <span
-        v-for="cap in caps"
-        :key="cap"
-        class="badge"
-      >{{ cap }}</span>
+    <div v-if="caps.length > 0" class="info-caps">
+      <span v-for="cap in caps" :key="cap" class="badge">{{ cap }}</span>
     </div>
 
     <div class="info-rows water-rows">
@@ -151,11 +146,7 @@ function refreshWater() {
         :class="{ 'water-first': index === 0 }"
       >
         <span class="k">{{ row.k }}</span>
-        <span
-          class="v"
-          :class="{ mono: row.mono }"
-          :title="row.title"
-        >{{ row.v }}</span>
+        <span class="v" :class="{ mono: row.mono }" :title="row.title">{{ row.v }}</span>
         <!-- 刷新入口在水控板首行行尾：浮层右上角会压到第一行的值 -->
         <button
           v-if="index === 0"
@@ -166,10 +157,7 @@ function refreshWater() {
           :disabled="water.loading"
           @click="refreshWater"
         >
-          <RefreshCw
-            :size="14"
-            aria-hidden="true"
-          />
+          <RefreshCw :size="14" aria-hidden="true" />
         </button>
       </div>
     </div>

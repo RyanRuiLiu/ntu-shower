@@ -123,14 +123,8 @@ async function pickDevice(online: { device_id: string; name?: string }[]): Promi
 <template>
   <div class="panel-body rule-body">
     <div class="rule-table">
-      <EmptyState
-        v-if="visible.length === 0"
-        text="暂无匹配的语音规则；调整筛选或新建规则"
-      />
-      <table
-        v-else
-        class="table"
-      >
+      <EmptyState v-if="visible.length === 0" text="暂无匹配的语音规则；调整筛选或新建规则" />
+      <table v-else class="table">
         <thead>
           <tr>
             <th>设备</th>
@@ -139,9 +133,7 @@ async function pickDevice(online: { device_id: string; name?: string }[]): Promi
             <th>分段</th>
             <th>音量</th>
             <th>启用</th>
-            <th class="col-actions">
-              操作
-            </th>
+            <th class="col-actions">操作</th>
           </tr>
         </thead>
         <tbody>
@@ -151,24 +143,12 @@ async function pickDevice(online: { device_id: string; name?: string }[]): Promi
             :class="{ 'is-selected': rule.id === editingId }"
           >
             <td>
-              <span
-                v-if="rule.devices.includes(WILDCARD)"
-                class="badge badge-blue"
-              >全部设备</span>
-              <span
-                v-else
-                class="cell-wrap"
-              >{{ rule.devices.map(deviceName).join('、') }}</span>
+              <span v-if="rule.devices.includes(WILDCARD)" class="badge badge-blue">全部设备</span>
+              <span v-else class="cell-wrap">{{ rule.devices.map(deviceName).join('、') }}</span>
             </td>
             <td>
-              <span
-                v-if="rule.certs.includes(WILDCARD)"
-                class="badge badge-blue"
-              >全部学号</span>
-              <span
-                v-else
-                class="mono cell-wrap"
-              >{{ rule.certs.join('、') }}</span>
+              <span v-if="rule.certs.includes(WILDCARD)" class="badge badge-blue">全部学号</span>
+              <span v-else class="mono cell-wrap">{{ rule.certs.join('、') }}</span>
               <div
                 v-if="rule.exempt && rule.exempt.length > 0"
                 class="muted"
@@ -184,17 +164,13 @@ async function pickDevice(online: { device_id: string; name?: string }[]): Promi
                   :key="value"
                   class="badge badge-blue"
                   :title="eventMap.get(value)?.description"
-                >{{ eventMap.get(value)?.label ?? value }}</span>
+                  >{{ eventMap.get(value)?.label ?? value }}</span
+                >
               </div>
-              <div class="rule-time">
-                时段：{{ rule.time_summary || '不限' }}
-              </div>
+              <div class="rule-time">时段：{{ rule.time_summary || '不限' }}</div>
             </td>
             <td class="cell-summary">
-              <div
-                class="muted"
-                :title="summary(rule)"
-              >
+              <div class="muted" :title="summary(rule)">
                 {{ summary(rule) }}
               </div>
             </td>
@@ -202,25 +178,16 @@ async function pickDevice(online: { device_id: string; name?: string }[]): Promi
               {{ rule.volume }}
             </td>
             <td>
-              <span
-                class="badge"
-                :class="rule.enabled ? 'badge-green' : ''"
-              >{{ rule.enabled ? '启用' : '停用' }}</span>
+              <span class="badge" :class="rule.enabled ? 'badge-green' : ''">{{
+                rule.enabled ? '启用' : '停用'
+              }}</span>
             </td>
             <td class="col-actions">
               <div class="btn-row">
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-sm"
-                  @click="toggle(rule)"
-                >
+                <button type="button" class="btn btn-ghost btn-sm" @click="toggle(rule)">
                   {{ rule.enabled ? '停用' : '启用' }}
                 </button>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-sm"
-                  @click="emit('edit', rule)"
-                >
+                <button type="button" class="btn btn-ghost btn-sm" @click="emit('edit', rule)">
                   编辑
                 </button>
                 <button
@@ -232,18 +199,8 @@ async function pickDevice(online: { device_id: string; name?: string }[]): Promi
                 >
                   预览
                 </button>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-sm"
-                  @click="push(rule)"
-                >
-                  推送
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-danger btn-sm"
-                  @click="remove(rule)"
-                >
+                <button type="button" class="btn btn-ghost btn-sm" @click="push(rule)">推送</button>
+                <button type="button" class="btn btn-danger btn-sm" @click="remove(rule)">
                   删除
                 </button>
               </div>
@@ -256,7 +213,6 @@ async function pickDevice(online: { device_id: string; name?: string }[]): Promi
 </template>
 
 <style scoped>
-
 .panel-body {
   display: flex;
   flex-direction: column;

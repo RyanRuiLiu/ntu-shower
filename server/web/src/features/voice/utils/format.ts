@@ -9,5 +9,7 @@ export function fmtMs(ms: number | null | undefined): string {
 /** 字节读数：不足 1 MiB 用 KiB，其余保留一位小数的 MiB；最小显示 1 KiB。 */
 export function fmtSize(bytes: number | null | undefined): string {
   const value = Number(bytes ?? 0)
-  return value < 1024 * 1024 ? `${Math.max(1, Math.round(value / 1024))} KiB` : `${(value / (1024 * 1024)).toFixed(1)} MiB`
+  return value < 1024 * 1024
+    ? `${Math.max(1, Math.round(value / 1024))} KiB`
+    : `${(value / (1024 * 1024)).toFixed(1)} MiB`
 }

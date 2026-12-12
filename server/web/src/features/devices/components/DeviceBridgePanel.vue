@@ -130,13 +130,12 @@ watch(
         {{ bridgeStatusText || PLACEHOLDER }}
       </div>
       <div class="hint bridge-hint">
-        点击「开启通道」，然后在本机执行此处给出的连接命令。连接成功后，<code class="mono">adb devices</code>
+        点击「开启通道」，然后在本机执行此处给出的连接命令。连接成功后，<code class="mono"
+          >adb devices</code
+        >
         中将出现该设备。
       </div>
-      <div
-        v-if="bridgeStepsVisible"
-        class="field bridge-steps"
-      >
+      <div v-if="bridgeStepsVisible" class="field bridge-steps">
         <span class="field-label">在本机执行以下两条命令</span>
         <div class="field-row">
           <input
@@ -146,12 +145,8 @@ watch(
             type="text"
             readonly
             aria-label="SSH 隧道命令"
-          >
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm"
-            @click="copyFrom('bridgeTunnelCmd')"
-          >
+          />
+          <button type="button" class="btn btn-ghost btn-sm" @click="copyFrom('bridgeTunnelCmd')">
             复制
           </button>
         </div>
@@ -163,12 +158,8 @@ watch(
             type="text"
             readonly
             aria-label="ADB 连接命令"
-          >
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm"
-            @click="copyFrom('bridgeAdbCmd')"
-          >
+          />
+          <button type="button" class="btn btn-ghost btn-sm" @click="copyFrom('bridgeAdbCmd')">
             复制
           </button>
         </div>

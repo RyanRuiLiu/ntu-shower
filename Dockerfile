@@ -2,9 +2,13 @@
 # 基镜像按 digest 钉版（tag 供人读，digest 承诺内容不可变）；升版 = 换 digest，走正常评审
 FROM python:3.15.3-slim-bookworm@sha256:703fe652e2a2e47adbeaad9e7513221004a80f013c7c2e01a5ddccf2854c43cc AS builder
 
-COPY server/requirements.txt /tmp/requirements.txt
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --no-cache-dir --prefix=/install -r /tmp/requirements.txt
+    pip install --no-cache-dir uv==0.13.14
+
+WORKDIR /app
+COPY server/pyproject.toml server/uv.lock server/.python-version ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-project
 
 
 # 网页端是构建产物：Vue3+Vite 的 dist 由镜像构建期生成（npm run build 含 vue-tsc
@@ -24,9 +28,10 @@ FROM python:3.15.3-slim-bookworm@sha256:703fe652e2a2e47adbeaad9e7513221004a80f01
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONFAULTHANDLER=1
+    PYTHONFAULTHANDLER=1 \
+    PATH="/app/.venv/bin:$PATH"
 
-COPY --from=builder /install /usr/local
+COPY --from=builder /app/.venv /app/.venv
 
 WORKDIR /app/server
 

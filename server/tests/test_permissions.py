@@ -16,7 +16,7 @@ from app.modules.auth.permissions import (
     scopes_satisfied,
 )
 
-#: 已知公开面（无 security 要求）：设备硬编码契约与 security.md 既定的查看类。
+#: 已知公开面（无 security 要求）：设备硬编码契约与 docs/architecture.md 的安全章节既定的查看类。
 #: 清单不在其中——它不是设备的消费面（设备走 manifest），已收回管理面（ota:read）。
 PUBLIC_OPERATIONS: tuple[tuple[str, str], ...] = (
     ("/api/v1/devices", "get"),

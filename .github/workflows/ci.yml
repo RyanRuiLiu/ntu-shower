@@ -1,11 +1,14 @@
 name: ci
 
 on:
+  push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
-# main 推送不再重复跑 CI：同一 commit 在 PR 上已全量验证过，main 由
-# docker→deploy 链守卫（构建+自动部署即发布门）。取舍：直推 main 不经
-# 测试——本仓工作流全部经 PR。
+# 人工改动直接推 main，因此 main 推送也必须跑完整质量门；PR 用于 Dependabot
+# 与需要审阅的变更。四个 job 不做路径过滤：直推 main 时质量门必须完整报告，
+# Android 的 Gradle 缓存已削平冷启动成本。
 permissions:
   contents: read
 
@@ -16,46 +19,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # PR 按改动面分发检查面。ci.yml 自身在 android/server 清单里：门禁逻辑的
-  # 变更也要全量验证。
-  changes:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      android: ${{ steps.filter.outputs.android }}
-      server: ${{ steps.filter.outputs.server }}
-      web: ${{ steps.filter.outputs.web }}
-      docs: ${{ steps.filter.outputs.docs }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: dorny/paths-filter@de90cc6fb38fc0963ad72b210f1f284cd68cea36 # v3.0.2
-        id: filter
-        with:
-          filters: |
-            android:
-              - 'android/**'
-              - '.github/workflows/ci.yml'
-            server:
-              - 'server/**'
-              - 'protocol/**'
-              - '.semgrep.yml'
-              - '.github/workflows/ci.yml'
-            web:
-              - 'server/web/**'
-              - 'protocol/openapi.json'
-              - '.github/workflows/ci.yml'
-            docs:
-              - '**/*.md'
-
   server:
-    needs: changes
-    if: always()
     timeout-minutes: 15
     runs-on: ubuntu-latest
     defaults:
@@ -66,82 +30,41 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "26.13.1"
-      - name: Check commit messages
-        if: github.event_name == 'pull_request'
-        working-directory: ${{ github.workspace }}
-        run: >-
-          npx --yes
-          --package @commitlint/cli@21.3.0
-          --package @commitlint/config-conventional@21.3.0
-          commitlint
-          --from "${{ github.event.pull_request.base.sha }}"
-          --to "${{ github.event.pull_request.head.sha }}"
-          --verbose
-      - name: Check pull request title
-        # dependabot 豁免：SHA→SHA bump 的机器标题结构性超过 commitlint 的 header 上限，
-        # 无法通过人工规范；其合并 subject 由合并时显式提供。
-        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.user.login, 'dependabot')
-        working-directory: ${{ github.workspace }}
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-        run: >-
-          printf '%s\n' "$PR_TITLE" |
-          npx --yes
-          --package @commitlint/cli@21.3.0
-          --package @commitlint/config-conventional@21.3.0
-          commitlint
-          --verbose
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: needs.changes.outputs.server == 'true'
         with:
           python-version: "3.15"
-          cache: pip
-          cache-dependency-path: server/requirements-dev.txt
-      - run: pip install -r requirements-dev.txt
-        if: needs.changes.outputs.server == 'true'
-      - run: ruff format --check app tests
-        if: needs.changes.outputs.server == 'true'
-      - run: ruff check app tests
-        if: needs.changes.outputs.server == 'true'
-      - run: mypy app --strict
-        if: needs.changes.outputs.server == 'true'
-      - run: lint-imports
-        if: needs.changes.outputs.server == 'true'
-      - run: pytest -q -n auto --cov=app --cov-fail-under=96 --cov-report=term-missing
-        if: needs.changes.outputs.server == 'true'
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.14"
+          enable-cache: true
+          cache-dependency-glob: "server/uv.lock"
+      - run: uv lock --check
+      - run: uv sync --frozen
+      - run: uv run ruff format --check app tests
+      - run: uv run ruff check app tests
+      - run: uv run mypy app --strict
+      - run: uv run lint-imports
+      - run: uv run pytest -q -n auto --cov=app --cov-fail-under=96 --cov-report=term-missing
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        if: needs.changes.outputs.server == 'true'
         with:
           go-version: "1.27"
           cache: false
-      - name: OpenAPI（与基线分支对比破坏性变更）
+      - name: OpenAPI（PR 对比基线分支）
+        if: github.event_name == 'pull_request'
         working-directory: .
-        if: needs.changes.outputs.server == 'true'
         env:
           OASDIFF_BASE: origin/${{ github.base_ref }}
         run: |
           git fetch --no-tags origin "${{ github.base_ref }}"
           sh scripts/check_openapi_breaking.sh
-      - name: Markdown lint
+      - name: OpenAPI（main 对比推送前）
+        if: github.event_name == 'push'
         working-directory: .
-        if: needs.changes.outputs.docs == 'true'
-        run: npx --yes markdownlint-cli2@0.24.2 "*.md" "docs/*.md" "docs/adr/*.md" "deploy/*.md" ".github/*.md"
-      - name: Semgrep（安装：不进应用 venv，见 requirements-dev.txt 的说明）
-        if: needs.changes.outputs.server == 'true'
-        run: pip install semgrep==1.189.0
-      - name: Semgrep（SAST：p/python + p/security-audit）
-        if: needs.changes.outputs.server == 'true'
-        run: semgrep scan --config p/python --config p/security-audit app --error --quiet
-      - name: Semgrep（项目规则 .semgrep.yml，规则与扫描根都在仓库根）
-        if: needs.changes.outputs.server == 'true'
-        run: semgrep scan --config ../.semgrep.yml ../ --error --quiet
+        env:
+          OASDIFF_BASE: ${{ github.event.before }}
+        run: sh scripts/check_openapi_breaking.sh
 
   web:
-    needs: changes
-    if: needs.changes.outputs.web == 'true'
     timeout-minutes: 15
     runs-on: ubuntu-latest
     permissions:
@@ -163,8 +86,6 @@ jobs:
       - run: npm run audit
 
   android:
-    needs: changes
-    if: needs.changes.outputs.android == 'true' || github.event_name != 'pull_request'
     timeout-minutes: 20
     runs-on: ubuntu-latest
     defaults:
@@ -184,26 +105,89 @@ jobs:
       # 编译与测试执行（实测冷启动 171s 的最大杆已被缓存削平）。
       - run: ./gradlew detekt :app:lintDebug :app:testDebugUnitTest :app:jacocoUnitTestCoverageVerification assembleDebug
 
-  security:
-    timeout-minutes: 10
+  security-docs:
+    name: security+docs
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
+      # dependency-review 在 PR 上写摘要；其余步骤只读。
+      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26.13.1"
+      - name: Check commit messages
+        if: github.event_name == 'pull_request'
+        run: >-
+          npx --yes
+          --package @commitlint/cli@21.3.0
+          --package @commitlint/config-conventional@21.3.0
+          commitlint
+          --from "${{ github.event.pull_request.base.sha }}"
+          --to "${{ github.event.pull_request.head.sha }}"
+          --verbose
+      - name: Check pull request title
+        # dependabot 豁免：SHA→SHA bump 的机器标题结构性超过 commitlint 的 header 上限，
+        # 无法通过人工规范；其合并 subject 由合并时显式提供。
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.user.login, 'dependabot')
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: >-
+          printf '%s\n' "$PR_TITLE" |
+          npx --yes
+          --package @commitlint/cli@21.3.0
+          --package @commitlint/config-conventional@21.3.0
+          commitlint
+          --verbose
       - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: "false"
+      - name: Dependency review（Dependabot PR）
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15"
-          cache: pip
-          cache-dependency-path: server/requirements.txt
-      - run: pip install pip-audit
-      - run: pip-audit -r requirements.txt -r requirements-dev.txt
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.14"
+          enable-cache: true
+          cache-dependency-glob: "server/uv.lock"
+      - run: uv sync --frozen
         working-directory: server
+      - run: uv run pip-audit
+        working-directory: server
+      - name: Semgrep（三端 SAST）
+        working-directory: server
+        run: >-
+          uvx --from semgrep==1.189.0 semgrep scan
+          --config p/python --config p/security-audit
+          --config p/javascript --config p/typescript --config p/kotlin
+          --exclude '*.vue' --exclude '*.d.ts'
+          app web/src ../android/app/src/main --error --quiet
+      - name: Semgrep（项目规则 .semgrep.yml）
+        working-directory: server
+        run: uvx --from semgrep==1.189.0 semgrep scan --config ../.semgrep.yml .. --error --quiet
+      - name: Markdown lint
+        run: npx --yes markdownlint-cli2@0.24.2 "*.md" "docs/*.md" "docs/adr/*.md" "deploy/*.md" ".github/*.md"
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: "1.27"
+          cache: false
+      - name: actionlint
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          "$(go env GOPATH)/bin/actionlint"
+      - name: Link check（仓库内相对链接）
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: --offline --no-progress './**/*.md'
+          lycheeVersion: v0.24.2

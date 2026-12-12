@@ -30,7 +30,12 @@ let resolver: Resolver | null = null
 export const useModalStore = defineStore('modal', {
   state: () => ({ current: null as ModalRequest | null }),
   actions: {
-    confirm(req: { title: string; message: string; danger?: boolean; confirmText?: string }): Promise<boolean> {
+    confirm(req: {
+      title: string
+      message: string
+      danger?: boolean
+      confirmText?: string
+    }): Promise<boolean> {
       return new Promise((resolve) => {
         this.current = { ...req, confirmText: req.confirmText ?? '确认' }
         resolver = (value) => resolve(value === true)
@@ -40,7 +45,12 @@ export const useModalStore = defineStore('modal', {
       title: string
       message: string
       confirmText?: string
-      input: { label?: string; initial?: string; placeholder?: string; validate?: (value: string) => string | null }
+      input: {
+        label?: string
+        initial?: string
+        placeholder?: string
+        validate?: (value: string) => string | null
+      }
     }): Promise<string | null> {
       return new Promise((resolve) => {
         this.current = { ...req, input: req.input, confirmText: req.confirmText ?? '确认' }
@@ -71,7 +81,12 @@ export function promptModal(req: {
   title: string
   message: string
   confirmText?: string
-  input: { label?: string; initial?: string; placeholder?: string; validate?: (value: string) => string | null }
+  input: {
+    label?: string
+    initial?: string
+    placeholder?: string
+    validate?: (value: string) => string | null
+  }
 }): Promise<string | null> {
   return useModalStore().prompt(req)
 }

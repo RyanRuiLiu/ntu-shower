@@ -2,7 +2,7 @@
 
 显式配置是必须的：uvicorn 只配置它自己的 logger，应用 logger 没有 handler 时
 INFO 级日志被静默丢弃。按 Twelve-Factor 写 stdout 不写文件，收集与归档由
-运行环境（systemd/journald）负责。
+运行环境（生产为 Docker 的 json-file 日志驱动）负责。
 
 每行一个 JSON 对象，键名取 OpenTelemetry Logs Data Model 的官方字段名
 （opentelemetry.io/docs/specs/otel/logs/data-model）：timestamp（RFC 3339，
@@ -11,7 +11,7 @@ attributes（全部标量属性，含 request_id 关联标识）、resource（se
 OTel 语义约定的官方键）、exception（exception.stacktrace 官方键）。
 
 stdout 日志不写口令、令牌、完整学号与身份标识；审计表的凭据脱敏与访问控制见
-docs/security.md 与 ADR-0014。
+docs/architecture.md 的安全章节与 ADR-0014。
 """
 
 import contextvars

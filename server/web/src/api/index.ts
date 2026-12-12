@@ -79,34 +79,56 @@ export const api = {
   },
 
   async deviceRuntime(deviceId: string): Promise<DeviceRecord> {
-    return unwrap(client.GET('/api/v1/devices/{device_id}', { params: { path: { device_id: deviceId } } }))
+    return unwrap(
+      client.GET('/api/v1/devices/{device_id}', { params: { path: { device_id: deviceId } } }),
+    )
   },
 
   async waterStatus(deviceId: string) {
-    return unwrap(client.GET('/api/v1/devices/{device_id}/water', { params: { path: { device_id: deviceId } } }))
+    return unwrap(
+      client.GET('/api/v1/devices/{device_id}/water', {
+        params: { path: { device_id: deviceId } },
+      }),
+    )
   },
 
   async photo(deviceId: string) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/photo', { params: { path: { device_id: deviceId } } }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/photo', {
+        params: { path: { device_id: deviceId } },
+      }),
+    )
   },
 
   async assign(deviceId: string, body: { door_no: number; cert_no: string; password: string }) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/assign', {
-      params: { path: { device_id: deviceId } },
-      body,
-    }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/assign', {
+        params: { path: { device_id: deviceId } },
+        body,
+      }),
+    )
   },
 
   async settle(deviceId: string, body: { cert_no: string; password: string }) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/settle', {
-      params: { path: { device_id: deviceId } },
-      body,
-    }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/settle', {
+        params: { path: { device_id: deviceId } },
+        body,
+      }),
+    )
   },
 
   // ── 设备档案与远程命令 ──
-  async patchDevice(deviceId: string, body: { name?: string; trusted?: boolean; retired?: boolean }) {
-    return unwrap(client.PATCH('/api/v1/devices/{device_id}', { params: { path: { device_id: deviceId } }, body }))
+  async patchDevice(
+    deviceId: string,
+    body: { name?: string; trusted?: boolean; retired?: boolean },
+  ) {
+    return unwrap(
+      client.PATCH('/api/v1/devices/{device_id}', {
+        params: { path: { device_id: deviceId } },
+        body,
+      }),
+    )
   },
 
   async saveDeviceOrder(order: string[]) {
@@ -114,122 +136,188 @@ export const api = {
   },
 
   async deviceLogs(deviceId: string, kind: 'device' | 'crash' | 'ota') {
-    return unwrap(client.GET('/api/v1/devices/{device_id}/logs', {
-      params: { path: { device_id: deviceId }, query: { kind } },
-    }))
+    return unwrap(
+      client.GET('/api/v1/devices/{device_id}/logs', {
+        params: { path: { device_id: deviceId }, query: { kind } },
+      }),
+    )
   },
 
   async deviceLogLive(deviceId: string, kind: 'device' | 'crash' | 'ota') {
-    return unwrap(client.GET('/api/v1/devices/{device_id}/logs/live', {
-      params: { path: { device_id: deviceId }, query: { kind } },
-    }))
+    return unwrap(
+      client.GET('/api/v1/devices/{device_id}/logs/live', {
+        params: { path: { device_id: deviceId }, query: { kind } },
+      }),
+    )
   },
 
   async exec(deviceId: string, command: string) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/exec', {
-      params: { path: { device_id: deviceId } },
-      body: { command },
-    }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/exec', {
+        params: { path: { device_id: deviceId } },
+        body: { command },
+      }),
+    )
   },
 
   async appRestart(deviceId: string) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/restart-app', { params: { path: { device_id: deviceId } } }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/restart-app', {
+        params: { path: { device_id: deviceId } },
+      }),
+    )
   },
 
   async reboot(deviceId: string) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/reboot', { params: { path: { device_id: deviceId } } }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/reboot', {
+        params: { path: { device_id: deviceId } },
+      }),
+    )
   },
 
   async bathRestart(deviceId: string) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/restart-bath', { params: { path: { device_id: deviceId } } }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/restart-bath', {
+        params: { path: { device_id: deviceId } },
+      }),
+    )
   },
 
   async clockSet(deviceId: string, datetime: string) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/clock-set', {
-      params: { path: { device_id: deviceId } },
-      body: { datetime },
-    }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/clock-set', {
+        params: { path: { device_id: deviceId } },
+        body: { datetime },
+      }),
+    )
   },
 
   // ── 界面检视 ──
   async capture(deviceId: string) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/capture', { params: { path: { device_id: deviceId } } }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/capture', {
+        params: { path: { device_id: deviceId } },
+      }),
+    )
   },
 
   async dumpTree(deviceId: string) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/ui-dump', { params: { path: { device_id: deviceId } } }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/ui-dump', {
+        params: { path: { device_id: deviceId } },
+      }),
+    )
   },
 
   async uiTouch(deviceId: string, body: UiTouchRequest) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/ui-touch', {
-      params: { path: { device_id: deviceId } },
-      body,
-    }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/ui-touch', {
+        params: { path: { device_id: deviceId } },
+        body,
+      }),
+    )
   },
 
   async uiKey(deviceId: string, key: UiKey) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/ui-key', {
-      params: { path: { device_id: deviceId } },
-      body: { key },
-    }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/ui-key', {
+        params: { path: { device_id: deviceId } },
+        body: { key },
+      }),
+    )
   },
 
   async uiInput(deviceId: string, text: string, channel: UiInputChannel) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/ui-input', {
-      params: { path: { device_id: deviceId } },
-      body: { text, channel },
-    }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/ui-input', {
+        params: { path: { device_id: deviceId } },
+        body: { text, channel },
+      }),
+    )
   },
 
   async freelist(deviceId: string) {
-    return unwrap(client.GET('/api/v1/devices/{device_id}/freelist', { params: { path: { device_id: deviceId } } }))
+    return unwrap(
+      client.GET('/api/v1/devices/{device_id}/freelist', {
+        params: { path: { device_id: deviceId } },
+      }),
+    )
   },
 
   async saveFreelist(deviceId: string, students: string[]) {
-    return unwrap(client.PUT('/api/v1/devices/{device_id}/freelist', {
-      params: { path: { device_id: deviceId } },
-      body: { students },
-    }))
+    return unwrap(
+      client.PUT('/api/v1/devices/{device_id}/freelist', {
+        params: { path: { device_id: deviceId } },
+        body: { students },
+      }),
+    )
   },
 
   // ── 调试桥 ──
   async bridgeStatus(deviceId: string) {
-    return unwrap(client.GET('/api/v1/devices/{device_id}/bridge', { params: { path: { device_id: deviceId } } }))
+    return unwrap(
+      client.GET('/api/v1/devices/{device_id}/bridge', {
+        params: { path: { device_id: deviceId } },
+      }),
+    )
   },
 
   async bridgeOpen(deviceId: string) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/bridge/open', { params: { path: { device_id: deviceId } } }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/bridge/open', {
+        params: { path: { device_id: deviceId } },
+      }),
+    )
   },
 
   async bridgeClose(deviceId: string) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/bridge/close', { params: { path: { device_id: deviceId } } }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/bridge/close', {
+        params: { path: { device_id: deviceId } },
+      }),
+    )
   },
 
   // ── 今晚延长服务 ──
   async holdStatus(deviceId: string) {
-    return unwrap(client.GET('/api/v1/devices/{device_id}/hold', { params: { path: { device_id: deviceId } } }))
+    return unwrap(
+      client.GET('/api/v1/devices/{device_id}/hold', { params: { path: { device_id: deviceId } } }),
+    )
   },
 
   async hold(deviceId: string) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/hold', { params: { path: { device_id: deviceId } } }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/hold', {
+        params: { path: { device_id: deviceId } },
+      }),
+    )
   },
 
   async resume(deviceId: string) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/resume', { params: { path: { device_id: deviceId } } }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/resume', {
+        params: { path: { device_id: deviceId } },
+      }),
+    )
   },
 
   async waterOpen(deviceId: string, doorNo: number) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/water/open', {
-      params: { path: { device_id: deviceId } },
-      body: { door_no: doorNo },
-    }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/water/open', {
+        params: { path: { device_id: deviceId } },
+        body: { door_no: doorNo },
+      }),
+    )
   },
 
   async waterClose(deviceId: string, doorNo: number) {
-    return unwrap(client.POST('/api/v1/devices/{device_id}/water/close', {
-      params: { path: { device_id: deviceId } },
-      body: { door_no: doorNo },
-    }))
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/water/close', {
+        params: { path: { device_id: deviceId } },
+        body: { door_no: doorNo },
+      }),
+    )
   },
 
   // ── 配置 ──
@@ -246,14 +334,23 @@ export const api = {
   },
 
   async deviceConfig(deviceId: string): Promise<DeviceConfigView> {
-    return unwrap(client.GET('/api/v1/devices/{device_id}/config', { params: { path: { device_id: deviceId } } }))
+    return unwrap(
+      client.GET('/api/v1/devices/{device_id}/config', {
+        params: { path: { device_id: deviceId } },
+      }),
+    )
   },
 
-  async saveDeviceConfig(deviceId: string, config: Record<string, ConfigValue>): Promise<DeviceConfigUpdateResult> {
-    return unwrap(client.PUT('/api/v1/devices/{device_id}/config', {
-      params: { path: { device_id: deviceId } },
-      body: { config },
-    }))
+  async saveDeviceConfig(
+    deviceId: string,
+    config: Record<string, ConfigValue>,
+  ): Promise<DeviceConfigUpdateResult> {
+    return unwrap(
+      client.PUT('/api/v1/devices/{device_id}/config', {
+        params: { path: { device_id: deviceId } },
+        body: { config },
+      }),
+    )
   },
 
   // ── 语音播报 ──
@@ -274,15 +371,21 @@ export const api = {
   },
 
   async updateVoiceRule(id: number, body: VoiceRulePayload): Promise<VoiceRuleView> {
-    return unwrap(client.PUT('/api/v1/voice/rules/{rule_id}', { params: { path: { rule_id: id } }, body }))
+    return unwrap(
+      client.PUT('/api/v1/voice/rules/{rule_id}', { params: { path: { rule_id: id } }, body }),
+    )
   },
 
   async patchVoiceRule(id: number, body: { enabled: boolean }): Promise<VoiceRuleView> {
-    return unwrap(client.PATCH('/api/v1/voice/rules/{rule_id}', { params: { path: { rule_id: id } }, body }))
+    return unwrap(
+      client.PATCH('/api/v1/voice/rules/{rule_id}', { params: { path: { rule_id: id } }, body }),
+    )
   },
 
   async deleteVoiceRule(id: number): Promise<unknown> {
-    return unwrap(client.DELETE('/api/v1/voice/rules/{rule_id}', { params: { path: { rule_id: id } } }))
+    return unwrap(
+      client.DELETE('/api/v1/voice/rules/{rule_id}', { params: { path: { rule_id: id } } }),
+    )
   },
 
   async voiceDeliveries(): Promise<VoiceDeliveryView[]> {
@@ -294,38 +397,51 @@ export const api = {
   },
 
   async pushVoiceRule(id: number, deviceId: string): Promise<VoicePushView> {
-    return unwrap(client.POST('/api/v1/voice/rules/{rule_id}/push', {
-      params: { path: { rule_id: id } },
-      body: { device_id: deviceId },
-    }))
+    return unwrap(
+      client.POST('/api/v1/voice/rules/{rule_id}/push', {
+        params: { path: { rule_id: id } },
+        body: { device_id: deviceId },
+      }),
+    )
   },
 
   async voiceAssets(): Promise<VoiceAssetView[]> {
     return unwrap(client.GET('/api/v1/voice/assets'))
   },
 
-  async uploadVoiceAsset(body: { name: string; file: File; digit: string; unit: string }): Promise<VoiceAssetView> {
+  async uploadVoiceAsset(body: {
+    name: string
+    file: File
+    digit: string
+    unit: string
+  }): Promise<VoiceAssetView> {
     const form = new FormData()
     form.set('name', body.name)
     form.set('file', body.file)
     form.set('digit', body.digit)
     form.set('unit', body.unit)
     // body 只用于按 OpenAPI 请求体校验字段；multipart 的实际内容由 bodySerializer 决定
-    return unwrap(client.POST('/api/v1/voice/assets', {
-      body: { name: body.name, file: body.file.name, digit: body.digit, unit: body.unit },
-      bodySerializer: () => form,
-    }))
+    return unwrap(
+      client.POST('/api/v1/voice/assets', {
+        body: { name: body.name, file: body.file.name, digit: body.digit, unit: body.unit },
+        bodySerializer: () => form,
+      }),
+    )
   },
 
   async renameVoiceAsset(id: string, name: string): Promise<unknown> {
-    return unwrap(client.PATCH('/api/v1/voice/assets/{asset_id}', {
-      params: { path: { asset_id: id } },
-      body: { name },
-    }))
+    return unwrap(
+      client.PATCH('/api/v1/voice/assets/{asset_id}', {
+        params: { path: { asset_id: id } },
+        body: { name },
+      }),
+    )
   },
 
   async deleteVoiceAsset(id: string): Promise<unknown> {
-    return unwrap(client.DELETE('/api/v1/voice/assets/{asset_id}', { params: { path: { asset_id: id } } }))
+    return unwrap(
+      client.DELETE('/api/v1/voice/assets/{asset_id}', { params: { path: { asset_id: id } } }),
+    )
   },
 
   // ── 用户与密钥 ──
@@ -337,7 +453,10 @@ export const api = {
     return unwrap(client.POST('/api/v1/users', { body }))
   },
 
-  async updateUser(username: string, body: { name?: string; disabled?: boolean; password?: string }): Promise<UserView> {
+  async updateUser(
+    username: string,
+    body: { name?: string; disabled?: boolean; password?: string },
+  ): Promise<UserView> {
     return unwrap(client.PUT('/api/v1/users/{username}', { params: { path: { username } }, body }))
   },
 
@@ -349,21 +468,34 @@ export const api = {
     return unwrap(client.GET('/api/v1/users/{username}/keys', { params: { path: { username } } }))
   },
 
-  async createKey(username: string, body: { name: string; scopes: string[]; device_scope: string[] }): Promise<KeyIssueResult> {
-    return unwrap(client.POST('/api/v1/users/{username}/keys', { params: { path: { username } }, body }))
+  async createKey(
+    username: string,
+    body: { name: string; scopes: string[]; device_scope: string[] },
+  ): Promise<KeyIssueResult> {
+    return unwrap(
+      client.POST('/api/v1/users/{username}/keys', { params: { path: { username } }, body }),
+    )
   },
 
-  async updateKey(username: string, keyId: number, body: { name: string; scopes: string[]; device_scope: string[] }): Promise<KeyView> {
-    return unwrap(client.PUT('/api/v1/users/{username}/keys/{key_id}', {
-      params: { path: { username, key_id: keyId } },
-      body,
-    }))
+  async updateKey(
+    username: string,
+    keyId: number,
+    body: { name: string; scopes: string[]; device_scope: string[] },
+  ): Promise<KeyView> {
+    return unwrap(
+      client.PUT('/api/v1/users/{username}/keys/{key_id}', {
+        params: { path: { username, key_id: keyId } },
+        body,
+      }),
+    )
   },
 
   async revokeKey(username: string, keyId: number): Promise<unknown> {
-    return unwrap(client.DELETE('/api/v1/users/{username}/keys/{key_id}', {
-      params: { path: { username, key_id: keyId } },
-    }))
+    return unwrap(
+      client.DELETE('/api/v1/users/{username}/keys/{key_id}', {
+        params: { path: { username, key_id: keyId } },
+      }),
+    )
   },
 
   // ── 发布 ──
@@ -385,27 +517,33 @@ export const api = {
     if (body.force) form.set('force', 'true')
     if (body.target.trim()) form.set('target', body.target.trim())
     // body 只用于按 OpenAPI 请求体校验字段；multipart 的实际内容由 bodySerializer 决定
-    return unwrap(client.POST('/api/v1/ota/releases', {
-      body: {
-        version: body.version,
-        version_code: body.versionCode,
-        file: body.file.name,
-        force: body.force,
-        target: body.target.trim() || 'all',
-      },
-      bodySerializer: () => form,
-    }))
+    return unwrap(
+      client.POST('/api/v1/ota/releases', {
+        body: {
+          version: body.version,
+          version_code: body.versionCode,
+          file: body.file.name,
+          force: body.force,
+          target: body.target.trim() || 'all',
+        },
+        bodySerializer: () => form,
+      }),
+    )
   },
 
   async deleteRelease(version: string): Promise<{ version: string; deleted: boolean }> {
-    return unwrap(client.DELETE('/api/v1/ota/releases/{version}', { params: { path: { version } } }))
+    return unwrap(
+      client.DELETE('/api/v1/ota/releases/{version}', { params: { path: { version } } }),
+    )
   },
 
   async rearmRelease(version: string, deviceId: string): Promise<{ rearmed: boolean }> {
-    return unwrap(client.POST('/api/v1/ota/releases/{version}/rearm', {
-      params: { path: { version } },
-      body: { device_id: deviceId },
-    }))
+    return unwrap(
+      client.POST('/api/v1/ota/releases/{version}/rearm', {
+        params: { path: { version } },
+        body: { device_id: deviceId },
+      }),
+    )
   },
 
   // ── 审计 ──

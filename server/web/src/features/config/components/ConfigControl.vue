@@ -31,7 +31,14 @@ const controlId = computed(() => `cfg-${props.spec.key}`)
 
 const checked = computed(() => props.value === true)
 
-const weekdays = computed(() => new Set(String(props.value ?? '').split(',').filter(Boolean)))
+const weekdays = computed(
+  () =>
+    new Set(
+      String(props.value ?? '')
+        .split(',')
+        .filter(Boolean),
+    ),
+)
 
 function toggleWeekday(day: string, on: boolean) {
   const next = new Set(weekdays.value)
@@ -89,34 +96,23 @@ function onMapInput(event: Event) {
 <template>
   <div class="cfg-field">
     <div class="cfg-field-head">
-      <label
-        v-if="spec.kind === 'bool'"
-        class="cfg-label"
-        :for="controlId"
-      >
+      <label v-if="spec.kind === 'bool'" class="cfg-label" :for="controlId">
         <input
           :id="controlId"
           type="checkbox"
           :checked="checked"
           @change="emit('update', ($event.target as HTMLInputElement).checked)"
-        >
+        />
         <span>{{ spec.title }}</span>
       </label>
-      <label
-        v-else
-        class="cfg-label"
-        :for="controlId"
-      >
-        <span>{{ spec.title }}<span
-          v-if="spec.unit"
-          class="muted"
-        >（{{ spec.unit }}）</span></span>
+      <label v-else class="cfg-label" :for="controlId">
+        <span
+          >{{ spec.title }}<span v-if="spec.unit" class="muted">（{{ spec.unit }}）</span></span
+        >
       </label>
-      <span
-        v-if="showBadge"
-        class="cfg-badge"
-        :class="overridden ? 'is-override' : 'is-inherit'"
-      >{{ overridden ? '覆盖' : '继承' }}</span>
+      <span v-if="showBadge" class="cfg-badge" :class="overridden ? 'is-override' : 'is-inherit'">{{
+        overridden ? '覆盖' : '继承'
+      }}</span>
       <button
         type="button"
         class="btn btn-ghost btn-sm cfg-reset"
@@ -135,7 +131,7 @@ function onMapInput(event: Event) {
       :max="spec.maximum ?? undefined"
       :value="typeof value === 'number' ? value : undefined"
       @input="onNumber"
-    >
+    />
     <input
       v-else-if="spec.kind === 'time'"
       :id="controlId"
@@ -143,7 +139,7 @@ function onMapInput(event: Event) {
       step="60"
       :value="String(value ?? '')"
       @input="emit('update', ($event.target as HTMLInputElement).value)"
-    >
+    />
     <select
       v-else-if="spec.kind === 'text' && spec.choices && spec.choices.length > 0"
       :id="controlId"
@@ -166,7 +162,7 @@ function onMapInput(event: Event) {
       spellcheck="false"
       :value="String(value ?? '')"
       @input="emit('update', ($event.target as HTMLInputElement).value)"
-    >
+    />
     <div
       v-else-if="spec.kind === 'weekdays'"
       :id="controlId"
@@ -174,17 +170,13 @@ function onMapInput(event: Event) {
       role="group"
       :aria-label="spec.title"
     >
-      <label
-        v-for="option in WEEKDAY_OPTIONS"
-        :key="option.value"
-        class="weekday-option"
-      >
+      <label v-for="option in WEEKDAY_OPTIONS" :key="option.value" class="weekday-option">
         <input
           type="checkbox"
           :value="option.value"
           :checked="weekdays.has(option.value)"
           @change="toggleWeekday(option.value, ($event.target as HTMLInputElement).checked)"
-        >
+        />
         {{ option.label }}
       </label>
     </div>
@@ -197,10 +189,7 @@ function onMapInput(event: Event) {
       placeholder="学号=密码"
       @input="onMapInput"
     />
-    <p
-      v-if="mapError"
-      class="field-error"
-    >
+    <p v-if="mapError" class="field-error">
       {{ mapError }}
     </p>
     <div class="cfg-desc">

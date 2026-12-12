@@ -86,10 +86,15 @@ function holdFlags(hold: JobsStatus['holds'][number]): string {
     { ok: hold.past_close, ...OVERVIEW_COPY.pastClose },
     { ok: hold.idle, ...OVERVIEW_COPY.idle },
   ]
-    .map(({ ok, yes, no }) => `<span class="job-flag ${ok ? 'ok' : 'no'}">${esc(ok ? yes : no)}</span>`)
+    .map(
+      ({ ok, yes, no }) =>
+        `<span class="job-flag ${ok ? 'ok' : 'no'}">${esc(ok ? yes : no)}</span>`,
+    )
     .join('')
   const soon =
-    hold.past_close && hold.idle ? `<span class="job-flag ok">${esc(OVERVIEW_COPY.soon)}</span>` : ''
+    hold.past_close && hold.idle
+      ? `<span class="job-flag ok">${esc(OVERVIEW_COPY.soon)}</span>`
+      : ''
   return flags + soon
 }
 </script>
@@ -100,86 +105,58 @@ function holdFlags(hold: JobsStatus['holds'][number]): string {
     <div class="panel-head">
       <span class="panel-title">后台任务</span>
       <div class="panel-tools">
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm"
-          @click="reload"
-        >
-          刷新
-        </button>
+        <button type="button" class="btn btn-ghost btn-sm" @click="reload">刷新</button>
       </div>
     </div>
     <div class="panel-body">
-      <div
-        v-if="loading && !status"
-        class="empty"
-      >
-        正在加载…
-      </div>
-      <div
-        v-else-if="loadError"
-        class="empty"
-      >
+      <div v-if="loading && !status" class="empty">正在加载…</div>
+      <div v-else-if="loadError" class="empty">
         {{ loadError }}
       </div>
       <template v-else-if="status">
-        <div
-          v-for="{ task, scheduled, nextAt } in jobRows"
-          :key="task.key"
-          class="job-section"
-        >
+        <div v-for="{ task, scheduled, nextAt } in jobRows" :key="task.key" class="job-section">
           <div class="job-head">
             <span class="job-name">{{ task.title }}</span>
-            <span
-              class="badge"
-              :class="task.enabled ? 'badge-green' : ''"
-            >
+            <span class="badge" :class="task.enabled ? 'badge-green' : ''">
               {{ task.enabled ? '启用' : '停用' }}
             </span>
             <span class="job-meta">名单 {{ task.students_count }} 人</span>
-            <span
-              v-if="nextAt"
-              class="job-next"
-            >
+            <span v-if="nextAt" class="job-next">
               下次执行
               {{ countdownText(nextAt) }}
             </span>
           </div>
 
           <template v-if="task.key === 'power'">
-            <div
-              v-if="status.holds.length === 0"
-              class="job-hint"
-            >
+            <div v-if="status.holds.length === 0" class="job-hint">
               {{ OVERVIEW_COPY.empty }}
             </div>
-            <div
-              v-for="hold in status.holds"
-              :key="hold.device_id"
-              class="job-entry"
-            >
+            <div v-for="hold in status.holds" :key="hold.device_id" class="job-entry">
               <div class="job-line">
                 <span v-html="deviceCell(hold.device_id, 'job-dev')" />
                 <span class="muted">
-                  {{ hold.state === 'applied' ? HOLD_COPY.buttonApplied : HOLD_COPY.buttonPending }}（{{ HOLD_COPY.source(hold.hold_source === 'manual') }}，{{
+                  {{
+                    hold.state === 'applied' ? HOLD_COPY.buttonApplied : HOLD_COPY.buttonPending
+                  }}（{{ HOLD_COPY.source(hold.hold_source === 'manual') }}，{{
                     fmtDateTime(hold.hold_started_at)
                   }}）
                 </span>
               </div>
               <div class="job-sub">
                 <span v-if="hold.state === 'applied'">
-                  {{ OVERVIEW_COPY.resumeAt }} <span class="mono">{{ fmtFullDateTime(hold.resume_at) }}</span>
+                  {{ OVERVIEW_COPY.resumeAt }}
+                  <span class="mono">{{ fmtFullDateTime(hold.resume_at) }}</span>
                 </span>
                 <span v-if="hold.arming_deadline">
-                  {{ OVERVIEW_COPY.armingDeadline }} <span class="mono">{{ fmtFullDateTime(hold.arming_deadline) }}</span>
+                  {{ OVERVIEW_COPY.armingDeadline }}
+                  <span class="mono">{{ fmtFullDateTime(hold.arming_deadline) }}</span>
                 </span>
-                <span>{{ OVERVIEW_COPY.reassigned }} {{ hold.reassigned_count }}/{{ hold.total }}</span>
+                <span
+                  >{{ OVERVIEW_COPY.reassigned }} {{ hold.reassigned_count }}/{{ hold.total }}</span
+                >
                 <span v-html="holdFlags(hold)" />
               </div>
-              <div
-                v-if="hold.pending.length > 0"
-                class="job-sub"
-              >
+              <div v-if="hold.pending.length > 0" class="job-sub">
                 {{ OVERVIEW_COPY.pendingReassign }} {{ hold.pending.length }} 人：{{
                   hold.pending.map((item) => `#${item.door_no} ${item.cert_no}`).join('  ')
                 }}
@@ -188,28 +165,15 @@ function holdFlags(hold: JobsStatus['holds'][number]): string {
           </template>
 
           <template v-else>
-            <div
-              v-if="scheduled.length === 0"
-              class="job-hint"
-            >
-              当前没有排定的动作
-            </div>
-            <div
-              v-for="row in scheduled"
-              :key="row.session_id"
-              class="job-entry"
-            >
+            <div v-if="scheduled.length === 0" class="job-hint">当前没有排定的动作</div>
+            <div v-for="row in scheduled" :key="row.session_id" class="job-entry">
               <div class="job-line">
                 <span v-html="deviceCell(row.device_id, 'job-dev')" />
                 <span>#{{ row.door_no }}</span>
                 <span class="mono">{{ row.cert_no || PLACEHOLDER }}</span>
                 <span class="job-at">下次动手 {{ fmtDateTime(row.at) }}</span>
               </div>
-              <div
-                v-if="row.run_started_at"
-                class="job-sub"
-                v-html="chainOf(row)"
-              />
+              <div v-if="row.run_started_at" class="job-sub" v-html="chainOf(row)" />
             </div>
           </template>
         </div>

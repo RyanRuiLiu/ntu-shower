@@ -43,7 +43,8 @@ let requestSeq = 0
 
 const wildcardOn = computed(() => keyScopes.value.includes('*'))
 
-const scopeLabel = (scope: string) => props.scopes.find((item) => item.scope === scope)?.label ?? scope
+const scopeLabel = (scope: string) =>
+  props.scopes.find((item) => item.scope === scope)?.label ?? scope
 
 async function loadKeys(username = props.username) {
   if (!username) {
@@ -86,12 +87,18 @@ function seedKeyForm(key: KeyView | null) {
   keyDeviceScope.value = key ? [...key.device_scope] : ['*']
 }
 
+function startKeyEdit(key: KeyView) {
+  editingKey.value = key
+  seedKeyForm(key)
+}
+
 function toggleScope(scope: string, on: boolean) {
   const next = new Set(keyScopes.value)
   if (on) next.add(scope)
   else next.delete(scope)
   // 通配与具体权限互斥：勾 * 只存 *（混着是两份语义）
-  keyScopes.value = on && scope === '*' ? ['*'] : [...next].filter((item) => item !== '*' || scope === '*')
+  keyScopes.value =
+    on && scope === '*' ? ['*'] : [...next].filter((item) => item !== '*' || scope === '*')
 }
 
 function exitKeyEdit() {
@@ -160,45 +167,27 @@ async function revoke(key: KeyView) {
 async function copyIssued() {
   await copyText(issuedToken.value)
 }
+
+function confirmIssued() {
+  showIssued.value = false
+  issuedToken.value = ''
+  toast.show('已确认保存')
+}
 </script>
 
 <template>
   <div class="panel-body">
-    <EmptyState
-      v-if="!username"
-      text="点上方「密钥」查看或签发某用户的密钥"
-    />
+    <EmptyState v-if="!username" text="点上方「密钥」查看或签发某用户的密钥" />
     <template v-else>
-      <div
-        v-if="loading"
-        class="empty"
-      >
-        正在加载密钥…
-      </div>
-      <div
-        v-else-if="loadError"
-        class="empty"
-        role="alert"
-      >
+      <div v-if="loading" class="empty">正在加载密钥…</div>
+      <div v-else-if="loadError" class="empty" role="alert">
         <span>{{ loadError }}</span>
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm"
-          @click="loadKeys()"
-        >
-          重试
-        </button>
+        <button type="button" class="btn btn-ghost btn-sm" @click="loadKeys()">重试</button>
       </div>
       <template v-else>
         <div class="key-table">
-          <EmptyState
-            v-if="keys.length === 0"
-            text="还没有密钥；用下方表单签发一枚"
-          />
-          <table
-            v-else
-            class="table"
-          >
+          <EmptyState v-if="keys.length === 0" text="还没有密钥；用下方表单签发一枚" />
+          <table v-else class="table">
             <thead>
               <tr>
                 <th>名称</th>
@@ -207,26 +196,25 @@ async function copyIssued() {
                 <th>密钥（摘要前 12 位）</th>
                 <th>最后使用</th>
                 <th>状态</th>
-                <th class="col-actions">
-                  操作
-                </th>
+                <th class="col-actions">操作</th>
               </tr>
             </thead>
             <tbody>
-              <tr
-                v-for="key in keys"
-                :key="key.id"
-              >
+              <tr v-for="key in keys" :key="key.id">
                 <td>{{ key.name || PLACEHOLDER }}</td>
                 <td>
-                  <span
-                    v-for="scope in key.scopes"
-                    :key="scope"
-                    class="badge badge-blue"
-                  >{{ scopeLabel(scope) }}</span>
+                  <span v-for="scope in key.scopes" :key="scope" class="badge badge-blue">{{
+                    scopeLabel(scope)
+                  }}</span>
                 </td>
                 <td :title="(key.device_scope ?? []).join(', ')">
-                  {{ key.device_scope.includes('*') ? '全部设备' : (key.device_scope || []).length > 0 ? key.device_scope.map(deviceName).join('、') : '无' }}
+                  {{
+                    key.device_scope.includes('*')
+                      ? '全部设备'
+                      : (key.device_scope || []).length > 0
+                        ? key.device_scope.map(deviceName).join('、')
+                        : '无'
+                  }}
                 </td>
                 <td class="mono">
                   {{ key.token_hint }}
@@ -235,31 +223,16 @@ async function copyIssued() {
                   {{ fmtFullDateTime(key.last_used_at) }}
                 </td>
                 <td>
-                  <span
-                    class="badge"
-                    :class="key.revoked_at ? 'badge-red' : 'badge-green'"
-                  >{{ key.revoked_at ? '已吊销' : '在用' }}</span>
+                  <span class="badge" :class="key.revoked_at ? 'badge-red' : 'badge-green'">{{
+                    key.revoked_at ? '已吊销' : '在用'
+                  }}</span>
                 </td>
                 <td class="col-actions">
-                  <div
-                    v-if="!key.revoked_at"
-                    class="btn-row"
-                  >
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-sm"
-                      @click="
-                        editingKey = key;
-                        seedKeyForm(key);
-                      "
-                    >
+                  <div v-if="!key.revoked_at" class="btn-row">
+                    <button type="button" class="btn btn-ghost btn-sm" @click="startKeyEdit(key)">
                       编辑
                     </button>
-                    <button
-                      type="button"
-                      class="btn btn-danger btn-sm"
-                      @click="revoke(key)"
-                    >
+                    <button type="button" class="btn btn-danger btn-sm" @click="revoke(key)">
                       吊销
                     </button>
                   </div>
@@ -271,20 +244,13 @@ async function copyIssued() {
 
         <div class="key-form">
           <form @submit.prevent="submitKey">
-            <div
-              v-if="editingKey"
-              class="field"
-            >
+            <div v-if="editingKey" class="field">
               <span class="field-label">正在编辑（令牌不变，保存即生效）</span>
               <code class="mono">#{{ editingKey.id }}（{{ editingKey.token_hint }}）</code>
             </div>
             <div class="field">
               <label for="inKeyName">密钥名称（用途）</label>
-              <input
-                id="inKeyName"
-                v-model="keyName"
-                type="text"
-              >
+              <input id="inKeyName" v-model="keyName" type="text" />
             </div>
             <div class="field">
               <span class="field-label">权限</span>
@@ -300,7 +266,7 @@ async function copyIssued() {
                     :checked="keyScopes.includes(item.scope)"
                     :disabled="wildcardOn && item.scope !== '*'"
                     @change="toggleScope(item.scope, ($event.target as HTMLInputElement).checked)"
-                  >
+                  />
                   <span>{{ item.label }}</span>
                 </label>
               </div>
@@ -331,39 +297,16 @@ async function copyIssued() {
               </button>
             </div>
           </form>
-          <div
-            v-if="showIssued"
-            class="field issued"
-          >
-            <label for="issuedValue">密钥（Authorization: Bearer 用；仅显示一次，确认保存后不再显示）</label>
+          <div v-if="showIssued" class="field issued">
+            <label for="issuedValue"
+              >密钥（Authorization: Bearer 用；仅显示一次，确认保存后不再显示）</label
+            >
             <div class="btn-row">
-              <input
-                id="issuedValue"
-                v-model="issuedToken"
-                class="mono"
-                type="text"
-                readonly
-              >
-              <button
-                type="button"
-                class="btn btn-ghost btn-sm"
-                @click="copyIssued"
-              >
-                复制
-              </button>
+              <input id="issuedValue" v-model="issuedToken" class="mono" type="text" readonly />
+              <button type="button" class="btn btn-ghost btn-sm" @click="copyIssued">复制</button>
             </div>
             <div class="btn-row">
-              <button
-                type="button"
-                class="btn btn-sm"
-                @click="
-                  showIssued = false;
-                  issuedToken = '';
-                  toast.show('已确认保存');
-                "
-              >
-                确认已保存
-              </button>
+              <button type="button" class="btn btn-sm" @click="confirmIssued">确认已保存</button>
             </div>
           </div>
         </div>

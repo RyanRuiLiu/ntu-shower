@@ -70,7 +70,11 @@ export const useToastStore = defineStore('toast', {
     },
     schedule(id: number, ms: number) {
       clearTimer(id)
-      timers.set(id, { timer: setTimeout(() => this.dismiss(id), ms), remaining: ms, startedAt: Date.now() })
+      timers.set(id, {
+        timer: setTimeout(() => this.dismiss(id), ms),
+        remaining: ms,
+        startedAt: Date.now(),
+      })
     },
   },
 })

@@ -15,6 +15,20 @@
 | 数据目录 | `/var/lib/ntu-shower`（`ntu-shower.db`、`voice/`、`ota_releases/`；bind mount 进容器同路径，属主 `ntu-shower`=UID 997） |
 | 备份目录 | `/var/backups/ntu-shower/litestream`（LiteStream WAL 实时副本，见「备份与恢复」） |
 
+## 部署资产
+
+部署脚本与配置的唯一事实来源是仓库的 `deploy/` 与顶层 `compose.yaml`；不在服务器上直接改。
+
+| 文件 | 服务器位置 | 生效方式 |
+|---|---|---|
+| 根目录 `compose.yaml` | `/opt/ntu-shower/compose.yaml` | `NTU_SHOWER_TAG=<tag> docker compose -f /opt/ntu-shower/compose.yaml up -d` |
+| `deploy/litestream.yml` | `/etc/ntu-shower/litestream.yml` | `docker compose restart litestream` |
+| `deploy/nginx/ntu-shower.conf` | 仅旧服务器：`/etc/nginx/sites-enabled/<public-domain>.conf`（**独立文件，非软链**） | 见「nginx（旧服务器，切换后删除）」 |
+| `deploy/publish_apk.ps1` | **不上服务器**：本地工具 | `.\deploy\publish_apk.ps1 -Token <管理员的 API Bearer 凭据>` |
+
+新服务器的入口由 `infra` 仓库的 Caddy 管理，不使用本仓库的 nginx。nginx 内容仅用于旧服务器；
+新旧服务器切换完成后删除「nginx（旧服务器，切换后删除）」一节与 `deploy/nginx/`。
+
 ## 痕迹取回（出问题时按设备 + 时间段还原现场）
 
 三层痕迹，以 `command_id` 与 `trace_id` 贯通（标准见 docs/adr/「可观测性」）：
@@ -40,14 +54,33 @@ ssh <deploy-user>@<deploy-host> 'docker logs ntu-shower --since 1h' | grep '"tra
 保留期：`api_calls` 表按 `audit_retention_days` 每日自动清理；OTA 发布按
 `ota_release_keep` 裁旧。默认值都见 `server/app/core/config.py`。设备端各落盘文件全部有界，无需人工清理。
 
+## 发布准备
+
+发布准备在本地完成；生产部署见下一节。
+
+1. 更新版本号：`server/app/core/version.py`、`server/pyproject.toml`、`android/app/build.gradle.kts`
+   三处一致（由 `tests/test_version_consistency.py` 强制）。
+2. 更新 `CHANGELOG.md`；破坏性变更单列并给出升级步骤。
+3. 跑全量质量门 `sh scripts/check.sh`；设备端另跑
+   `./gradlew detekt :app:lintDebug :app:testDebugUnitTest :app:jacocoUnitTestCoverageVerification`。
+4. 构建发布物并校验校验和与签名。
+5. 按「部署」执行部署与部署后验证。
+6. 创建带注释的 `v<版本>` 标签并推送；用 `CHANGELOG.md` 对应章节创建 GitHub Release。
+
 ## 部署
 
 2026-11-06 起服务以 Docker Compose 运行：镜像由 `docker.yml` 在 CI 构建并双推 GHCR/ACR，
 服务器只做拉取与拉起。tag 双轨：`sha-<短哈希>`（每个 main 提交各一个）与版本号（每个 `v*` 标签）。
 compose 的 `environment` 已把数据路径钉死到挂载点（`/var/lib/ntu-shower/...`），根文件系统只读。
 
+**自动路径（默认）**：main 合并 → `docker` workflow 构建推送镜像 → `deploy` job 以专用部署密钥
+（GitHub secrets `DEPLOY_SSH_KEY`/`DEPLOY_HOST`/`DEPLOY_USER`）执行 pull → `up -d` → healthz 探测
+（最长 60 秒，失败即 CI 红）。部署序列与下方手动步骤一致，只是由 CI 代为执行。
+
+**手动路径（回滚、CD 不可用时）**：
+
 ```bash
-# ① 本地：门禁必须全绿（命令见 CONTRIBUTING「质量门」，与 CI 逐条对应，此处不复述）；
+# ① 本地：门禁必须全绿（命令见 README.md 的「质量门」，与 CI 逐条对应，此处不复述）；
 #    合并进 main 后 CI 自动构建镜像，docker/build job 日志里查本次 tag（形如 sha-1ed250f）。
 
 # ② 服务器：预拉镜像——在停旧服务之前做，拉取期间旧服务照常运行，零停机窗口被压到切换那一步
@@ -67,6 +100,37 @@ ssh <deploy-user>@<deploy-host> 'curl -fsS http://127.0.0.1:8110/healthz; echo; 
 ssh <deploy-user>@<deploy-host> 'docker logs ntu-shower 2>&1 | tail -20'
 ```
 
+### nginx（旧服务器，切换后删除）
+
+新服务器的入口由 `infra` 仓库的 Caddy 管理，不使用本仓库的 nginx。以下步骤仅用于旧服务器。
+
+```bash
+# 1. 仓库事实源 → 真实值（占位符 <public-domain>/<deploy-host> 填服务器实值），scp 到 /tmp
+# 2. 备份现网配置——必须落在 sites-enabled 之外（include 通配会把备份一并加载）
+ssh <deploy-user>@<deploy-host> "mkdir -p /var/backups/manual/nginx && cp /etc/nginx/sites-enabled/<public-domain>.conf /var/backups/manual/nginx/conf.bak-$(date +%Y%m%d)"
+# 3. 替换 + 语法测试 + 重载
+ssh <deploy-user>@<deploy-host> "cp /tmp/ntu-conf-new.conf /etc/nginx/sites-enabled/<public-domain>.conf && nginx -t && (systemctl reload nginx || systemctl restart nginx)"
+```
+
+**生效必须用行为探针证明**，`nginx -t` 通过与 reload 退出码都不构成证据——本机曾出现
+reload 与直接 HUP 均返回成功、worker 进程却未更换的静默失效（2026-11-17 实证，改
+`systemctl restart` 解决，原因未明）：
+
+```bash
+ssh <deploy-user>@<deploy-host> "ps -o pid,lstart -C nginx --no-headers"   # worker 启动时间应为刚才
+# 限速变更：洪泛探针对照 burst 数字（如登录 1r/s burst=5 + 12 并发 = 6 放行 6 拒绝）
+```
+
+失败回滚：把备份 `cp` 回原位并 `systemctl restart nginx`。
+
+部署要点：
+
+- 镜像 tag 由 `NTU_SHOWER_TAG` 注入，**禁止写死 latest**；回滚 = 重新 `up -d` 指向上一个 sha tag。
+- `location /` 与 `location /gateway/` 都必须带 WebSocket 升级头；`proxy_read_timeout 3600s`——
+  设备网关与实时推送是长连接。
+- `limit_req_zone` 的 zone 名 `api` 与其它站点共用 http 上下文，不得与其它站点重名。
+- `.env`（生产配置）只在服务器上（`/etc/ntu-shower/ntu-shower.env`，600），不入仓库。
+
 ## 数据库迁移
 
 迁移由编排内置：compose 里的 `migrate` 服务在业务容器启动**之前**跑
@@ -74,15 +138,32 @@ ssh <deploy-user>@<deploy-host> 'docker logs ntu-shower 2>&1 | tail -20'
 不会拉起，日志在 `ntu-shower-migrate-1` 容器里单独可查）。日常部署不需要任何手动迁移
 步骤；库已是 head 时 migrate 为 no-op（Exited 0）。
 
-模型变更后的迁移生成（开发侧，见 server/migrations/）：
+### 表结构变更（单基线）
+
+表结构的唯一事实来源是 `server/migrations/versions/` 的基线迁移，不是模型定义本身。
+模型改了而迁移没改，`tests/test_migrations.py` 当场红（`alembic check` 检测模型与迁移库的差异）。
+
+开发侧流程：
 
 ```bash
 # 删除旧基线，对空库重新 autogenerate（alembic 拒绝在已有表的库上生成）
 rm server/migrations/versions/*.py
-DATABASE_URL=sqlite:///<空库路径> alembic revision --autogenerate -m "..."
-# 验证：upgrade head 后 check 无差异
+DATABASE_URL=sqlite:///<空库路径> alembic revision --autogenerate -m "<主题>"
+# 人工核对生成的 op（autogenerate 对索引与约束的增删有盲区），再验证：
 alembic upgrade head && alembic check
 ```
+
+- **应用**：部署时 compose 的 `migrate` 服务先于业务容器执行 `alembic upgrade head`，
+  失败则业务容器根本不拉起；不在服务器上手动执行迁移。
+- **涉及既有数据的变更**：写一次性脚本，先在备份副本上演练
+  （`DATABASE_URL=sqlite:///<副本>` 后 `alembic upgrade head`），起一次应用冒烟并核对关键读数；
+  生产由 `migrate` 服务执行 `upgrade head`。
+- **历史重算**：原始帧不落库，派生层是唯一记录——规则口径变更无法对既有历史重算
+  （ADR-0003 后记）。更早的历史在 backups 的旧系统原始库里；v1→v2 切换期的重放与
+  核对工具已随旧持久化层一并移除（git 历史可查）。
+- **验证记录**：2026-11-09 实测空库 `alembic upgrade head` 建出全部表、`alembic check` 无差异；
+  2026-10-04 历史导入演练 36168 帧 → 会话 5625 / 段 9676，越界检查全 0。两条由
+  `test_migrations.py` 常驻看守。
 
 生产排障（migrate 失败、业务容器未启动时）：`docker logs ntu-shower-migrate-1` 看失败
 原因；修复后重新 `NTU_SHOWER_TAG=<tag> docker compose up -d`。回滚 = 换回旧镜像 tag +
@@ -105,9 +186,9 @@ ssh <deploy-user>@<deploy-host> 'cd /opt/ntu-shower && NTU_SHOWER_TAG=<上一个
 - 运行时由镜像锁定（`python:3.15.3-slim-bookworm`），CI 测的就是同一份依赖集；"本地通过不代表生产通过"
   的旧预检教训由镜像同一性天然解决（历史教训：3.10 时代 `typing.TypedDict` 被
   pydantic 拒绝，本地全绿线上即崩——那正是当年的 `deploy.sh` 预检存在的理由）。
-- 打包与依赖安装不再存在：依赖变更走 requirements.txt → CI 镜像 → pull。
+- 打包与依赖安装不再存在：依赖变更走 pyproject.toml + uv.lock → CI 镜像 → pull。
 - 配置（nginx / compose / backup）的唯一事实来源是 `deploy/` 与顶层 `compose.yaml`，
-  **不要在服务器上直接改**；改法与同步命令见 `deploy/README.md`。
+  **不要在服务器上直接改**；改法与同步命令见本文「部署资产」与「nginx（旧服务器，切换后删除）」。
 - 数据库备份由 compose 的 `litestream` sidecar 实时复制 WAL（读 `/var/lib/ntu-shower`，与业务容器同宿主路径）。
 
 ### v2 切换后的运行形态（已落地）
@@ -129,27 +210,6 @@ ssh <deploy-user>@<deploy-host> 'cd /opt/ntu-shower && NTU_SHOWER_TAG=<上一个
 4. `NTU_SHOWER_TAG=<v1-tag> docker compose up -d`，以 `healthz` 的 version 字段确认目标版本生效
 
 回滚等于接受 v1 行为，恢复 v2 后应尽快切回。
-
-### 表结构变更的落地
-
-表结构的唯一事实来源是 Alembic 迁移（`server/migrations/`），不是模型定义本身：
-模型改了而迁移没生成，`tests/test_migrations.py` 当场红（`alembic check` 检测模型与
-迁移库的差异）。生产库不再手工改，也没有 DDL 直改这一步：
-
-- **流程**：改 `server/app/models/*` → 生成迁移（`.venv/Scripts/alembic revision
-  --autogenerate -m "<主题>"`，须在已升到 head 的库上跑，diff 才有意义）→ 人工核对
-  生成的 op（autogenerate 对索引与约束的增删有盲区）→ 全量门禁 → 合并进 main。
-- **应用**：部署时 compose 的 `migrate` 服务先于业务容器执行 `alembic upgrade head`，
-  失败则业务容器根本不拉起；不在服务器上手动执行迁移。
-- **演练**：结构变更先在备份副本上演练（`DATABASE_URL=sqlite:///<副本>` 后
-  `alembic upgrade head`），起一次应用冒烟并核对关键读数。2026-10-04 历史导入的
-  演练记录：36168 帧 → 会话 5625 / 段 9676，越界检查全 0。
-- **历史重算**：原始帧不落库，派生层是唯一记录——规则口径变更无法对既有历史重算
-  （ADR-0003 后记）。更早的历史在 backups 的旧系统原始库里；v1→v2 切换期的重放与
-  核对工具已随旧持久化层一并移除（git 历史可查）。
-
-（2026-11-09 实测：空库 `alembic upgrade head` 建出全部表，`alembic check` 无差异，
-两条由 `test_migrations.py` 常驻看守。）
 
 ### 语音播报前置（voice，启用时一次性）
 
@@ -334,6 +394,15 @@ curl -X POST -H "Authorization: Bearer <ntushower_密钥>" http://127.0.0.1:8110
 `BRIDGE_MAX_LIFETIME_S`——隧道总寿命，1 小时）。
 **隧道本身没有空闲超时**，只由寿命上限保证关闭——
 调试通道不该无限期开着。
+
+## 安全事件响应
+
+- 处置顺序：保护人身与设备安全 → 阻止影响扩大 → 恢复服务 → 保留证据 → 根因分析。
+- 保留证据：日志、审计、网络记录、文件校验和与时间线。
+- 评估影响范围：数据、身份、设备、密钥与外部系统。
+- 通知相关方；通知内容准确、可核对，不作推断。
+- 恢复后轮换受影响密钥与身份，并验证无残留访问。
+- 复盘按下一节「复盘」执行。
 
 ## 复盘
 

@@ -3,16 +3,38 @@ name = "ntu-shower-server"
 version = "0.8.21"
 description = "NTU 浴室系统服务端：设备网关 / 用户 API / 管理面 / OTA（FastAPI 模块化单体）"
 requires-python = ">=3.15"
-# 抽象依赖（兼容范围）。精确锁定版本见 requirements.txt——PyPA 标准分工：
-# pyproject 表达"能兼容什么"，requirements.txt 表达"生产上跑什么"。
+# 运行时依赖固定为当前生产版本；uv.lock 锁定完整解析结果，uv sync 安装运行时与开发依赖。
 dependencies = [
-    "fastapi>=0.141",
-    "uvicorn[standard]>=0.30",
-    "pydantic>=2.7",
-    "pydantic-settings>=2.3",
-    "python-dotenv>=1.0",
-    "python-multipart>=0.0.9",
-    "websockets>=17.0",
+    "fastapi==0.165.0",
+    "uvicorn[standard]==0.55.0",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.3",
+    "python-dotenv==1.2.4",
+    "python-multipart==0.0.34",
+    "websockets==17.4",
+    "typing-extensions==4.16.0",
+    "sqlalchemy==2.1.9",
+    "alembic==1.20.1",
+    "argon2-cffi==25.1.0",
+    "mutagen==1.48.1",
+    "itsdangerous==2.2.0",
+]
+
+# PEP 735：开发工具只进 dev 组，不混入运行时依赖。
+[dependency-groups]
+dev = [
+    "httpx2==2.17.0",
+    "hypothesis==6.170.27",
+    "import-linter==2.17",
+    "jsonschema==4.26.0",
+    "mypy==2.4.1",
+    "pip-audit==2.10.1",
+    "pre-commit==4.7.0",
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "pytest-timeout==2.4.0",
+    "pytest-xdist==3.8.0",
+    "ruff==0.17.6",
 ]
 
 # ─────────────────────────────────────────────────────────────

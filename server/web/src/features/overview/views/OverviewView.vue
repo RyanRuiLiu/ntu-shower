@@ -42,43 +42,21 @@ function retry() {
 
 <template>
   <div class="page">
-    <StateViews
-      :status="doors.status"
-      :error-text="doors.errorText"
-      @retry="retry"
-    >
+    <StateViews :status="doors.status" :error-text="doors.errorText" @retry="retry">
       <div class="kpi">
-        <div
-          v-for="card in cards"
-          :key="card.key"
-          class="kpi-card"
-          :class="card.tone"
-        >
+        <div v-for="card in cards" :key="card.key" class="kpi-card" :class="card.tone">
           <span class="kpi-label">{{ card.label }}</span>
           <span class="kpi-num">{{ card.value }}</span>
           <div class="kpi-bar">
-            <div
-              class="kpi-fill"
-              :style="{ '--ratio': `${(card.ratio * 100).toFixed(1)}%` }"
-            />
+            <div class="kpi-fill" :style="{ '--ratio': `${(card.ratio * 100).toFixed(1)}%` }" />
           </div>
         </div>
       </div>
 
-      <EmptyState
-        v-if="sorted.length === 0"
-        :text="COPY.noDoors"
-      />
+      <EmptyState v-if="sorted.length === 0" :text="COPY.noDoors" />
 
-      <div
-        v-else
-        class="doors"
-      >
-        <DoorCard
-          v-for="door in sorted"
-          :key="door.door_no"
-          :door="door"
-        />
+      <div v-else class="doors">
+        <DoorCard v-for="door in sorted" :key="door.door_no" :door="door" />
       </div>
 
       <SessionActions v-if="session.active" />

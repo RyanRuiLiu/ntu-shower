@@ -5,13 +5,13 @@
 #（semgrep、markdownlint-cli2、Gradle Wrapper、Node）不在 Dependabot 范围，需人工升级。
 version: 2
 updates:
-  - package-ecosystem: "pip"
+  - package-ecosystem: "uv"
     directory: "/server"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
     groups:
-      pip-patch-minor:
+      uv-patch-minor:
         patterns: ["*"]
         update-types: ["patch", "minor"]
   # 网页端工具链（eslint/stylelint/vitest/vite）：Vue3 单页 + npm lockfile

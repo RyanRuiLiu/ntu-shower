@@ -36,7 +36,7 @@ jobs:
       ACR_NAMESPACE: ${{ secrets.ACR_NAMESPACE }}
 
   # main 推送：镜像构建成功即滚动部署生产（pull → up → 健康探测，失败即红）。
-  # 部署序列与 deploy/README.md 的人工步骤一致，只是由 CI 代为执行；镜像标签
+  # 部署序列与 docs/runbook.md 的人工步骤一致，只是由 CI 代为执行；镜像标签
   # 由 metadata 的 type=sha 产出（sha-<短哈希>），与本仓全部部署记录同形。
   deploy:
     needs: docker

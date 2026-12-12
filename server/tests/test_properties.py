@@ -5,7 +5,7 @@
 
 - `derive_state` 对任意输入的满射与报修/停用优先级——出处：`doors/service.py`
   模块注释（"对任意输入的满射……不存在算不出状态的门读数"、优先级原因）与
-  `docs/reference.md` 不变量节；
+  `docs/architecture.md` 的不变量节；
 - `app/core/clock.py` 的规范化往返与非负时长——出处：模块注释（"统一时间：服务端
   对外输出的时间一律为 UTC RFC 3339 毫秒精度"；"结果恒为非负"）。
 

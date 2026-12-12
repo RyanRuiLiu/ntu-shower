@@ -18,7 +18,9 @@ const props = defineProps<{
   events: VoiceEventView[]
 }>()
 
-const eventMap = computed(() => new Map<string, VoiceEventView>(props.events.map((item) => [item.value, item])))
+const eventMap = computed(
+  () => new Map<string, VoiceEventView>(props.events.map((item) => [item.value, item])),
+)
 
 function badgeClass(status: string): string {
   if (status === 'pending') return 'badge-amber'
@@ -37,14 +39,8 @@ function eventLabel(value: string): string {
 
 <template>
   <div class="panel-body">
-    <EmptyState
-      v-if="deliveries.length === 0"
-      text="暂无播报记录；触发一次事件或使用规则推送"
-    />
-    <div
-      v-else
-      class="delivery-table"
-    >
+    <EmptyState v-if="deliveries.length === 0" text="暂无播报记录；触发一次事件或使用规则推送" />
+    <div v-else class="delivery-table">
       <table class="table">
         <thead>
           <tr>
@@ -60,37 +56,29 @@ function eventLabel(value: string): string {
           </tr>
         </thead>
         <tbody>
-          <tr
-            v-for="item in deliveries"
-            :key="item.id"
-          >
+          <tr v-for="item in deliveries" :key="item.id">
             <td class="mono">
               {{ fmtFullDateTime(item.occurred_at) }}
             </td>
             <td>
-              <span
-                class="badge"
-                :class="item.source === 'manual' ? 'badge-blue' : ''"
-              >{{ item.source === 'manual' ? '手动推送' : '自动触发' }}</span>
+              <span class="badge" :class="item.source === 'manual' ? 'badge-blue' : ''">{{
+                item.source === 'manual' ? '手动推送' : '自动触发'
+              }}</span>
             </td>
             <td>{{ deviceName(item.device_id) }}</td>
             <td class="mono">
               {{ item.cert_no || PLACEHOLDER }}
             </td>
             <td>
-              <span
-                class="badge badge-blue"
-                :title="eventMap.get(item.event)?.description"
-              >{{ eventLabel(item.event) }}</span>
+              <span class="badge badge-blue" :title="eventMap.get(item.event)?.description">{{
+                eventLabel(item.event)
+              }}</span>
             </td>
             <td class="mono">
               {{ item.door_no }}
             </td>
             <td>
-              <div
-                class="muted"
-                :title="item.summary"
-              >
+              <div class="muted" :title="item.summary">
                 {{ item.summary }}
               </div>
             </td>
@@ -98,11 +86,9 @@ function eventLabel(value: string): string {
               {{ fmtMs(item.duration_ms) }}
             </td>
             <td>
-              <span
-                class="badge"
-                :class="badgeClass(item.status)"
-                :title="item.detail || ''"
-              >{{ badgeLabel(item.status) }}</span>
+              <span class="badge" :class="badgeClass(item.status)" :title="item.detail || ''">{{
+                badgeLabel(item.status)
+              }}</span>
             </td>
           </tr>
         </tbody>

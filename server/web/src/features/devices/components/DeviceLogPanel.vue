@@ -120,10 +120,7 @@ watch(
   <section class="panel">
     <div class="panel-head">
       <span class="panel-title">设备日志</span>
-      <span
-        v-if="logNote"
-        class="panel-note"
-      >{{ logNote }}</span>
+      <span v-if="logNote" class="panel-note">{{ logNote }}</span>
       <div class="panel-tools">
         <select
           id="inLogKind"
@@ -132,15 +129,9 @@ watch(
           :disabled="!hasCurrent || logBusy"
           @change="loadStoredLog"
         >
-          <option value="device">
-            device.log
-          </option>
-          <option value="crash">
-            crash.log
-          </option>
-          <option value="ota">
-            ota-install.log
-          </option>
+          <option value="device">device.log</option>
+          <option value="crash">crash.log</option>
+          <option value="ota">ota-install.log</option>
         </select>
         <button
           type="button"
@@ -161,11 +152,9 @@ watch(
       </div>
     </div>
     <div class="panel-body">
-      <pre
-        id="deviceLogView"
-        class="log-view"
-        :class="{ 'is-state': logIsState }"
-      >{{ logBody }}</pre>
+      <pre id="deviceLogView" class="log-view" :class="{ 'is-state': logIsState }">{{
+        logBody
+      }}</pre>
     </div>
   </section>
 </template>

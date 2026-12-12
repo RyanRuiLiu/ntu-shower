@@ -22,7 +22,10 @@ watch(
       await nextTick()
       box.value?.showModal()
       await nextTick()
-      ;(req.input ? (document.getElementById('modalInput') as HTMLElement | null) : confirmButton.value)?.focus()
+      ;(req.input
+        ? (document.getElementById('modalInput') as HTMLElement | null)
+        : confirmButton.value
+      )?.focus()
       return
     }
     box.value?.close()
@@ -57,26 +60,18 @@ function cancel() {
 </script>
 
 <template>
-  <dialog
-    ref="box"
-    @close="cancel"
-    @keydown.esc.prevent="cancel"
-  >
+  <dialog ref="box" @close="cancel" @keydown.esc.prevent="cancel">
     <div class="dialog-title">
       {{ modal.current?.title }}
     </div>
-    <p
-      v-if="modal.current?.message"
-      class="modal-message"
-    >
+    <p v-if="modal.current?.message" class="modal-message">
       {{ modal.current.message }}
     </p>
     <div v-if="modal.current?.input">
       <div class="field">
-        <label
-          v-if="modal.current.input.label"
-          for="modalInput"
-        >{{ modal.current.input.label }}</label>
+        <label v-if="modal.current.input.label" for="modalInput">{{
+          modal.current.input.label
+        }}</label>
         <input
           id="modalInput"
           v-model="input"
@@ -84,22 +79,14 @@ function cancel() {
           :placeholder="modal.current.input.placeholder"
           autocomplete="off"
           @keydown.enter.prevent="submit"
-        >
-        <p
-          v-if="inputError"
-          class="field-error"
-          role="alert"
-        >
+        />
+        <p v-if="inputError" class="field-error" role="alert">
           {{ inputError }}
         </p>
       </div>
     </div>
     <div class="btn-row">
-      <button
-        type="button"
-        class="btn btn-ghost"
-        @click="cancel"
-      >
+      <button type="button" class="btn btn-ghost" @click="cancel">
         {{ COPY.cancel }}
       </button>
       <button

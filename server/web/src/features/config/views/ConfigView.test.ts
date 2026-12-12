@@ -16,7 +16,9 @@ beforeEach(() => {
   vi.clearAllMocks()
   setActivePinia(createPinia())
   const devices = useDevicesStore()
-  devices.devices = [{ device_id: 'dev-1', name: '一楼', online: true, retired: false, actions: [] }]
+  devices.devices = [
+    { device_id: 'dev-1', name: '一楼', online: true, retired: false, actions: [] },
+  ]
   devices.deviceId = 'dev-1'
   mocks.configSpec.mockResolvedValue({
     sections: [

@@ -1,7 +1,16 @@
 /** tree.ts 纯逻辑的钉死用例：解析形状、几何换算与搜索前缀。 */
 import { describe, expect, it } from 'vitest'
 
-import { boundsOf, childMapOf, isEditableClass, matchesSearch, parseSearch, parseTree, shortClass, type UiNode } from './tree'
+import {
+  boundsOf,
+  childMapOf,
+  isEditableClass,
+  matchesSearch,
+  parseSearch,
+  parseTree,
+  shortClass,
+  type UiNode,
+} from './tree'
 
 const XML = `<hierarchy>
   <node class="android.widget.FrameLayout" bounds="[0,0][1080,1920]">
@@ -20,7 +29,12 @@ describe('parseTree', () => {
   it('深度优先摊平，父索引指向栈顶', () => {
     const nodes = parseTree(XML)
     expect(nodes).toHaveLength(3)
-    expect(nodes[0]).toMatchObject({ index: 0, depth: 0, parent: -1, cls: 'android.widget.FrameLayout' })
+    expect(nodes[0]).toMatchObject({
+      index: 0,
+      depth: 0,
+      parent: -1,
+      cls: 'android.widget.FrameLayout',
+    })
     expect(nodes[1]).toMatchObject({ index: 1, depth: 1, parent: 0, text: '确定', clickable: true })
     expect(nodes[2]).toMatchObject({ index: 2, depth: 1, parent: 0, text: '张三', editable: true })
   })
@@ -49,7 +63,14 @@ describe('childMapOf', () => {
 describe('boundsOf', () => {
   it('取中心点并四舍五入', () => {
     const nodes = parseTree(XML)
-    expect(boundsOf(nodeAt(nodes, 1))).toEqual({ left: 100, top: 200, right: 300, bottom: 400, cx: 200, cy: 300 })
+    expect(boundsOf(nodeAt(nodes, 1))).toEqual({
+      left: 100,
+      top: 200,
+      right: 300,
+      bottom: 400,
+      cx: 200,
+      cy: 300,
+    })
   })
 
   it('负坐标与畸形串', () => {

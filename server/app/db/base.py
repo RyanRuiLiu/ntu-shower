@@ -3,7 +3,7 @@
 ## 全库模型约定（models 必须遵守，tests/test_model_conventions.py 钉住）
 
 - **主键**：默认代理 `id` 主键 + `<实体>_id` 外键，同名同型同义；例外三处各有
-  注释声明理由——`devices` 业务键主键（ADR-0008）、`voice_units` 自然主键
+  注释声明理由——`devices` 业务键主键（ADR-0019）、`voice_units` 自然主键
   （两列映射无独立生命周期）、连接表复合主键（身份即两列组合）。
 - **外键**：一律指向 `<表>.id`，ondelete 只允许两种——历史/业务数据 RESTRICT
   （除档保留历史）、随主键消亡的从属数据 CASCADE（凭据）；审计/日志/事实表

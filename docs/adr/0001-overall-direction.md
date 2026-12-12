@@ -20,7 +20,8 @@
 - **不留无用物**，但"当前无人读取"不等于无用：`usage_session`、`door_state_event`、
   `command_audit` 是统计口径的原始数据，删了不可复得，必须先攒。
 
-> 后记 2026-11-14：文中单数表名在 v2 数据层重写中改为复数（`command_audits` 等），以 `server/app/models/` 为准。
+> 后记 2026-11-14：文中单数表名在 v2 数据层重写中改为复数（`command_audits` 等），以
+> `server/app/persistence/models.py` 与各模块的 `models.py` 为准。
 
 - **一改一验**：改完立刻跑门禁，不攒一批再验。命令超过 10 秒说明有问题——测试有 5 秒单例超时，
   超了就是它在等一个永不到来的事件。
@@ -37,4 +38,4 @@
 
 ## 验证
 
-由相关测试、`docs/reference.md` 与运行记录验证。
+由相关测试、`docs/architecture.md` 与运行记录验证。

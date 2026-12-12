@@ -14,8 +14,18 @@ beforeEach(() => {
   vi.clearAllMocks()
   setActivePinia(createPinia())
   mocks.auditCalls.mockResolvedValue([
-    { requested_at: '2026-11-30T00:00:00Z', actor_kind: 'user', method: 'GET', path: '/api/v1/doors' },
-    { requested_at: '2026-11-30T00:00:01Z', actor_kind: 'user', method: 'GET', path: '/api/v1/devices' },
+    {
+      requested_at: '2026-11-30T00:00:00Z',
+      actor_kind: 'user',
+      method: 'GET',
+      path: '/api/v1/doors',
+    },
+    {
+      requested_at: '2026-11-30T00:00:01Z',
+      actor_kind: 'user',
+      method: 'GET',
+      path: '/api/v1/devices',
+    },
   ])
 })
 

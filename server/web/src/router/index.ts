@@ -1,4 +1,9 @@
-import { createRouter, createWebHashHistory, type RouteComponent, type RouteRecordRaw } from 'vue-router'
+import {
+  createRouter,
+  createWebHashHistory,
+  type RouteComponent,
+  type RouteRecordRaw,
+} from 'vue-router'
 import OverviewView from '@/features/overview/views/OverviewView.vue'
 import ReleasesView from '@/features/releases/views/ReleasesView.vue'
 import AuditView from '@/features/audit/views/AuditView.vue'
@@ -35,14 +40,12 @@ export const NAV_GROUPS: {
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/overview' },
-  ...NAV_GROUPS.flat().map(
-    (item): RouteRecordRaw => ({
-      path: `/${item.path}`,
-      name: item.path,
-      component: item.component as RouteComponent,
-      meta: { title: item.title, public: item.public, flush: item.flush ?? false },
-    }),
-  ),
+  ...NAV_GROUPS.flat().map((item): RouteRecordRaw => ({
+    path: `/${item.path}`,
+    name: item.path,
+    component: item.component as RouteComponent,
+    meta: { title: item.title, public: item.public, flush: item.flush ?? false },
+  })),
   { path: '/:pathMatch(.*)*', redirect: '/overview' },
 ]
 

@@ -51,11 +51,20 @@ function waterStateOf(status: number | null | undefined): { label: string; title
     case 0x03:
       return WATER_STATE.waitReset
     case 0x04:
-      return { label: WATER_STATE.unverified.label, title: '现场未出现；位事实：未授权、按钮未开、正在出水' }
+      return {
+        label: WATER_STATE.unverified.label,
+        title: '现场未出现；位事实：未授权、按钮未开、正在出水',
+      }
     case 0x05:
-      return { label: WATER_STATE.unverified.label, title: '现场未出现；位事实：已授权、按钮未开、正在出水' }
+      return {
+        label: WATER_STATE.unverified.label,
+        title: '现场未出现；位事实：已授权、按钮未开、正在出水',
+      }
     case 0x06:
-      return { label: WATER_STATE.unverified.label, title: '现场未出现；位事实：未授权、按钮已开、正在出水' }
+      return {
+        label: WATER_STATE.unverified.label,
+        title: '现场未出现；位事实：未授权、按钮已开、正在出水',
+      }
     default:
       return WATER_STATE.flowing
   }
@@ -90,7 +99,10 @@ export function canCut(status: number | null | undefined): boolean {
  * 授权/断水完成后按设备回的状态挑结果文案；位义判断只在这份实现里。
  * 状态读不出（未读取/未定义位）时按"操作已受理"给基础文案。
  */
-export function waterActionResult(action: 'open' | 'close', status: number | null | undefined): string {
+export function waterActionResult(
+  action: 'open' | 'close',
+  status: number | null | undefined,
+): string {
   if (!Number.isInteger(status) || ((status as number) & ~0x07) !== 0) {
     return action === 'open' ? WATER_COPY.authorizeDone : WATER_COPY.cutDone
   }

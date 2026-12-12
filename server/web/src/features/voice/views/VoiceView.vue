@@ -123,33 +123,18 @@ async function previewRule(rule: VoiceRuleView) {
       </template>
       <template v-else>
         <div class="voice-top">
-          <AssetPanel
-            :assets="assets"
-            :status="status"
-            :spec="spec"
-            @reload="reload"
-          />
+          <AssetPanel :assets="assets" :status="status" :spec="spec" @reload="reload" />
         </div>
 
         <div class="voice-main">
           <section class="panel">
             <div class="panel-head">
               <span class="panel-title">语音规则</span>
-              <span
-                v-if="rules.length > 0"
-                class="panel-note"
-              >共 {{ rules.length }} 条</span>
+              <span v-if="rules.length > 0" class="panel-note">共 {{ rules.length }} 条</span>
               <div class="panel-tools">
-                <select
-                  v-model="filterDevice"
-                  aria-label="按设备筛选语音规则"
-                >
-                  <option value="">
-                    全部规则
-                  </option>
-                  <option value="*">
-                    仅全部设备（通配）
-                  </option>
+                <select v-model="filterDevice" aria-label="按设备筛选语音规则">
+                  <option value="">全部规则</option>
+                  <option value="*">仅全部设备（通配）</option>
                   <option
                     v-for="device in devices.devices"
                     :key="device.device_id"
@@ -190,15 +175,11 @@ async function previewRule(rule: VoiceRuleView) {
         <section class="panel">
           <div class="panel-head">
             <span class="panel-title">最近推送</span>
-            <span
-              v-if="deliveries.length > 0"
-              class="panel-note"
-            >最近 {{ deliveries.length }} 条</span>
+            <span v-if="deliveries.length > 0" class="panel-note"
+              >最近 {{ deliveries.length }} 条</span
+            >
           </div>
-          <DeliveryPanel
-            :deliveries="deliveries"
-            :events="events"
-          />
+          <DeliveryPanel :deliveries="deliveries" :events="events" />
         </section>
       </template>
     </StateViews>

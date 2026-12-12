@@ -3,7 +3,14 @@ import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import EmptyState from '@/components/EmptyState.vue'
 import { copyText } from '@/composables/copyText'
-import { childMapOf, boundsOf, matchesSearch, parseSearch, shortClass, type UiNode } from '../utils/tree'
+import {
+  childMapOf,
+  boundsOf,
+  matchesSearch,
+  parseSearch,
+  shortClass,
+  type UiNode,
+} from '../utils/tree'
 
 /**
  * 界面节点树：折叠展开、前缀搜索、键盘导航、面包屑与右键菜单。
@@ -37,7 +44,9 @@ watch(parsedSearch, (value) => {
 })
 const hits = computed(() => {
   if (!filtering.value) return null
-  return new Set(props.nodes.filter((node) => matchesSearch(node, parsedSearch.value)).map((node) => node.index))
+  return new Set(
+    props.nodes.filter((node) => matchesSearch(node, parsedSearch.value)).map((node) => node.index),
+  )
 })
 
 interface TreeRow {
@@ -68,7 +77,10 @@ const breadcrumb = computed(() => {
   while (cursor >= 0 && trail.length < 24) {
     const node = props.nodes[cursor]
     if (!node) break
-    trail.unshift({ index: cursor, label: node.id ? node.id.split('/').pop() || shortClass(node.cls) : shortClass(node.cls) })
+    trail.unshift({
+      index: cursor,
+      label: node.id ? node.id.split('/').pop() || shortClass(node.cls) : shortClass(node.cls),
+    })
     cursor = node.parent
   }
   return trail
@@ -205,6 +217,18 @@ function openContextMenu(index: number, event: MouseEvent) {
   }
 }
 
+function onTreeClick(event: MouseEvent) {
+  const row = (event.target as HTMLElement).closest('[data-index]') as HTMLElement | null
+  if (row) onSelect(Number(row.dataset.index))
+}
+
+function onTreeContextMenu(event: MouseEvent) {
+  const row = (event.target as HTMLElement).closest('[data-index]') as HTMLElement | null
+  if (!row) return
+  onSelect(Number(row.dataset.index))
+  openContextMenu(Number(row.dataset.index), event)
+}
+
 function closeContextMenu() {
   menu.value = null
 }
@@ -267,13 +291,12 @@ watch(
         class="tree-search"
         placeholder="搜索：class:Button、text:确认、id:btn…"
         aria-label="搜索界面树"
-      >
-      <span class="tree-count">{{ filtering ? `${hitCount} / ${nodes.length}` : `${nodes.length} 个节点` }}</span>
+      />
+      <span class="tree-count">{{
+        filtering ? `${hitCount} / ${nodes.length}` : `${nodes.length} 个节点`
+      }}</span>
     </div>
-    <div
-      v-if="breadcrumb.length > 0"
-      class="breadcrumb"
-    >
+    <div v-if="breadcrumb.length > 0" class="breadcrumb">
       <button
         v-for="(crumb, i) in breadcrumb"
         :key="crumb.index"
@@ -282,11 +305,7 @@ watch(
         :title="crumb.label"
         @click="onSelect(crumb.index)"
       >
-        <span
-          v-if="i > 0"
-          class="crumb-sep"
-          aria-hidden="true"
-        >›</span>{{ crumb.label }}
+        <span v-if="i > 0" class="crumb-sep" aria-hidden="true">›</span>{{ crumb.label }}
       </button>
     </div>
     <div
@@ -294,21 +313,8 @@ watch(
       class="tree-content"
       role="tree"
       aria-label="界面节点树"
-      @click="
-        (event) => {
-          const row = (event.target as HTMLElement).closest('[data-index]') as HTMLElement | null
-          if (row) onSelect(Number(row.dataset.index))
-        }
-      "
-      @contextmenu.prevent="
-        (event) => {
-          const row = (event.target as HTMLElement).closest('[data-index]') as HTMLElement | null
-          if (row) {
-            onSelect(Number(row.dataset.index))
-            openContextMenu(Number(row.dataset.index), event)
-          }
-        }
-      "
+      @click="onTreeClick"
+      @contextmenu.prevent="onTreeContextMenu"
     >
       <EmptyState
         v-if="rows.length === 0"
@@ -347,22 +353,10 @@ watch(
           <template v-if="rowLabel(row.node).id">
             <span class="node-id">{{ rowLabel(row.node).id }}</span>
           </template>
-          <span
-            v-if="row.node.clickable"
-            class="node-tag int"
-          >tap</span>
-          <span
-            v-if="row.node.longClickable"
-            class="node-tag long"
-          >hold</span>
-          <span
-            v-if="row.node.editable"
-            class="node-tag edit"
-          >edit</span>
-          <span
-            v-if="row.node.scrollable"
-            class="node-tag scroll"
-          >scroll</span>
+          <span v-if="row.node.clickable" class="node-tag int">tap</span>
+          <span v-if="row.node.longClickable" class="node-tag long">hold</span>
+          <span v-if="row.node.editable" class="node-tag edit">edit</span>
+          <span v-if="row.node.scrollable" class="node-tag scroll">scroll</span>
         </span>
       </div>
     </div>

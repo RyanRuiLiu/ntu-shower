@@ -64,7 +64,8 @@ const segmentHint = computed(() => {
   if (hasDoor) {
     const unitAssets = new Set(props.assets.filter((item) => item.unit).map((item) => item.unit))
     const missingUnits = (props.spec.units ?? []).filter((unit) => !unitAssets.has(unit))
-    if (missingUnits.length) return `单位素材缺 ${missingUnits.join('、')}；喷头号按数值念需要这些单位。`
+    if (missingUnits.length)
+      return `单位素材缺 ${missingUnits.join('、')}；喷头号按数值念需要这些单位。`
   }
   return '喷头号按数值念；学号逐位念，结尾字母不发音。'
 })
@@ -72,7 +73,11 @@ const segmentHint = computed(() => {
 function seedForm(rule: VoiceRuleView | null) {
   scope.value = rule ? [...rule.devices] : [props.devices[0]?.device_id ?? '*']
   certWildcard.value = rule ? rule.certs.includes('*') : false
-  certText.value = rule ? (certWildcard.value ? (rule.exempt ?? []).join('\n') : rule.certs.join('\n')) : ''
+  certText.value = rule
+    ? certWildcard.value
+      ? (rule.exempt ?? []).join('\n')
+      : rule.certs.join('\n')
+    : ''
   selectedEvents.value = rule ? [...rule.events] : []
   timeUnlimited.value = rule ? rule.time_windows.length === 0 : true
   timeWindows.value = rule ? rule.time_windows.map((window) => ({ ...window })) : []
@@ -163,7 +168,9 @@ function removeSegment(index: number) {
 }
 
 function onSegmentChange(index: number, patch: Partial<VoiceSegment>) {
-  segments.value = segments.value.map((item, i) => (i === index ? ({ ...item, ...patch } as VoiceSegment) : item))
+  segments.value = segments.value.map((item, i) =>
+    i === index ? ({ ...item, ...patch } as VoiceSegment) : item,
+  )
 }
 
 // ── 校验与提交 ──
@@ -250,27 +257,15 @@ onUnmounted(stopPreview)
   <div class="panel-body">
     <div class="field">
       <span class="field-label">设备</span>
-      <DeviceScopeEditor
-        :devices="devices"
-        :model-value="scope"
-        @update="scope = $event"
-      />
+      <DeviceScopeEditor :devices="devices" :model-value="scope" @update="scope = $event" />
     </div>
     <div class="field">
       <label for="voiceCert">学号</label>
       <label class="check-line">
-        <input
-          v-model="certWildcard"
-          type="checkbox"
-        >
+        <input v-model="certWildcard" type="checkbox" />
         <span>全部学号（不限学号；下方名单变成排除名单）</span>
       </label>
-      <textarea
-        id="voiceCert"
-        v-model="certText"
-        rows="3"
-        placeholder="一行一个学号"
-      />
+      <textarea id="voiceCert" v-model="certText" rows="3" placeholder="一行一个学号" />
       <div class="hint">
         {{ certHint }}
       </div>
@@ -292,11 +287,7 @@ onUnmounted(stopPreview)
             class="event-option"
             :title="item.description"
           >
-            <input
-              v-model="selectedEvents"
-              type="checkbox"
-              :value="item.value"
-            >
+            <input v-model="selectedEvents" type="checkbox" :value="item.value" />
             <span>{{ item.label }}</span>
           </label>
         </div>
@@ -305,69 +296,37 @@ onUnmounted(stopPreview)
     <div class="field">
       <span class="field-label">生效时段</span>
       <label class="check-line">
-        <input
-          v-model="timeUnlimited"
-          type="checkbox"
-        >
+        <input v-model="timeUnlimited" type="checkbox" />
         <span>不限时段</span>
       </label>
       <template v-if="!timeUnlimited">
-        <div
-          v-for="(window, index) in timeWindows"
-          :key="index"
-          class="time-window"
-        >
+        <div v-for="(window, index) in timeWindows" :key="index" class="time-window">
           <div class="weekday-group">
-            <label
-              v-for="(label, dayIndex) in WEEKDAY_LABELS"
-              :key="label"
-              class="weekday-option"
-            >
-              <input
-                v-model="window.days"
-                type="checkbox"
-                :value="dayIndex + 1"
-              >
+            <label v-for="(label, dayIndex) in WEEKDAY_LABELS" :key="label" class="weekday-option">
+              <input v-model="window.days" type="checkbox" :value="dayIndex + 1" />
               <span>{{ label }}</span>
             </label>
           </div>
           <div class="btn-row">
-            <input
-              v-model="window.start"
-              type="time"
-              aria-label="开始时刻"
-            >
+            <input v-model="window.start" type="time" aria-label="开始时刻" />
             <span class="muted">至</span>
-            <input
-              v-model="window.end"
-              type="time"
-              aria-label="结束时刻"
-            >
-            <button
-              type="button"
-              class="btn btn-danger btn-sm"
-              @click="removeTimeWindow(index)"
-            >
+            <input v-model="window.end" type="time" aria-label="结束时刻" />
+            <button type="button" class="btn btn-danger btn-sm" @click="removeTimeWindow(index)">
               移除
             </button>
           </div>
         </div>
         <div class="btn-row">
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm"
-            @click="addTimeWindow"
-          >
+          <button type="button" class="btn btn-ghost btn-sm" @click="addTimeWindow">
             添加时段
           </button>
         </div>
       </template>
-      <div class="hint">
-        跨天按开始日算；结束时刻不含。按服务端当地时间判断。
-      </div>
+      <div class="hint">跨天按开始日算；结束时刻不含。按服务端当地时间判断。</div>
     </div>
     <div class="hint">
-      匹配优先级：设备具体 → 学号具体 → 同档集合更小 → 时段更紧。完全同优先级且目标与时段都重叠的规则不能保存。
+      匹配优先级：设备具体 → 学号具体 → 同档集合更小 →
+      时段更紧。完全同优先级且目标与时段都重叠的规则不能保存。
     </div>
     <div class="field">
       <span class="field-label">播报分段</span>
@@ -376,17 +335,15 @@ onUnmounted(stopPreview)
           v-if="segments.length === 0"
           text="还没有分段；用下方按钮添加音频、数字或停顿"
         />
-        <div
-          v-for="(segment, index) in segments"
-          :key="index"
-          class="seg-row"
-        >
+        <div v-for="(segment, index) in segments" :key="index" class="seg-row">
           <template v-if="segment.kind === 'asset'">
             <span class="seg-kind">音频</span>
             <select
               :value="segment.asset_id"
               :aria-label="`第 ${index + 1} 段的音频素材`"
-              @change="onSegmentChange(index, { asset_id: ($event.target as HTMLSelectElement).value })"
+              @change="
+                onSegmentChange(index, { asset_id: ($event.target as HTMLSelectElement).value })
+              "
             >
               <option
                 v-for="asset in assets"
@@ -410,12 +367,8 @@ onUnmounted(stopPreview)
                 })
               "
             >
-              <option value="door_no">
-                喷头号（按数值）
-              </option>
-              <option value="cert_no">
-                学号（逐位）
-              </option>
+              <option value="door_no">喷头号（按数值）</option>
+              <option value="cert_no">学号（逐位）</option>
             </select>
             <input
               v-if="segment.source === 'cert_no'"
@@ -427,14 +380,13 @@ onUnmounted(stopPreview)
               :aria-label="`第 ${index + 1} 段取学号的位数（留空为全部位数）`"
               @input="
                 onSegmentChange(index, {
-                  length: ($event.target as HTMLInputElement).value ? Number(($event.target as HTMLInputElement).value) : null,
+                  length: ($event.target as HTMLInputElement).value
+                    ? Number(($event.target as HTMLInputElement).value)
+                    : null,
                 })
               "
-            >
-            <span
-              v-else
-              class="muted"
-            >按数值</span>
+            />
+            <span v-else class="muted">按数值</span>
           </template>
           <template v-else>
             <span class="seg-kind">停顿</span>
@@ -445,8 +397,10 @@ onUnmounted(stopPreview)
               step="100"
               :value="segment.ms"
               :aria-label="`第 ${index + 1} 段停顿时长（毫秒）`"
-              @input="onSegmentChange(index, { ms: Number(($event.target as HTMLInputElement).value) })"
-            >
+              @input="
+                onSegmentChange(index, { ms: Number(($event.target as HTMLInputElement).value) })
+              "
+            />
             <span class="muted">毫秒</span>
           </template>
           <div class="btn-row">
@@ -457,10 +411,7 @@ onUnmounted(stopPreview)
               :aria-label="`上移第 ${index + 1} 段`"
               @click="moveSegment(index, -1)"
             >
-              <ArrowUp
-                :size="14"
-                aria-hidden="true"
-              />
+              <ArrowUp :size="14" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -469,10 +420,7 @@ onUnmounted(stopPreview)
               :aria-label="`下移第 ${index + 1} 段`"
               @click="moveSegment(index, 1)"
             >
-              <ArrowDown
-                :size="14"
-                aria-hidden="true"
-              />
+              <ArrowDown :size="14" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -486,25 +434,13 @@ onUnmounted(stopPreview)
         </div>
       </div>
       <div class="btn-row">
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm"
-          @click="addSegment('asset')"
-        >
+        <button type="button" class="btn btn-ghost btn-sm" @click="addSegment('asset')">
           加音频
         </button>
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm"
-          @click="addSegment('digits')"
-        >
+        <button type="button" class="btn btn-ghost btn-sm" @click="addSegment('digits')">
           加数字
         </button>
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm"
-          @click="addSegment('pause')"
-        >
+        <button type="button" class="btn btn-ghost btn-sm" @click="addSegment('pause')">
           加停顿
         </button>
       </div>
@@ -513,10 +449,11 @@ onUnmounted(stopPreview)
       </div>
     </div>
     <div class="field">
-      <label for="voiceVolume">音量<span
-        v-if="spec"
-        class="muted"
-      >（{{ spec.volume.minimum }}–{{ spec.volume.maximum }}）</span></label>
+      <label for="voiceVolume"
+        >音量<span v-if="spec" class="muted"
+          >（{{ spec.volume.minimum }}–{{ spec.volume.maximum }}）</span
+        ></label
+      >
       <input
         id="voiceVolume"
         v-model.number="volume"
@@ -524,44 +461,23 @@ onUnmounted(stopPreview)
         step="1"
         :min="spec?.volume.minimum ?? undefined"
         :max="spec?.volume.maximum ?? undefined"
-      >
-      <div class="muted">
-        0 为静音；播放结束后恢复设备原音量。
-      </div>
+      />
+      <div class="muted">0 为静音；播放结束后恢复设备原音量。</div>
     </div>
     <div class="field">
       <label class="check-line">
-        <input
-          v-model="enabled"
-          type="checkbox"
-        >
+        <input v-model="enabled" type="checkbox" />
         <span>启用</span>
       </label>
     </div>
     <div class="btn-row">
-      <button
-        type="button"
-        class="btn btn-sm"
-        :disabled="saving"
-        @click="save"
-      >
+      <button type="button" class="btn btn-sm" :disabled="saving" @click="save">
         {{ saving ? '正在保存…' : editingRule ? '保存修改' : '新增' }}
       </button>
-      <button
-        v-if="editingRule"
-        type="button"
-        class="btn btn-ghost btn-sm"
-        @click="cancel"
-      >
+      <button v-if="editingRule" type="button" class="btn btn-ghost btn-sm" @click="cancel">
         取消编辑
       </button>
-      <button
-        type="button"
-        class="btn btn-ghost btn-sm"
-        @click="preview"
-      >
-        预览
-      </button>
+      <button type="button" class="btn btn-ghost btn-sm" @click="preview">预览</button>
     </div>
   </div>
 </template>

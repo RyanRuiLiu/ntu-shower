@@ -82,7 +82,7 @@ def _append(buffer: bytearray, data: bytes) -> None:
 async def device_bridge(ws: WebSocket, device_id: str) -> None:
     """设备二进制桥接端点：接管一条已建立的桥，然后双向搬运字节。
 
-    它不建桥。配对凭据不进 URL（security.md「身份标识不放入 URL 查询参数」）：
+    它不建桥。配对凭据不进 URL（docs/architecture.md 的安全章节「身份标识不放入 URL 查询参数」）：
     nonce 由设备经 `Sec-WebSocket-Protocol` 头在握手期携带，服务端 **accept 之前**
     校验——无效即 4401 关闭，OkHttp 侧表现为握手失败。注册表里没有该设备的桥、
     nonce 对不上，都说明这次连接不属于任何现役会话（旧世代的残留、重放、或桥已

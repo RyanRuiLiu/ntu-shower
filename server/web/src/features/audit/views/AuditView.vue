@@ -122,7 +122,11 @@ const TABS: Record<TabKey, Tab> = {
     time: (row) => String(row.applied_at ?? ''),
     cells: (row) => {
       const record = row as unknown as OtaInstallRow
-      return [deviceCell(record.device_id), mono(record.version), record.kind === 'installed' ? '安装' : muted('抑制')]
+      return [
+        deviceCell(record.device_id),
+        mono(record.version),
+        record.kind === 'installed' ? '安装' : muted('抑制'),
+      ]
     },
     load: (deviceId, limit) => api.otaInstalls({ device_id: deviceId || undefined, limit }),
   },
@@ -131,11 +135,7 @@ const TABS: Record<TabKey, Tab> = {
     title: '设备的上线与下线事件（全队，或按上方设备过滤看单台）',
     headers: ['设备', '事件', '原因'],
     time: (row) => String(row.occurred_at ?? ''),
-    cells: (row) => [
-      deviceCell(row.device_id as string),
-      mono(row.event),
-      muted(row.reason),
-    ],
+    cells: (row) => [deviceCell(row.device_id as string), mono(row.event), muted(row.reason)],
     load: (deviceId, limit) => api.linkEvents({ device_id: deviceId || undefined, limit }),
   },
 }
@@ -239,7 +239,9 @@ function onTableKeydown(event: KeyboardEvent) {
 }
 
 function detailEntries(row: Row): [string, unknown][] {
-  return Object.entries(row).filter(([, value]) => value !== null && value !== undefined && value !== '')
+  return Object.entries(row).filter(
+    ([, value]) => value !== null && value !== undefined && value !== '',
+  )
 }
 </script>
 
@@ -253,11 +255,7 @@ function detailEntries(row: Row): [string, unknown][] {
       <div class="audit-split">
         <section class="panel">
           <div class="panel-head">
-            <div
-              class="audit-tabs"
-              role="tablist"
-              aria-label="审计类别"
-            >
+            <div class="audit-tabs" role="tablist" aria-label="审计类别">
               <button
                 v-for="(def, key) in TABS"
                 :key="key"
@@ -274,18 +272,9 @@ function detailEntries(row: Row): [string, unknown][] {
             </div>
             <span class="panel-note">点击或回车查看详情</span>
             <div class="panel-tools">
-              <select
-                v-model="scopeAll"
-                aria-label="审计范围"
-                class="scope-select"
-                @change="reset"
-              >
-                <option :value="true">
-                  全部设备
-                </option>
-                <option :value="false">
-                  当前设备
-                </option>
+              <select v-model="scopeAll" aria-label="审计范围" class="scope-select" @change="reset">
+                <option :value="true">全部设备</option>
+                <option :value="false">当前设备</option>
               </select>
               <input
                 v-model.number="limit"
@@ -294,34 +283,18 @@ function detailEntries(row: Row): [string, unknown][] {
                 max="500"
                 aria-label="审计条数上限"
                 @change="reset"
-              >
-              <button
-                type="button"
-                class="btn btn-ghost btn-sm"
-                @click="reset"
-              >
-                刷新
-              </button>
+              />
+              <button type="button" class="btn btn-ghost btn-sm" @click="reset">刷新</button>
             </div>
           </div>
           <div class="panel-body flush">
-            <EmptyState
-              v-if="currentRows.length === 0"
-              text="暂无匹配记录"
-            />
+            <EmptyState v-if="currentRows.length === 0" text="暂无匹配记录" />
             <!-- eslint-disable vue/no-v-html -- 单元格是受控 HTML：动态内容在 cells 内统一经 esc() 转义 -->
-            <table
-              v-else
-              class="table audit-table"
-              role="tabpanel"
-            >
+            <table v-else class="table audit-table" role="tabpanel">
               <thead>
                 <tr>
                   <th>时间</th>
-                  <th
-                    v-for="title in currentTab.headers"
-                    :key="title"
-                  >
+                  <th v-for="title in currentTab.headers" :key="title">
                     {{ title }}
                   </th>
                 </tr>
@@ -340,15 +313,11 @@ function detailEntries(row: Row): [string, unknown][] {
                   <td class="mono">
                     {{ fmtFullDateTime(currentTab.time ? currentTab.time(row) : undefined) }}
                   </td>
-                  <td
-                    v-for="(cell, ci) in currentTab.cells(row)"
-                    :key="ci"
-                    v-html="cell"
-                  />
+                  <td v-for="(cell, ci) in currentTab.cells(row)" :key="ci" v-html="cell" />
                 </tr>
               </tbody>
             </table>
-          <!-- eslint-enable vue/no-v-html -->
+            <!-- eslint-enable vue/no-v-html -->
           </div>
         </section>
 
@@ -371,10 +340,7 @@ function detailEntries(row: Row): [string, unknown][] {
               </button>
             </div>
           </template>
-          <EmptyState
-            v-else
-            text="点击任一行查看全部字段"
-          />
+          <EmptyState v-else text="点击任一行查看全部字段" />
         </section>
       </div>
     </StateViews>

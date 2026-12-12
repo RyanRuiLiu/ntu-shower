@@ -27,7 +27,12 @@ const rows = computed(() => {
     { k: 'Text', v: node?.text || PLACEHOLDER },
     { k: 'Desc', v: node?.desc || PLACEHOLDER },
     { k: 'Bounds', v: node?.bounds || PLACEHOLDER },
-    { k: 'Size', v: box.value ? `${box.value.right - box.value.left} × ${box.value.bottom - box.value.top}` : PLACEHOLDER },
+    {
+      k: 'Size',
+      v: box.value
+        ? `${box.value.right - box.value.left} × ${box.value.bottom - box.value.top}`
+        : PLACEHOLDER,
+    },
     { k: 'Center', v: box.value ? `${box.value.cx}, ${box.value.cy}` : PLACEHOLDER },
   ]
 })
@@ -35,30 +40,18 @@ const rows = computed(() => {
 
 <template>
   <div class="props">
-    <div class="props-title">
-      属性
-    </div>
+    <div class="props-title">属性</div>
     <div class="props-body">
       <div class="props-rows">
-        <div
-          v-for="row in rows"
-          :key="row.k"
-          class="kv"
-        >
+        <div v-for="row in rows" :key="row.k" class="kv">
           <span class="k">{{ row.k }}</span>
-          <span
-            class="v mono"
-            :title="row.v"
-          >{{ row.v }}</span>
+          <span class="v mono" :title="row.v">{{ row.v }}</span>
         </div>
       </div>
       <div class="props-flags">
-        <span
-          v-for="flag in flags"
-          :key="flag.name"
-          class="prop-tag"
-          :class="{ on: flag.on }"
-        >{{ flag.name }}</span>
+        <span v-for="flag in flags" :key="flag.name" class="prop-tag" :class="{ on: flag.on }">{{
+          flag.name
+        }}</span>
       </div>
     </div>
     <button

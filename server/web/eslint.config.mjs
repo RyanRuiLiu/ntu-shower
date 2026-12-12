@@ -1,5 +1,6 @@
 import pluginVue from 'eslint-plugin-vue'
 import eslintComments from '@eslint-community/eslint-plugin-eslint-comments'
+import eslintConfigPrettier from 'eslint-config-prettier/flat'
 import boundaries from 'eslint-plugin-boundaries'
 import importX from 'eslint-plugin-import-x'
 import jsdoc from 'eslint-plugin-jsdoc'
@@ -41,7 +42,11 @@ export default tseslint.config(
         { selector: 'function', format: ['camelCase', 'PascalCase'] },
       ],
       // 模板中的组件名与 SFC 文件名一致，避免同一组件出现两种写法。
-      'vue/component-name-in-template-casing': ['error', 'PascalCase', { registeredComponentsOnly: true }],
+      'vue/component-name-in-template-casing': [
+        'error',
+        'PascalCase',
+        { registeredComponentsOnly: true },
+      ],
     },
   },
   {
@@ -132,7 +137,11 @@ export default tseslint.config(
             {
               from: { element: { type: 'components' } },
               allow: {
-                to: { element: { types: ['api', 'shared', 'stores', 'composables', 'components', 'router'] } },
+                to: {
+                  element: {
+                    types: ['api', 'shared', 'stores', 'composables', 'components', 'router'],
+                  },
+                },
               },
             },
             {
@@ -143,7 +152,9 @@ export default tseslint.config(
               from: { element: { type: 'features' } },
               allow: {
                 to: {
-                  element: { types: ['api', 'shared', 'stores', 'composables', 'components', 'features'] },
+                  element: {
+                    types: ['api', 'shared', 'stores', 'composables', 'components', 'features'],
+                  },
                 },
               },
             },
@@ -151,7 +162,9 @@ export default tseslint.config(
               from: { element: { type: 'router' } },
               allow: {
                 to: {
-                  element: { types: ['api', 'shared', 'stores', 'composables', 'components', 'features'] },
+                  element: {
+                    types: ['api', 'shared', 'stores', 'composables', 'components', 'features'],
+                  },
                 },
               },
             },
@@ -165,4 +178,5 @@ export default tseslint.config(
     files: ['**/*.test.ts'],
     rules: { 'boundaries/dependencies': 'off' },
   },
+  eslintConfigPrettier,
 )

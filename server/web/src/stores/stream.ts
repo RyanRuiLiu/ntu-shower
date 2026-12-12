@@ -66,7 +66,9 @@ export const useStreamStore = defineStore('stream', {
     /** 连上即重拉权威数据；设备清单的拉取失败按重连间隔补试，成功即止——
      *  清单没有别的失败出口，静默失败会让选择器空转成"暂无设备接入"。 */
     syncAuthoritative() {
-      void useDoorsStore().refresh().catch(() => {})
+      void useDoorsStore()
+        .refresh()
+        .catch(() => {})
       const devices = useDevicesStore()
       devices
         .refresh()

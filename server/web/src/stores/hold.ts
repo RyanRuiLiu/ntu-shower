@@ -33,14 +33,20 @@ export const useHoldStore = defineStore('hold', {
       const source = HOLD_COPY.source(hold.hold_source === 'manual')
       const offline = device?.online === false ? HOLD_COPY.offlineSuffix : ''
       if (hold.state === 'applied') {
-        return HOLD_COPY.applied(source, fmtFullDateTime(hold.resume_at), fmtFullDateTime(hold.arming_deadline), offline)
+        return HOLD_COPY.applied(
+          source,
+          fmtFullDateTime(hold.resume_at),
+          fmtFullDateTime(hold.arming_deadline),
+          offline,
+        )
       }
       if (hold.state === 'arming') return HOLD_COPY.arming(source, offline)
       return HOLD_COPY.pending(source, offline)
     },
     buttonText(state): string {
       const devices = useDevicesStore()
-      if (!devices.deviceId || state.statusFailed || state.current === null) return HOLD_COPY.buttonNone
+      if (!devices.deviceId || state.statusFailed || state.current === null)
+        return HOLD_COPY.buttonNone
       return state.current.state === 'applied' ? HOLD_COPY.buttonApplied : HOLD_COPY.buttonPending
     },
     locksPowerRewrite(state): boolean {
@@ -81,7 +87,8 @@ export const useHoldStore = defineStore('hold', {
         : online
           ? HOLD_COPY.confirmOnline
           : HOLD_COPY.confirmOffline
-      if (!(await confirmModal({ title: '今晚延长服务', message: prompt, confirmText: '延长' }))) return
+      if (!(await confirmModal({ title: '今晚延长服务', message: prompt, confirmText: '延长' })))
+        return
       this.working = true
       try {
         const result = await api.hold(deviceId)
@@ -118,7 +125,10 @@ export const useHoldStore = defineStore('hold', {
         }
         this.current = null
         this.statusFailed = false
-        toast.show(HOLD_COPY.resumeOutcome[result.outcome], result.outcome === 'not-holding' ? 'info' : 'success')
+        toast.show(
+          HOLD_COPY.resumeOutcome[result.outcome],
+          result.outcome === 'not-holding' ? 'info' : 'success',
+        )
       } catch (error) {
         // 失败重拉状态，让按钮与状态行保持真实
         await this.refresh()

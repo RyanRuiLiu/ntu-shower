@@ -78,7 +78,9 @@ describe('调试通道面板', () => {
     expect((wrapper.find('#bridgeTunnelCmd').element as HTMLInputElement).value).toBe(
       'ssh -N -L 5037:127.0.0.1:5037 root@host',
     )
-    expect((wrapper.find('#bridgeAdbCmd').element as HTMLInputElement).value).toBe('adb connect 127.0.0.1:5037')
+    expect((wrapper.find('#bridgeAdbCmd').element as HTMLInputElement).value).toBe(
+      'adb connect 127.0.0.1:5037',
+    )
   })
 })
 

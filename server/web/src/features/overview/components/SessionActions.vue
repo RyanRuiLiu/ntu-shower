@@ -118,24 +118,12 @@ async function doPhoto() {
         <span class="panel-title">拍照</span>
       </div>
       <div class="panel-body">
-        <button
-          type="button"
-          class="btn"
-          :disabled="busy !== ''"
-          @click="doPhoto"
-        >
+        <button type="button" class="btn" :disabled="busy !== ''" @click="doPhoto">
           {{ busy === 'photo' ? '正在拍照…' : '拍照' }}
         </button>
         <div class="photo-box">
-          <span
-            v-if="!hasPhoto"
-            class="muted"
-          >点击「拍照」获取现场画面</span>
-          <img
-            v-if="hasPhoto"
-            :src="photoUrl"
-            alt="设备摄像头画面"
-          >
+          <span v-if="!hasPhoto" class="muted">点击「拍照」获取现场画面</span>
+          <img v-if="hasPhoto" :src="photoUrl" alt="设备摄像头画面" />
         </div>
       </div>
     </section>
@@ -147,44 +135,21 @@ async function doPhoto() {
       <div class="panel-body">
         <div class="field">
           <label for="inDoor">喷头编号（仅分配时需要）</label>
-          <input
-            id="inDoor"
-            v-model="doorNo"
-            type="number"
-            min="1"
-          >
+          <input id="inDoor" v-model="doorNo" type="number" min="1" />
         </div>
         <div class="field">
           <label for="inSid">学号</label>
-          <input
-            id="inSid"
-            v-model="certNo"
-            type="text"
-          >
+          <input id="inSid" v-model="certNo" type="text" />
         </div>
         <div class="field">
           <label for="inPwd">密码（浴室密码）</label>
-          <input
-            id="inPwd"
-            v-model="password"
-            type="password"
-          >
+          <input id="inPwd" v-model="password" type="password" />
         </div>
         <div class="btn-row">
-          <button
-            type="button"
-            class="btn"
-            :disabled="busy !== ''"
-            @click="doAssign"
-          >
+          <button type="button" class="btn" :disabled="busy !== ''" @click="doAssign">
             {{ busy === 'assign' ? '正在分配…' : '分配喷头' }}
           </button>
-          <button
-            type="button"
-            class="btn btn-ghost"
-            :disabled="busy !== ''"
-            @click="doSettle"
-          >
+          <button type="button" class="btn btn-ghost" :disabled="busy !== ''" @click="doSettle">
             {{ busy === 'settle' ? '正在结算…' : '结算' }}
           </button>
         </div>

@@ -18,7 +18,9 @@ describe('outcomeText', () => {
   it('有设备原文组句，没有只给前缀', () => {
     expect(outcomeText({ status: 'ok' })).toBe('已完成')
     expect(outcomeText({ status: 'ok', terminal_message: 'done' })).toBe('已完成 · done')
-    expect(outcomeText({ status: 'rejected', terminal_message: 'occupied' })).toBe('被拒 · occupied')
+    expect(outcomeText({ status: 'rejected', terminal_message: 'occupied' })).toBe(
+      '被拒 · occupied',
+    )
     expect(outcomeText({ status: 'unknown' })).toBe('未完成')
   })
 })

@@ -41,7 +41,8 @@ const execBusy = ref(false)
 function recallHistory(step: number) {
   if (execHistory.length === 0) return
   historyIndex.value = Math.min(Math.max(historyIndex.value + step, -1), execHistory.length - 1)
-  command.value = historyIndex.value < 0 ? '' : (execHistory[execHistory.length - 1 - historyIndex.value] ?? '')
+  command.value =
+    historyIndex.value < 0 ? '' : (execHistory[execHistory.length - 1 - historyIndex.value] ?? '')
 }
 
 async function runExec() {
@@ -98,8 +99,19 @@ async function runMaintenance(
 }
 
 async function doAppRestart() {
-  if (!(await confirmModal({ title: '重启 NTU Shower', message: '期间设备会短暂离线。', danger: true }))) return
-  await runMaintenance('appRestart', () => api.appRestart(devices.deviceId), '已完成 · 重启指令已下发')
+  if (
+    !(await confirmModal({
+      title: '重启 NTU Shower',
+      message: '期间设备会短暂离线。',
+      danger: true,
+    }))
+  )
+    return
+  await runMaintenance(
+    'appRestart',
+    () => api.appRestart(devices.deviceId),
+    '已完成 · 重启指令已下发',
+  )
 }
 
 async function doReboot() {
@@ -107,7 +119,15 @@ async function doReboot() {
     toast.show(HOLD_COPY.lock, 'error')
     return
   }
-  if (!(await confirmModal({ title: '重启设备', message: REBOOT_CONFIRM, danger: true, confirmText: '重启' }))) return
+  if (
+    !(await confirmModal({
+      title: '重启设备',
+      message: REBOOT_CONFIRM,
+      danger: true,
+      confirmText: '重启',
+    }))
+  )
+    return
   await runMaintenance('reboot', () => api.reboot(devices.deviceId))
 }
 
@@ -123,7 +143,10 @@ async function onClockSet() {
     input: {
       label: '设备本地时刻（YYYY-MM-DD HH:MM:SS）',
       initial: fmtFullDateTime(new Date(serverNowMs()).toISOString()),
-      validate: (value) => (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value.trim()) ? null : '时间格式应为 YYYY-MM-DD HH:MM:SS'),
+      validate: (value) =>
+        /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value.trim())
+          ? null
+          : '时间格式应为 YYYY-MM-DD HH:MM:SS',
     },
   })
   if (!datetime) return
@@ -135,7 +158,15 @@ async function onBathRestart() {
     toast.show(HOLD_COPY.lock, 'error')
     return
   }
-  if (!(await confirmModal({ title: '重启浴室 App', message: '进行中的会话会被中断。', danger: true, confirmText: '重启' }))) return
+  if (
+    !(await confirmModal({
+      title: '重启浴室 App',
+      message: '进行中的会话会被中断。',
+      danger: true,
+      confirmText: '重启',
+    }))
+  )
+    return
   await runMaintenance('bathRestart', () => api.bathRestart(devices.deviceId))
 }
 
@@ -217,21 +248,17 @@ watch(
   <section class="panel">
     <div class="panel-head">
       <span class="panel-title">远程命令</span>
-      <span class="panel-note">作用于 <span class="nowrap">{{ currentLabel }}</span></span>
-      <span
-        v-if="current"
-        class="badge"
-        :class="current.online ? 'badge-green' : 'badge-red'"
+      <span class="panel-note"
+        >作用于 <span class="nowrap">{{ currentLabel }}</span></span
       >
+      <span v-if="current" class="badge" :class="current.online ? 'badge-green' : 'badge-red'">
         {{ current.online ? COPY.deviceOnline : COPY.deviceOffline }}
       </span>
     </div>
     <div class="panel-body">
       <div class="cmd-groups">
         <div class="cmd-group">
-          <div class="cmd-group-label">
-            今晚延长服务
-          </div>
+          <div class="cmd-group-label">今晚延长服务</div>
           <div class="btn-row">
             <button
               type="button"
@@ -256,9 +283,7 @@ watch(
         </div>
 
         <div class="cmd-group">
-          <div class="cmd-group-label">
-            维护
-          </div>
+          <div class="cmd-group-label">维护</div>
           <div class="btn-row">
             <button
               type="button"
@@ -304,21 +329,13 @@ watch(
         </div>
       </div>
 
-      <div
-        v-if="freelistVisible"
-        class="freelist"
-      >
+      <div v-if="freelistVisible" class="freelist">
         <div class="field">
-          <label for="freelistInput">免费名单<span class="muted"> · 一行一个学号，名单里的人不收费</span></label>
-          <textarea
-            id="freelistInput"
-            v-model="freelistInput"
-            rows="8"
-            spellcheck="false"
-          />
-          <div class="hint">
-            改动在浴室 App 下次启动时生效。
-          </div>
+          <label for="freelistInput"
+            >免费名单<span class="muted"> · 一行一个学号，名单里的人不收费</span></label
+          >
+          <textarea id="freelistInput" v-model="freelistInput" rows="8" spellcheck="false" />
+          <div class="hint">改动在浴室 App 下次启动时生效。</div>
         </div>
         <div class="btn-row">
           <button
@@ -329,22 +346,13 @@ watch(
           >
             {{ maintBusy === 'freelist' ? '正在保存…' : '保存' }}
           </button>
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm"
-            @click="closeFreelist"
-          >
-            收起
-          </button>
+          <button type="button" class="btn btn-ghost btn-sm" @click="closeFreelist">收起</button>
         </div>
       </div>
 
       <div class="terminal">
         <div class="terminal-input">
-          <span
-            class="terminal-prompt"
-            aria-hidden="true"
-          >#</span>
+          <span class="terminal-prompt" aria-hidden="true">#</span>
           <input
             v-model="command"
             class="mono"
@@ -357,7 +365,7 @@ watch(
             @keydown.enter.prevent="runExec"
             @keydown.up.prevent="recallHistory(1)"
             @keydown.down.prevent="recallHistory(-1)"
-          >
+          />
           <button
             type="button"
             class="btn btn-sm"
@@ -367,10 +375,7 @@ watch(
             {{ execBusy ? '正在执行…' : '执行' }}
           </button>
         </div>
-        <pre
-          v-if="execOutputVisible"
-          class="terminal-output"
-        >{{ execOutput }}</pre>
+        <pre v-if="execOutputVisible" class="terminal-output">{{ execOutput }}</pre>
       </div>
     </div>
   </section>

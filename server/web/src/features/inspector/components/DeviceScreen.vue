@@ -3,7 +3,6 @@ import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch 
 import { Loader2 } from 'lucide-vue-next'
 import type { NodeBounds } from '../utils/tree'
 
-
 /**
  * 设备画面与手势层：截图按设备宽高比缩放显示（尺寸由本组件量测宿主后
  * 精确计算，不依赖容器查询单位），覆盖层提供节点高亮、十字线坐标、
@@ -80,7 +79,9 @@ watch(
   },
 )
 
-const fitStyle = computed(() => (fit.value ? { '--fit-w': `${fit.value.w}px`, '--fit-h': `${fit.value.h}px` } : undefined))
+const fitStyle = computed(() =>
+  fit.value ? { '--fit-w': `${fit.value.w}px`, '--fit-h': `${fit.value.h}px` } : undefined,
+)
 
 interface Point {
   x: number
@@ -274,7 +275,12 @@ function settle(clientX: number, clientY: number) {
   if (!point) return
   if (held >= TAP_MAX_MS) {
     addRipple(point, 'var(--orange)')
-    emit('gesture', { kind: 'long', x: point.x, y: point.y, durationMs: Math.max(1, Math.round(held)) })
+    emit('gesture', {
+      kind: 'long',
+      x: point.x,
+      y: point.y,
+      durationMs: Math.max(1, Math.round(held)),
+    })
   } else {
     addRipple(point, 'var(--green)')
     emit('gesture', { kind: 'tap', x: point.x, y: point.y })
@@ -304,20 +310,9 @@ watch(
 </script>
 
 <template>
-  <div
-    ref="host"
-    class="screen-host"
-  >
-    <div
-      v-if="!imageUrl || !deviceWidth"
-      class="screen-placeholder"
-    >
-      <Loader2
-        v-if="capturing"
-        class="screen-spinner spinner"
-        :size="22"
-        aria-hidden="true"
-      />
+  <div ref="host" class="screen-host">
+    <div v-if="!imageUrl || !deviceWidth" class="screen-placeholder">
+      <Loader2 v-if="capturing" class="screen-spinner spinner" :size="22" aria-hidden="true" />
       <span>{{ capturing ? '正在截图…' : '点击「截图」加载设备画面' }}</span>
     </div>
     <div
@@ -333,27 +328,11 @@ watch(
       @pointerleave="onLeave"
       @contextmenu.prevent
     >
-      <img
-        :src="imageUrl"
-        alt="设备屏幕"
-        draggable="false"
-      >
+      <img :src="imageUrl" alt="设备屏幕" draggable="false" />
       <div class="overlay">
-        <div
-          v-if="highlightStyle"
-          class="highlight"
-          :style="highlightStyle"
-        />
-        <svg
-          v-if="swipePath"
-          class="swipe-layer"
-        >
-          <line
-            :x1="swipePath.x1"
-            :y1="swipePath.y1"
-            :x2="swipePath.x2"
-            :y2="swipePath.y2"
-          />
+        <div v-if="highlightStyle" class="highlight" :style="highlightStyle" />
+        <svg v-if="swipePath" class="swipe-layer">
+          <line :x1="swipePath.x1" :y1="swipePath.y1" :x2="swipePath.x2" :y2="swipePath.y2" />
           <polygon :points="swipePath.head" />
         </svg>
         <template v-if="press && pressStyle">
@@ -386,20 +365,9 @@ watch(
           class="ripple"
           :style="{ '--x': `${dot.x}px`, '--y': `${dot.y}px`, '--tone': dot.tone }"
         />
-        <svg
-          class="crosshair"
-          :class="{ 'is-on': cross }"
-        >
-          <line
-            class="cross-h"
-            :y1="cross?.cy ?? 0"
-            :y2="cross?.cy ?? 0"
-          />
-          <line
-            class="cross-v"
-            :x1="cross?.cx ?? 0"
-            :x2="cross?.cx ?? 0"
-          />
+        <svg class="crosshair" :class="{ 'is-on': cross }">
+          <line class="cross-h" :y1="cross?.cy ?? 0" :y2="cross?.cy ?? 0" />
+          <line class="cross-v" :x1="cross?.cx ?? 0" :x2="cross?.cx ?? 0" />
         </svg>
         <div
           v-if="cross && tip"

@@ -7,7 +7,13 @@
 >
 > 后记 2026-11-14：文中单数表名在 v2 数据层重写中改为复数并更名——`door_snapshot`→`door_snapshots`、
 > `door_live`→`door_states`、`door_state_event`→`door_state_events`、`usage_session`→`usage_sessions`、
-> `usage_segment`→`usage_segments`。分层本体不变，表名以 `server/app/models/` 为准。
+> `usage_segment`→`usage_segments`。分层本体不变，表名以 `server/app/persistence/models.py`
+> 与各模块的 `models.py` 为准。
+>
+> 后记 2026-12-12：原 ADR-0004（统计层）随统计功能下线一并删除；其仍可复用的口径记录于此——
+> 按指标选数据集（全量 / 结束时刻可信 / 盲区 / 超长占用）、利用率分母并列输出、零出水会话保留、
+> 查询层不建汇总表。盲区与超长占用不是一回事（后者每一帧都被看见，只是门被占着不出水）；
+> 调试账号不排除，数据一致对待。后续恢复统计功能时以这段为准。
 
 - 状态：Accepted
 - 日期：2026-10-30（整理入档；原始决策日期见 Git 历史）
@@ -59,4 +65,4 @@
 
 ## 验证
 
-由相关测试、`docs/reference.md` 与运行记录验证。
+由相关测试、`docs/architecture.md` 与运行记录验证。

@@ -19,7 +19,18 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const SRC = join(__dirname, '')
-const ALLOWED_BUTTON_CLASSES = ['btn', 'audit-tab', 'tab', 'crumb', 'ctx-item', 'detail-card', 'node-toggle', 'toast-close', 'badge-water', 'props-tap']
+const ALLOWED_BUTTON_CLASSES = [
+  'btn',
+  'audit-tab',
+  'tab',
+  'crumb',
+  'ctx-item',
+  'detail-card',
+  'node-toggle',
+  'toast-close',
+  'badge-water',
+  'props-tap',
+]
 
 function* sources(ext: string): Generator<{ file: string; text: string }> {
   for (const entry of readdirSync(SRC, { recursive: true, encoding: 'utf-8' })) {
@@ -83,12 +94,16 @@ describe('内联样式契约', () => {
   it('脚本不得直写样式属性；setProperty 只写自定义属性', () => {
     const offenders: string[] = []
     for (const { file, text } of sources('.vue')) {
-      for (const m of text.matchAll(/\.style\.(?!setProperty\()/g)) offenders.push(`${file} @${m.index}`)
-      for (const m of text.matchAll(/\.style\.setProperty\(\s*['"](?!--)/g)) offenders.push(`${file} @${m.index}`)
+      for (const m of text.matchAll(/\.style\.(?!setProperty\()/g))
+        offenders.push(`${file} @${m.index}`)
+      for (const m of text.matchAll(/\.style\.setProperty\(\s*['"](?!--)/g))
+        offenders.push(`${file} @${m.index}`)
     }
     for (const { file, text } of sources('.ts')) {
-      for (const m of text.matchAll(/\.style\.(?!setProperty\()/g)) offenders.push(`${file} @${m.index}`)
-      for (const m of text.matchAll(/\.style\.setProperty\(\s*['"](?!--)/g)) offenders.push(`${file} @${m.index}`)
+      for (const m of text.matchAll(/\.style\.(?!setProperty\()/g))
+        offenders.push(`${file} @${m.index}`)
+      for (const m of text.matchAll(/\.style\.setProperty\(\s*['"](?!--)/g))
+        offenders.push(`${file} @${m.index}`)
     }
     expect(offenders).toEqual([])
   })
@@ -160,14 +175,22 @@ describe('组件体系契约', () => {
   it('设备名与学号只有 composables/useDeviceCells 一份实现', () => {
     const offenders: string[] = []
     for (const { file, text } of sources('.vue')) {
-      if (/\bfunction deviceCell\b|\bconst deviceCell\b|\bfunction deviceName\b|\bconst deviceName\b/.test(text)) {
+      if (
+        /\bfunction deviceCell\b|\bconst deviceCell\b|\bfunction deviceName\b|\bconst deviceName\b/.test(
+          text,
+        )
+      ) {
         offenders.push(`${file}: 本地重定义设备单元格`)
       }
       if (/mono\([^)\n]*\bcert_no\b/.test(text)) offenders.push(`${file}: 学号请用 codeCell`)
     }
     for (const { file, text } of sources('.ts')) {
       if (file.replace(/\\/g, '/').includes('composables/useDeviceCells')) continue
-      if (/\bfunction deviceCell\b|\bconst deviceCell\b|\bfunction deviceName\b|\bconst deviceName\b/.test(text)) {
+      if (
+        /\bfunction deviceCell\b|\bconst deviceCell\b|\bfunction deviceName\b|\bconst deviceName\b/.test(
+          text,
+        )
+      ) {
         offenders.push(`${file}: 本地重定义设备单元格`)
       }
     }
@@ -227,7 +250,9 @@ describe('注释契约', () => {
   it('手写模块在首个非导入语句前必须有 JSDoc', () => {
     const offenders: string[] = []
     for (const { file, text } of productionSources(['.ts', '.vue'])) {
-      const script = file.endsWith('.vue') ? /<script setup[^>]*>([\s\S]*?)<\/script>/.exec(text) : null
+      const script = file.endsWith('.vue')
+        ? /<script setup[^>]*>([\s\S]*?)<\/script>/.exec(text)
+        : null
       if (file.endsWith('.vue') && !script) {
         offenders.push(`${file}: 缺少 <script setup>`)
         continue
@@ -266,7 +291,8 @@ describe('注释契约', () => {
   })
 
   it('不得保留注释掉的代码', () => {
-    const statement = /^\s*\/\/\s*(?:import|export|const|let|var|function|class|if|for|while|return|throw|try|catch|switch|case|break|continue)\b/
+    const statement =
+      /^\s*\/\/\s*(?:import|export|const|let|var|function|class|if|for|while|return|throw|try|catch|switch|case|break|continue)\b/
     const tag = /^\s*\/\/\s*<\/?[a-zA-Z][^>]*>/
     const offenders: string[] = []
     for (const { file, text } of productionSources(['.ts', '.vue'])) {

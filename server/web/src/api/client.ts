@@ -56,12 +56,18 @@ const fetching: typeof fetch = async (input, init) => {
   return response
 }
 
-export const client = createClient<paths>({ baseUrl: '', credentials: 'same-origin', fetch: fetching })
+export const client = createClient<paths>({
+  baseUrl: '',
+  credentials: 'same-origin',
+  fetch: fetching,
+})
 
 type Problem = { title?: string; detail?: string }
 
 /** 把 openapi-fetch 的 `{ data, error, response }` 解包成数据或 `ApiError`。204 的 data 为 null。 */
-export async function unwrap<T>(result: Promise<{ data?: T; error?: Problem; response: Response }>): Promise<T> {
+export async function unwrap<T>(
+  result: Promise<{ data?: T; error?: Problem; response: Response }>,
+): Promise<T> {
   const { data, error, response } = await result
   if (response.ok) return data as T
   const problem = (error ?? {}) as Problem

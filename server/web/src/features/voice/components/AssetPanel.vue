@@ -29,8 +29,12 @@ const digitValue = ref('')
 const unitValue = ref('')
 const uploading = ref(false)
 
-const usedDigits = computed(() => new Set(props.assets.filter((item) => item.digit !== null).map((item) => item.digit)))
-const usedUnits = computed(() => new Set(props.assets.filter((item) => item.unit).map((item) => item.unit)))
+const usedDigits = computed(
+  () => new Set(props.assets.filter((item) => item.digit !== null).map((item) => item.digit)),
+)
+const usedUnits = computed(
+  () => new Set(props.assets.filter((item) => item.unit).map((item) => item.unit)),
+)
 
 function onFilePicked() {
   const file = fileInput.value?.files?.[0]
@@ -104,7 +108,15 @@ async function rename(asset: VoiceAssetView) {
 }
 
 async function remove(asset: VoiceAssetView) {
-  if (!(await confirmModal({ title: '删除素材', message: `删除素材「${asset.name}」？`, danger: true, confirmText: '删除' }))) return
+  if (
+    !(await confirmModal({
+      title: '删除素材',
+      message: `删除素材「${asset.name}」？`,
+      danger: true,
+      confirmText: '删除',
+    }))
+  )
+    return
   try {
     await api.deleteVoiceAsset(asset.asset_id)
     toast.show('已删除', 'success')
@@ -119,70 +131,43 @@ async function remove(asset: VoiceAssetView) {
   <div class="panel">
     <div class="panel-head">
       <span class="panel-title">音频素材</span>
-      <span
-        v-if="assets.length > 0"
-        class="panel-note"
-      >共 {{ assets.length }} 个</span>
+      <span v-if="assets.length > 0" class="panel-note">共 {{ assets.length }} 个</span>
       <template v-if="status">
-        <span
-          class="badge"
-          :class="status.digits.length === 10 ? 'badge-green' : 'badge-amber'"
-        >{{ status.digits.length === 10 ? '数字素材齐全' : `数字素材缺 ${10 - status.digits.length} 个` }}</span>
-        <span
-          class="badge"
-          :class="status.units.length === 4 ? 'badge-green' : 'badge-amber'"
-        >{{ status.units.length === 4 ? '单位素材齐全' : `单位素材缺 ${4 - status.units.length} 个` }}</span>
+        <span class="badge" :class="status.digits.length === 10 ? 'badge-green' : 'badge-amber'">{{
+          status.digits.length === 10
+            ? '数字素材齐全'
+            : `数字素材缺 ${10 - status.digits.length} 个`
+        }}</span>
+        <span class="badge" :class="status.units.length === 4 ? 'badge-green' : 'badge-amber'">{{
+          status.units.length === 4 ? '单位素材齐全' : `单位素材缺 ${4 - status.units.length} 个`
+        }}</span>
       </template>
       <div class="panel-tools">
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm"
-          @click="emit('reload')"
-        >
-          刷新
-        </button>
+        <button type="button" class="btn btn-ghost btn-sm" @click="emit('reload')">刷新</button>
       </div>
     </div>
     <div class="panel-body asset-body">
       <div class="asset-table">
-        <EmptyState
-          v-if="assets.length === 0"
-          text="还没有素材；先上传一段固定音频"
-        />
-        <table
-          v-else
-          class="table"
-        >
+        <EmptyState v-if="assets.length === 0" text="还没有素材；先上传一段固定音频" />
+        <table v-else class="table">
           <thead>
             <tr>
               <th>名称</th>
               <th>数字 / 单位</th>
               <th>时长</th>
               <th>大小</th>
-              <th class="col-actions">
-                操作
-              </th>
+              <th class="col-actions">操作</th>
             </tr>
           </thead>
           <tbody>
-            <tr
-              v-for="asset in assets"
-              :key="asset.asset_id"
-            >
+            <tr v-for="asset in assets" :key="asset.asset_id">
               <td>{{ asset.name }}</td>
               <td>
-                <span
-                  v-if="asset.digit !== null"
-                  class="badge badge-blue"
-                >数字 {{ asset.digit }}</span>
-                <span
-                  v-else-if="asset.unit"
-                  class="badge badge-purple"
-                >单位 {{ asset.unit }}</span>
-                <span
-                  v-else
-                  class="muted"
-                >{{ PLACEHOLDER }}</span>
+                <span v-if="asset.digit !== null" class="badge badge-blue"
+                  >数字 {{ asset.digit }}</span
+                >
+                <span v-else-if="asset.unit" class="badge badge-purple">单位 {{ asset.unit }}</span>
+                <span v-else class="muted">{{ PLACEHOLDER }}</span>
               </td>
               <td class="mono">
                 {{ fmtMs(asset.duration_ms) }}
@@ -192,25 +177,13 @@ async function remove(asset: VoiceAssetView) {
               </td>
               <td class="col-actions">
                 <div class="btn-row">
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-sm"
-                    @click="audition(asset)"
-                  >
+                  <button type="button" class="btn btn-ghost btn-sm" @click="audition(asset)">
                     试听
                   </button>
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-sm"
-                    @click="rename(asset)"
-                  >
+                  <button type="button" class="btn btn-ghost btn-sm" @click="rename(asset)">
                     改名
                   </button>
-                  <button
-                    type="button"
-                    class="btn btn-danger btn-sm"
-                    @click="remove(asset)"
-                  >
+                  <button type="button" class="btn btn-danger btn-sm" @click="remove(asset)">
                     删除
                   </button>
                 </div>
@@ -228,7 +201,7 @@ async function remove(asset: VoiceAssetView) {
             type="text"
             maxlength="40"
             placeholder="素材名称，例如：请使用"
-          >
+          />
           <div class="btn-row">
             <input
               ref="file"
@@ -236,15 +209,9 @@ async function remove(asset: VoiceAssetView) {
               accept="audio/*"
               aria-label="音频文件"
               @change="onFilePicked"
-            >
-            <select
-              aria-label="数字素材"
-              :value="digitValue"
-              @change="onDigitPicked"
-            >
-              <option value="">
-                不作为数字
-              </option>
+            />
+            <select aria-label="数字素材" :value="digitValue" @change="onDigitPicked">
+              <option value="">不作为数字</option>
               <option
                 v-for="digit in 10"
                 :key="digit"
@@ -254,14 +221,8 @@ async function remove(asset: VoiceAssetView) {
                 {{ digit - 1 }}{{ usedDigits.has(digit - 1) ? '（已有）' : '' }}
               </option>
             </select>
-            <select
-              aria-label="单位素材"
-              :value="unitValue"
-              @change="onUnitPicked"
-            >
-              <option value="">
-                不作为单位
-              </option>
+            <select aria-label="单位素材" :value="unitValue" @change="onUnitPicked">
+              <option value="">不作为单位</option>
               <option
                 v-for="unit in spec?.units ?? []"
                 :key="unit"
@@ -271,12 +232,7 @@ async function remove(asset: VoiceAssetView) {
                 {{ unit }}{{ usedUnits.has(unit) ? '（已有）' : '' }}
               </option>
             </select>
-            <button
-              type="button"
-              class="btn btn-sm"
-              :disabled="uploading"
-              @click="upload"
-            >
+            <button type="button" class="btn btn-sm" :disabled="uploading" @click="upload">
               {{ uploading ? '正在上传…' : '上传' }}
             </button>
           </div>

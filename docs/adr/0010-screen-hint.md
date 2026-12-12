@@ -43,4 +43,4 @@
 
 ## 验证
 
-由相关测试、`docs/reference.md` 与运行记录验证。
+由相关测试、`docs/architecture.md` 与运行记录验证。

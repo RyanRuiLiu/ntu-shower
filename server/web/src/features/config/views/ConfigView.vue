@@ -50,11 +50,15 @@ const invalidKeys = ref(new Set<string>())
 const hasCurrent = computed(() => Boolean(devices.deviceId))
 
 const sectionIsPerDevice = computed(() =>
-  specs.value.some((spec) => sectionOfGroup.value.get(spec.group) === section.value && spec.scope === 'device'),
+  specs.value.some(
+    (spec) => sectionOfGroup.value.get(spec.group) === section.value && spec.scope === 'device',
+  ),
 )
 
 const cardGroups = computed(() => {
-  const keys = [...sectionOfGroup.value.entries()].filter(([, sec]) => sec === section.value).map(([key]) => key)
+  const keys = [...sectionOfGroup.value.entries()]
+    .filter(([, sec]) => sec === section.value)
+    .map(([key]) => key)
   return keys
     .map((key) => ({
       key,
@@ -155,7 +159,11 @@ function setSection(next: string) {
   if (section.value === next) return
   section.value = next
   // 切到不按设备区分的分区时把编辑目标收回全局
-  if (!specs.value.some((spec) => sectionOfGroup.value.get(spec.group) === next && spec.scope === 'device')) {
+  if (
+    !specs.value.some(
+      (spec) => sectionOfGroup.value.get(spec.group) === next && spec.scope === 'device',
+    )
+  ) {
     target.value = 'global'
   }
   void reloadValues()
@@ -214,7 +222,10 @@ async function save() {
         return
       }
       const result = await api.saveDeviceConfig(devices.deviceId, values.value)
-      toast.show(result.applied ? '已保存，设备已生效' : `已保存，${result.reason || '设备暂未生效'}`, 'success')
+      toast.show(
+        result.applied ? '已保存，设备已生效' : `已保存，${result.reason || '设备暂未生效'}`,
+        'success',
+      )
     } else {
       const result = await api.saveGlobalConfig(values.value)
       const notified = result.notified ?? []
@@ -261,11 +272,7 @@ loadCatalog()
     >
       <section class="panel">
         <div class="panel-head">
-          <div
-            class="cfg-tabs"
-            role="group"
-            aria-label="配置分区"
-          >
+          <div class="cfg-tabs" role="group" aria-label="配置分区">
             <button
               v-for="item in sections"
               :key="item.key"
@@ -278,12 +285,7 @@ loadCatalog()
               {{ item.title }}
             </button>
           </div>
-          <div
-            v-if="sectionIsPerDevice"
-            class="cfg-tabs"
-            role="group"
-            aria-label="编辑目标"
-          >
+          <div v-if="sectionIsPerDevice" class="cfg-tabs" role="group" aria-label="编辑目标">
             <button
               type="button"
               class="tab"
@@ -305,17 +307,18 @@ loadCatalog()
           </div>
           <span class="panel-note">{{ note }}</span>
           <div class="panel-tools">
-            <button
-              type="button"
-              class="btn btn-ghost btn-sm"
-              @click="resetAll"
-            >
+            <button type="button" class="btn btn-ghost btn-sm" @click="resetAll">
               全部恢复默认
             </button>
             <button
               type="button"
               class="btn btn-sm"
-              :disabled="saving || valuesLoading || !valuesReady || (target === 'device' && sectionIsPerDevice && !hasCurrent)"
+              :disabled="
+                saving ||
+                valuesLoading ||
+                !valuesReady ||
+                (target === 'device' && sectionIsPerDevice && !hasCurrent)
+              "
               @click="save"
             >
               {{ saving ? '正在保存…' : saveLabel }}
@@ -323,37 +326,18 @@ loadCatalog()
           </div>
         </div>
         <div class="panel-body">
-          <div
-            v-if="valuesError"
-            class="empty"
-            role="alert"
-          >
+          <div v-if="valuesError" class="empty" role="alert">
             <span>{{ valuesError }}</span>
-            <button
-              type="button"
-              class="btn btn-ghost btn-sm"
-              @click="reloadValues"
-            >
-              重试
-            </button>
+            <button type="button" class="btn btn-ghost btn-sm" @click="reloadValues">重试</button>
           </div>
-          <div
-            v-else-if="valuesLoading"
-            class="empty"
-          >
-            正在加载配置…
-          </div>
+          <div v-else-if="valuesLoading" class="empty">正在加载配置…</div>
           <EmptyState
             v-else-if="sectionIsPerDevice && target === 'device' && !hasCurrent"
             :text="NEED_DEVICE"
           />
           <template v-else>
             <div class="cfg-grid">
-              <section
-                v-for="group in cardGroups"
-                :key="group.key"
-                class="cfg-card"
-              >
+              <section v-for="group in cardGroups" :key="group.key" class="cfg-card">
                 <div class="cfg-card-title">
                   {{ group.title }}
                   <button

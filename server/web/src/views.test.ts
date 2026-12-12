@@ -46,7 +46,13 @@ class ResizeObserverStub {
 vi.stubGlobal('ResizeObserver', ResizeObserverStub)
 
 const DEVICES = [
-  { device_id: 'dev-a1', name: '一楼', online: false, retired: false, actions: ['assign', 'settle', 'photo'] },
+  {
+    device_id: 'dev-a1',
+    name: '一楼',
+    online: false,
+    retired: false,
+    actions: ['assign', 'settle', 'photo'],
+  },
   { device_id: 'dev-b2', name: '二楼', online: false, retired: false, actions: [] },
 ]
 

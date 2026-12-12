@@ -90,7 +90,14 @@ export function boundsOf(node: UiNode): NodeBounds | null {
   const right = Number(match[3])
   const bottom = Number(match[4])
   if (![left, top, right, bottom].every(Number.isFinite)) return null
-  return { left, top, right, bottom, cx: Math.round((left + right) / 2), cy: Math.round((top + bottom) / 2) }
+  return {
+    left,
+    top,
+    right,
+    bottom,
+    cx: Math.round((left + right) / 2),
+    cy: Math.round((top + bottom) / 2),
+  }
 }
 
 /** 类名的末段：`android.widget.LinearLayout` → `LinearLayout`。 */

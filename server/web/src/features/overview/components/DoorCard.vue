@@ -85,7 +85,8 @@ const cutEnabled = computed(() => canCut(found.value?.door.status))
 async function control(action: 'open' | 'close') {
   if (pending.value) return
   pending.value = action
-  const result = action === 'open' ? await water.open(props.door.door_no) : await water.close(props.door.door_no)
+  const result =
+    action === 'open' ? await water.open(props.door.door_no) : await water.close(props.door.door_no)
   pending.value = ''
   if (!result.ok) {
     toast.show(result.message, 'error')
@@ -123,7 +124,8 @@ function durationOf(field: string): string {
   if (field === 'bath') {
     if (door.state !== 'bathing' && door.state !== 'paused') return ''
     // 暂停期间出水时钟停走，只算已累计的秒数
-    const seconds = door.state === 'paused' ? door.bath_time_s : door.bath_time_s + elapsedSince(door.in_time)
+    const seconds =
+      door.state === 'paused' ? door.bath_time_s : door.bath_time_s + elapsedSince(door.in_time)
     return fmtDuration(seconds)
   }
   if (field === 'pause') {
@@ -151,31 +153,28 @@ watch(
 </script>
 
 <template>
-  <div
-    class="door"
-    :class="[door.state, { flash }]"
-  >
+  <div class="door" :class="[door.state, { flash }]">
     <div class="door-head">
       <span class="door-no">#{{ door.door_no }}</span>
-      <span
-        class="badge"
-        :class="stateBadge"
-      >{{ stateLabel }}</span>
+      <span class="badge" :class="stateBadge">{{ stateLabel }}</span>
       <span class="kv door-last-used">
         <span class="k">上次使用时间</span>
         <span class="v">{{ fmtDateTime(door.last_used_at) }}</span>
       </span>
     </div>
 
-    <div
-      v-if="admin"
-      class="door-water"
-    >
+    <div v-if="admin" class="door-water">
       <!-- 徽章即可重读入口：水控板状态是现场现读的硬件值，读失败点它重来 -->
       <button
         type="button"
         class="badge badge-water"
-        :title="found ? waterStatusTitle(found.door.status) : water.loading ? WATER_COPY.loading : '点击重新读取水控板状态'"
+        :title="
+          found
+            ? waterStatusTitle(found.door.status)
+            : water.loading
+              ? WATER_COPY.loading
+              : '点击重新读取水控板状态'
+        "
         @click="refreshWater()"
       >
         水控板
@@ -211,10 +210,7 @@ watch(
       </div>
     </div>
 
-    <div
-      v-if="admin"
-      class="door-grid"
-    >
+    <div v-if="admin" class="door-grid">
       <div class="kv door-cell">
         <span class="k">水控板授权计时</span>
         <span class="v">{{ found ? fmtDuration(found.door.allopen_s) : PLACEHOLDER }}</span>
@@ -225,27 +221,14 @@ watch(
       </div>
     </div>
 
-    <div
-      v-if="occupied"
-      class="door-cert mono"
-    >
+    <div v-if="occupied" class="door-cert mono">
       {{ door.cert_no || PLACEHOLDER }}
     </div>
 
-    <div
-      v-if="fields.length > 0"
-      class="door-grid"
-    >
-      <div
-        v-for="field in fields"
-        :key="field"
-        class="kv door-cell"
-      >
+    <div v-if="fields.length > 0" class="door-grid">
+      <div v-for="field in fields" :key="field" class="kv door-cell">
         <span class="k">{{ LABELS[field] }}</span>
-        <span
-          class="v"
-          :class="TONE[field]"
-        >{{ valueOf(field) }}</span>
+        <span class="v" :class="TONE[field]">{{ valueOf(field) }}</span>
       </div>
     </div>
   </div>

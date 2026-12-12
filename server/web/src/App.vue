@@ -104,10 +104,7 @@ onMounted(async () => {
   <template v-if="session.ready">
     <AppTopbar @login="openLogin" />
 
-    <main
-      class="content"
-      :class="{ flush: route.meta.flush }"
-    >
+    <main class="content" :class="{ flush: route.meta.flush }">
       <RouterView />
     </main>
 
@@ -121,13 +118,7 @@ onMounted(async () => {
       <form @submit.prevent="submitLogin">
         <div class="field">
           <label for="loginUser">用户名</label>
-          <input
-            id="loginUser"
-            v-model="username"
-            type="text"
-            autocomplete="username"
-            required
-          >
+          <input id="loginUser" v-model="username" type="text" autocomplete="username" required />
         </div>
         <div class="field">
           <label for="loginPassword">口令</label>
@@ -137,29 +128,17 @@ onMounted(async () => {
             type="password"
             autocomplete="current-password"
             required
-          >
+          />
         </div>
-        <p
-          v-if="loginError"
-          class="field-error"
-          role="alert"
-        >
+        <p v-if="loginError" class="field-error" role="alert">
           {{ loginError }}
         </p>
         <!-- 主操作居右（对话框的终端位置），取消在其左 -->
         <div class="btn-row">
-          <button
-            type="button"
-            class="btn btn-ghost"
-            @click="loginDialog?.close()"
-          >
+          <button type="button" class="btn btn-ghost" @click="loginDialog?.close()">
             {{ COPY.cancel }}
           </button>
-          <button
-            type="submit"
-            class="btn"
-            :disabled="submitting"
-          >
+          <button type="submit" class="btn" :disabled="submitting">
             {{ COPY.login }}
           </button>
         </div>

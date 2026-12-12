@@ -106,16 +106,18 @@ export const useWaterStore = defineStore('water', {
       return this.control('close', doorNo)
     },
     /** 授权/断水后重读状态，把"按钮还差一步"这类差别说出来。 */
-    async control(action: 'open' | 'close', doorNo: number): Promise<RefreshResult & { status?: number }> {
+    async control(
+      action: 'open' | 'close',
+      doorNo: number,
+    ): Promise<RefreshResult & { status?: number }> {
       const devices = useDevicesStore()
       const id = devices.deviceId
       try {
         const result =
-          action === 'open'
-            ? await api.waterOpen(id, doorNo)
-            : await api.waterClose(id, doorNo)
+          action === 'open' ? await api.waterOpen(id, doorNo) : await api.waterClose(id, doorNo)
         if (id !== devices.deviceId) return { ok: false, message: COPY.deviceSwitched }
-        if (result.status !== 'ok') return { ok: false, message: outcomeText(result as CommandOutcome) }
+        if (result.status !== 'ok')
+          return { ok: false, message: outcomeText(result as CommandOutcome) }
         await this.refresh(id)
         const found = this.doorFor(doorNo)
         return { ok: true, message: WATER_COPY.refreshing, status: found?.door.status }

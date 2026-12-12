@@ -18,39 +18,15 @@ const emit = defineEmits<{ retry: [] }>()
 </script>
 
 <template>
-  <div
-    v-if="status === 'loading'"
-    class="state-block"
-    aria-live="polite"
-    role="status"
-  >
-    <Loader2
-      class="state-spinner spinner"
-      :size="22"
-      aria-hidden="true"
-    />
+  <div v-if="status === 'loading'" class="state-block" aria-live="polite" role="status">
+    <Loader2 class="state-spinner spinner" :size="22" aria-hidden="true" />
     <span class="state-title">{{ COPY.loading }}</span>
   </div>
-  <div
-    v-else-if="status === 'error'"
-    class="state-block"
-    role="alert"
-  >
-    <AlertCircle
-      class="state-icon"
-      :size="28"
-      aria-hidden="true"
-    />
+  <div v-else-if="status === 'error'" class="state-block" role="alert">
+    <AlertCircle class="state-icon" :size="28" aria-hidden="true" />
     <span class="state-title">{{ COPY.loadFailed }}</span>
-    <span
-      v-if="errorText"
-      class="state-desc"
-    >{{ errorText }}</span>
-    <button
-      type="button"
-      class="btn btn-ghost btn-sm"
-      @click="emit('retry')"
-    >
+    <span v-if="errorText" class="state-desc">{{ errorText }}</span>
+    <button type="button" class="btn btn-ghost btn-sm" @click="emit('retry')">
       {{ COPY.retry }}
     </button>
   </div>

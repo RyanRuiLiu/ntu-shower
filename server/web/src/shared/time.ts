@@ -16,7 +16,9 @@ function parse(value: string | number | null | undefined): Date | null {
 /** 时刻 → `HH:MM:SS`；顶栏时钟用（传入 `serverNowMs()`），缺值给占位符。 */
 export function fmtTime(value: string | number | null | undefined): string {
   const at = parse(value)
-  return at ? `${pad2(at.getHours())}:${pad2(at.getMinutes())}:${pad2(at.getSeconds())}` : PLACEHOLDER
+  return at
+    ? `${pad2(at.getHours())}:${pad2(at.getMinutes())}:${pad2(at.getSeconds())}`
+    : PLACEHOLDER
 }
 
 /** 服务端此刻的 `HH:MM:SS`。单独给入口，避免调用方顺手拼成本机时间。 */

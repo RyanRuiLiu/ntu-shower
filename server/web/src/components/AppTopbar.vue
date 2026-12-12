@@ -48,7 +48,8 @@ useEventListener(
     if (!select || select.disabled || select.options.length < 2 || event.deltaY === 0) return
     event.preventDefault()
     const step = event.deltaY > 0 ? 1 : -1
-    select.selectedIndex = (select.selectedIndex + step + select.options.length) % select.options.length
+    select.selectedIndex =
+      (select.selectedIndex + step + select.options.length) % select.options.length
     select.dispatchEvent(new Event('change'))
   },
   { passive: false },
@@ -107,23 +108,11 @@ watch(
 
 <template>
   <header class="bar">
-    <div class="brand">
-      NTU Shower
-    </div>
+    <div class="brand">NTU Shower</div>
 
-    <nav
-      class="bar-nav"
-      aria-label="主导航"
-    >
-      <template
-        v-for="(group, index) in navGroups"
-        :key="index"
-      >
-        <span
-          v-if="index > 0"
-          class="bar-nav-sep"
-          aria-hidden="true"
-        />
+    <nav class="bar-nav" aria-label="主导航">
+      <template v-for="(group, index) in navGroups" :key="index">
+        <span v-if="index > 0" class="bar-nav-sep" aria-hidden="true" />
         <RouterLink
           v-for="item in group"
           :key="item.path"
@@ -146,10 +135,7 @@ watch(
           :disabled="devices.devices.length === 0"
           @change="onPick"
         >
-          <option
-            v-if="devices.devices.length === 0"
-            value=""
-          >
+          <option v-if="devices.devices.length === 0" value="">
             {{ COPY.noDevices }}
           </option>
           <option
@@ -157,32 +143,24 @@ watch(
             :key="device.device_id"
             :value="device.device_id"
           >
-            {{ deviceLabel(device) }}（{{ device.online ? COPY.deviceOnline : COPY.deviceOffline }}）
+            {{ deviceLabel(device) }}（{{
+              device.online ? COPY.deviceOnline : COPY.deviceOffline
+            }}）
           </option>
         </select>
       </div>
 
-      <span
-        class="badge"
-        :class="devices.currentDevice?.online ? 'badge-green' : 'badge-red'"
-      >
+      <span class="badge" :class="devices.currentDevice?.online ? 'badge-green' : 'badge-red'">
         {{ devices.currentDevice?.online ? COPY.deviceOnline : COPY.deviceOffline }}
       </span>
     </div>
 
     <div class="bar-right">
-      <span
-        class="badge"
-        :class="stream.connected ? 'badge-green' : 'badge-red'"
-      >
+      <span class="badge" :class="stream.connected ? 'badge-green' : 'badge-red'">
         {{ stream.connected ? COPY.connected : COPY.disconnected }}
       </span>
       <span class="bar-mono">{{ clock }}</span>
-      <div
-        v-if="session.active"
-        ref="infoAnchor"
-        class="info-anchor"
-      >
+      <div v-if="session.active" ref="infoAnchor" class="info-anchor">
         <button
           type="button"
           class="btn btn-ghost btn-sm"
@@ -196,11 +174,7 @@ watch(
           :style="{ '--info-left': `${infoPos.left}px`, '--info-top': `${infoPos.top}px` }"
         />
       </div>
-      <button
-        type="button"
-        class="btn btn-ghost btn-sm"
-        @click="onIdentityButton"
-      >
+      <button type="button" class="btn btn-ghost btn-sm" @click="onIdentityButton">
         {{ session.active ? COPY.logout : COPY.login }}
       </button>
     </div>
