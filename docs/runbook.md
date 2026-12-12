@@ -69,6 +69,11 @@ ssh <deploy-user>@<deploy-host> 'docker logs ntu-shower --since 1h' | grep '"tra
 
 ## 部署
 
+> 平台迁移（进行中）：仓库的 `compose.yaml` 与 `docker.yml` 已切换到 infra 的部署约定
+> （镜像变量 `IMAGE`/`TAG`、webhook 触发 `deploy.sh`）。**切换完成前**，旧服务器继续按其上
+> 已部署的 compose 副本运行，该副本不再随仓库同步；新旧容器的监听端口不同（旧机 8110、
+> 新平台 8000），命令以所在机器为准。切换验证后本节按新平台重写。
+
 2026-11-06 起服务以 Docker Compose 运行：镜像由 `docker.yml` 在 CI 构建并双推 GHCR/ACR，
 服务器只做拉取与拉起。tag 双轨：`sha-<短哈希>`（每个 main 提交各一个）与版本号（每个 `v*` 标签）。
 compose 的 `environment` 已把数据路径钉死到挂载点（`/var/lib/ntu-shower/...`），根文件系统只读。
@@ -381,8 +386,8 @@ ssh <deploy-user>@<deploy-host> 'curl -s -H "Authorization: Bearer <ntushower_�
 # 打开（设备侧会 root 开启 adbd）
 curl -X POST -H "Authorization: Bearer <ntushower_密钥>" http://127.0.0.1:8110/api/v1/devices/<id>/bridge/open
 # 本地隧道 + adb
-ssh -N -L 15655:127.0.0.1:15655 <deploy-user>@<deploy-host> &
-adb connect 127.0.0.1:15655 && adb devices
+ssh -N -L 15555:127.0.0.1:15555 <deploy-user>@<deploy-host> &
+adb connect 127.0.0.1:15555 && adb devices
 
 # 查看状态：含 expires_in_s（距寿命到点还有多久）
 curl -s -H "Authorization: Bearer <ntushower_密钥>" http://127.0.0.1:8110/api/v1/devices/<id>/bridge

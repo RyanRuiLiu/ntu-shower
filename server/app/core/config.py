@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     # ── ADB 桥接 ──
     # 回环监听端口基址（每台设备顺延取用）。是环境值：测试与并行实例需要
     # 不同的端口段，硬编码会让"本机已占用该端口"变成测试失败。
-    bridge_base_port: int = 15655
+    bridge_base_port: int = 15555
 
     # ── 命令确认等待 ──
     config_ack_timeout_s: float = 15.0  # 等待设备 config.update_ack 的时限

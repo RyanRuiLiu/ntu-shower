@@ -35,17 +35,12 @@ COPY --from=builder /app/.venv /app/.venv
 
 WORKDIR /app/server
 
-COPY --chown=997:997 server/ ./
-COPY --from=web-builder --chown=997:997 /build/dist ./web/dist
+COPY --chown=33:33 server/ ./
+COPY --from=web-builder --chown=33:33 /build/dist ./web/dist
 
-RUN mkdir -p /var/lib/ntu-shower && chown 997:997 /var/lib/ntu-shower
+USER 33:33
 
-USER 997:997
-
-EXPOSE 8110
-
-HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8110/healthz', timeout=2)"]
+EXPOSE 8000
 
 # 单进程 uvicorn：进程内存态（网关连接表、core.device_clock 的偏差缓存）以单进程为
 # 前提；横向扩容前必须先把这类状态外置，而不是加 --workers。

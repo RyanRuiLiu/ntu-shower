@@ -15,8 +15,8 @@ on:
   pull_request:
 
 # 顶层零权限：docker job 的 packages: write 自行声明；deploy 用不到 GITHUB_TOKEN
-# （SSH 凭据走 secrets），其余 job 一律不领令牌——依赖 Actions 默认值的继承面
-# 是权限审计的盲区，显式声明为零。
+# （webhook 签名密钥走 secrets），其余 job 一律不领令牌——依赖 Actions 默认值的
+# 继承面是权限审计的盲区，显式声明为零。
 permissions: {}
 
 jobs:
@@ -24,8 +24,8 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: RyanRuiLiu/.github/.github/workflows/docker.yml@d323561f4e81810819c2bead813b660253a31e55
-    # registry/namespace 是部署侧私有值（同 compose 的 NTU_SHOWER_IMAGE）：经
+    uses: RyanRuiLiu/.github/.github/workflows/docker.yml@1960421b69477bf1c3ae33b1f0d9d1030445755b
+    # registry/namespace 是部署侧私有值（同 compose.env 的 IMAGE）：经
     # secrets 块传入（workflow_call 的 with: 不支持 secrets 上下文），公开文件里
     # 只剩表达式，值由仓库 secrets 持有。共享仓对空值回退合法 local 名——fork PR
     # 拿不到 secrets 也能完成 build-only 校验。
@@ -35,36 +35,16 @@ jobs:
       ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
       ACR_NAMESPACE: ${{ secrets.ACR_NAMESPACE }}
 
-  # main 推送：镜像构建成功即滚动部署生产（pull → up → 健康探测，失败即红）。
-  # 部署序列与 docs/runbook.md 的人工步骤一致，只是由 CI 代为执行；镜像标签
-  # 由 metadata 的 type=sha 产出（sha-<短哈希>），与本仓全部部署记录同形。
+  # main 推送：镜像构建成功后按 SHA + digest 调平台部署钩子。钩子由 infra 的
+  # webhook 校验 HMAC 后执行 deploy.sh：检出该 SHA 的编排、按 digest 拉取、
+  # 健康检查、写发布记录，失败自动回退上一镜像。钩子名见 infra 的 hooks.json。
   deploy:
     needs: docker
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
-    # 部署序列实测 40~70 秒（pull + up + healthz 探测 60s 上限）；挂起按额定分钟烧。
-    timeout-minutes: 10
-    steps:
-      - name: Deploy to production
-        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2  # v1.2.5
-        env:
-          GITHUB_SHA: ${{ github.sha }}
-        with:
-          host: ${{ secrets.DEPLOY_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          envs: GITHUB_SHA
-          script: |
-            set -eu
-            cd /opt/ntu-shower
-            NTU_SHOWER_TAG=sha-${GITHUB_SHA::7} docker compose pull ntu-shower
-            NTU_SHOWER_TAG=sha-${GITHUB_SHA::7} docker compose up -d
-            for i in $(seq 1 12); do
-              sleep 5
-              if curl -sf http://127.0.0.1:8110/healthz > /dev/null; then
-                echo "deploy healthy (attempt $i)"
-                exit 0
-              fi
-            done
-            echo "health check failed after deploy" >&2
-            exit 1
+    permissions: {}
+    uses: RyanRuiLiu/.github/.github/workflows/deploy.yml@1960421b69477bf1c3ae33b1f0d9d1030445755b
+    with:
+      hook: deploy-ntu-shower
+      digest: ${{ needs.docker.outputs.digest }}
+    secrets:
+      DEPLOY_WEBHOOK_SECRET: ${{ secrets.DEPLOY_WEBHOOK_SECRET }}

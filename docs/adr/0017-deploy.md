@@ -30,7 +30,8 @@
 - **真实 ADB 经 443 网关透传，零新端口、零新进程**：管理面
   `POST /api/v1/devices/{device_id}/bridge/open` 下发含一次性 nonce 的 `bridge.open`，设备以 root 打开
   adbd 并另开一条二进制 WSS 与本地 adbd 互泵字节流；服务端 nonce 配对后绑 `127.0.0.1:<port>`
-  （15655 起，避开旧系统的 15555），开发者经 SSH 转发后 `adb connect`。保留真实 adb 的完整
+  （**后记 2026-12-13**：旧服务器退役后 15555 段不再被旧系统占用，基址从 15655 改回 15555，
+  取值以 `core/config.py` 的 `bridge_base_port` 为准，compose 的发布段与之对齐），开发者经 SSH 转发后 `adb connect`。保留真实 adb 的完整
   能力（shell/install/dumpsys），不用轻量替代。
 - **桥的约束**：仅管理面可触发、一次性 nonce、仅绑回环、TCP 断开不拆桥（回到等待下一个连接）、
   空闲 300 秒回收。依据是 Root Bridge 事件（裸 ADB 暴露公网导致大规模失陷）：adb 字节流全程

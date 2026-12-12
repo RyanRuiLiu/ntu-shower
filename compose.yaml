@@ -1,14 +1,22 @@
+# 平台约定（infra 仓库）：镜像由 CI 构建、按 digest 部署；compose.env 提供 IMAGE，
+# 部署脚本注入 TAG（main@sha256:...）。数据在 ./data（属主 33:33），由主机层的
+# 每日备份任务生成 SQLite 快照；容器日志走主机 journald，不在 compose 里配置 logging。
+# 入口由平台 Caddy 在外部 web 网络上反代到 ntu-shower:8000；应用不发布公网端口，
+# 只有调试桥段绑定在主机回环。
 services:
   migrate:
-    image: ${NTU_SHOWER_IMAGE:?NTU_SHOWER_IMAGE must be set (registry path of the app image)}:${NTU_SHOWER_TAG:?NTU_SHOWER_TAG must be set}
+    image: ${IMAGE:-ntu-shower}:${TAG:-local}
+    build:
+      context: .
+      dockerfile: Dockerfile
     restart: "no"
-    user: "997:997"
+    user: "33:33"
     env_file:
-      - ntu-shower.env
+      - .env
     environment:
-      DB_PATH: /var/lib/ntu-shower/ntu-shower.db
+      DB_PATH: /data/ntu-shower.db
     volumes:
-      - /var/lib/ntu-shower:/var/lib/ntu-shower
+      - ./data:/data
     read_only: true
     tmpfs:
       - /tmp
@@ -19,24 +27,29 @@ services:
     command: ["alembic", "upgrade", "head"]
 
   ntu-shower:
-    image: ${NTU_SHOWER_IMAGE:?NTU_SHOWER_IMAGE must be set (registry path of the app image)}:${NTU_SHOWER_TAG:?NTU_SHOWER_TAG must be set}
-    container_name: ntu-shower
+    image: ${IMAGE:-ntu-shower}:${TAG:-local}
+    build:
+      context: .
+      dockerfile: Dockerfile
     depends_on:
       migrate:
         condition: service_completed_successfully
     restart: unless-stopped
-    user: "997:997"
+    user: "33:33"
     env_file:
-      - ntu-shower.env
+      - .env
     environment:
-      DB_PATH: /var/lib/ntu-shower/ntu-shower.db
-      OTA_DIR: /var/lib/ntu-shower/ota_releases
-      VOICE_DIR: /var/lib/ntu-shower/voice
+      DB_PATH: /data/ntu-shower.db
+      OTA_DIR: /data/ota_releases
+      VOICE_DIR: /data/voice
+      # Caddy 在 web 子网内转发请求；uvicorn 只信任该来源的 X-Forwarded-For，
+      # 否则审计里的客户端地址会全部变成 Caddy 容器地址。
+      FORWARDED_ALLOW_IPS: 172.18.0.0/16
     ports:
-      - "127.0.0.1:8110:8110"
-      - "127.0.0.1:15655-15664:15655-15664"
+      # 仅调试通道：ADB 桥在容器内监听回环端口，SSH 隧道从主机回环转发。
+      - "127.0.0.1:15555-15564:15555-15564"
     volumes:
-      - /var/lib/ntu-shower:/var/lib/ntu-shower
+      - ./data:/data
     read_only: true
     tmpfs:
       - /tmp
@@ -45,36 +58,10 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8110/healthz', timeout=2)"]
-      interval: 30s
-      timeout: 30s
-      start_period: 0s
-      retries: 3
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+    networks:
+      - web
 
-  litestream:
-    image: litestream/litestream:0.3@sha256:c5a1e1b01916b3a110f6600820ef176d048d9b9c2411ef0a680de0caa68934a5
-    container_name: ntu-shower-litestream
-    restart: unless-stopped
-    user: "997:997"
-    command: ["replicate", "-config", "/etc/litestream/litestream.yml"]
-    volumes:
-      - /var/lib/ntu-shower:/var/lib/ntu-shower
-      - /var/backups/ntu-shower/litestream:/var/backups/ntu-shower/litestream
-      - ./litestream.yml:/etc/litestream/litestream.yml:ro
-    read_only: true
-    tmpfs:
-      - /tmp
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
+networks:
+  web:
+    external: true
