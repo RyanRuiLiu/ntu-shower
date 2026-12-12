@@ -1672,6 +1672,20 @@ def test_warn_once_throttles_repeated_failures(fresh_db: str, monkeypatch: pytes
     assert hold["offset_s"] is None
 
 
+def test_warn_once_logs_the_first_failure_when_the_clock_started_recently(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """单调钟原点是机器启动：读数小于限频窗口时，首轮告警不能被当成「刚说过」
+    ——否则同路的审计行也一并被吞。"""
+    events: list[str] = []
+    monkeypatch.setattr(power.time_module, "monotonic", lambda: 30.0)
+    monkeypatch.setattr(power, "log_event", lambda _l, event, _m, **_attrs: events.append(event))
+
+    assert power._warn_once(DEVICE, "hold-offline", "power.hold-offline", "延长期间设备掉线")
+    assert not power._warn_once(DEVICE, "hold-offline", "power.hold-offline", "延长期间设备掉线")
+    assert events == ["power.hold-offline"]
+
+
 def test_resume_endpoint_keeps_the_hold_without_facts(
     client: TestClient, admin_headers: dict[str, str], fresh_db: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

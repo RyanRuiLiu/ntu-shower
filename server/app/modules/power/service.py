@@ -154,9 +154,13 @@ def _record(outcome: str, message: str, device_id: str, *, level: str = "INFO", 
 
 def _warn_once(device_id: str, key: str, event: str, message: str, **extra: object) -> bool:
     """同一设备同一件事的 WARNING 限频（60 秒一条）。返回是否真的发了——
-    需要与日志同节奏落审计行的调用方据此判定。"""
+    需要与日志同节奏落审计行的调用方据此判定。
+
+    首次判定以「没有记录」为准：单调钟的原点是机器启动，刚启动时读数小于窗口，
+    用 0.0 当哨兵会把首轮告警当成「刚刚说过」吞掉。"""
     now = time_module.monotonic()
-    if now - _last_warn_at.get(f"{device_id}:{key}", 0.0) < WARN_THROTTLE_S:
+    last = _last_warn_at.get(f"{device_id}:{key}")
+    if last is not None and now - last < WARN_THROTTLE_S:
         return False
     _last_warn_at[f"{device_id}:{key}"] = now
     log_event("WARNING", event, message, device_id=device_id, **extra)

@@ -197,6 +197,33 @@ def test_tick_failure_is_logged_with_throttle(monkeypatch: pytest.MonkeyPatch) -
     assert pusher.last_payload is None
 
 
+def test_the_first_failure_is_logged_when_the_loop_clock_started_recently(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """循环钟读数小于限频窗口时首轮失败仍要记：单调钟原点是机器启动，「没记过」
+    不是 0.0——刚启动的机器上 0.0 与「刚刚记过」无法区分，首轮失败会被吞掉。"""
+    import asyncio
+    import time
+
+    def boom() -> object:
+        message = "db busy"
+        raise RuntimeError(message)
+
+    events: list[str] = []
+    monkeypatch.setattr(status_line_service, "_snapshot_in_own_session", boom)
+    monkeypatch.setattr(status_line_service, "log_event", lambda _l, event, _m, **_attrs: events.append(event))
+    # 单调钟原点搬到进程启动后 30 秒：差值不变，只是读数小于 60 秒的限频窗口。
+    real = time.monotonic
+    origin = real()
+    monkeypatch.setattr(time, "monotonic", lambda: 30.0 + (real() - origin))
+
+    pusher = status_line_service._Pusher()
+    asyncio.run(pusher.tick())
+    asyncio.run(pusher.tick())
+
+    assert events == ["status_line.snapshot-failed"]
+
+
 def test_push_failure_is_logged_and_does_not_poison_the_round(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

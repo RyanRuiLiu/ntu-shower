@@ -115,7 +115,9 @@ class _Pusher:
         self.last_payload: dict[str, Any] | None = None
         self.last_sent: dict[str, float] = {}
         self.last_connection: dict[str, int] = {}
-        self.last_failure_log = 0.0
+        #: 上次记失败的时刻；None 表示还没记过。循环单调钟的原点是机器启动，刚启动时
+        #: 读数小于窗口，用 0.0 当哨兵会把首轮失败当成「刚刚记过」吞掉。
+        self.last_failure_log: float | None = None
 
     async def tick(self) -> None:
         loop = asyncio.get_running_loop()
@@ -123,7 +125,7 @@ class _Pusher:
             snapshot = await run_in_threadpool(_snapshot_in_own_session)
         except Exception as exc:  # noqa: BLE001 —— 一轮读库失败退给统一循环，下一轮重试
             now = loop.time()
-            if now - self.last_failure_log >= FAILURE_LOG_INTERVAL_S:
+            if self.last_failure_log is None or now - self.last_failure_log >= FAILURE_LOG_INTERVAL_S:
                 self.last_failure_log = now
                 log_event("ERROR", "status_line.snapshot-failed", "楼层状态汇总失败，下一轮重试", error=str(exc))
             return

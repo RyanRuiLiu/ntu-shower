@@ -25,6 +25,9 @@ power 的帧驱动重分配对每帧起一个 asyncio 任务，任务在**开始
 
 `start()` 在组合根装配；`stop()` 取消 worker（在途任务被取消，命令传输层按
 既有的 aborted 语义收尾）。测试通过 `_reset()` 清理进程内状态。
+
+worker 与创建它的事件循环绑定：队列在首次等待时绑定循环，跨循环复用会抛
+`RuntimeError`，因此换循环即重建。生产只有一个循环，这条规则只在测试里生效。
 """
 
 from __future__ import annotations
@@ -76,6 +79,8 @@ class _Job:
 @dataclass
 class _Worker:
     device_id: str
+    #: 创建这个 worker 的事件循环。队列与任务都属于该循环，见 [_worker]。
+    loop: asyncio.AbstractEventLoop
     queue: asyncio.Queue[_Job] = field(default_factory=asyncio.Queue)
     #: 已排队、尚未开始的 key。任务开始即移除，允许执行期间再排一个后续项。
     queued_keys: set[str] = field(default_factory=set)
@@ -204,9 +209,11 @@ def has_pending(device_id: str, prefix: str) -> bool:
 def _worker(device_id: str) -> _Worker | None:
     if not _running:
         return None
+    loop = asyncio.get_running_loop()
     worker = _workers.get(device_id)
-    if worker is None:
-        worker = _Worker(device_id=device_id)
+    if worker is None or worker.loop is not loop:
+        # 队列在首次等待时绑定循环，跨循环复用会抛 RuntimeError：换循环即重建。
+        worker = _Worker(device_id=device_id, loop=loop)
         _workers[device_id] = worker
     return worker
 

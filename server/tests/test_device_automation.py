@@ -274,3 +274,28 @@ def test_the_queue_is_bounded() -> None:
         await asyncio.wait_for(device_automation.join("dev-f"), timeout=2)
 
     asyncio.run(body())
+
+
+def test_a_new_event_loop_gets_a_new_worker() -> None:
+    """worker 与循环绑定：asyncio 队列首次等待时绑定循环，跨循环复用会抛
+    RuntimeError。测试每轮 asyncio.run 都是新循环，第二轮起必须重建 worker。"""
+    calls: list[str] = []
+
+    async def job(_context: device_automation.JobContext) -> None:
+        calls.append("job")
+
+    async def round_one() -> None:
+        await device_automation.run("dev-loop", "job", job, timeout_s=2)
+
+    async def round_two() -> None:
+        await device_automation.run("dev-loop", "job", job, timeout_s=2)
+        await asyncio.sleep(0)
+        worker = device_automation._workers["dev-loop"]
+        assert worker.loop is asyncio.get_running_loop()
+        assert worker.task is not None
+        assert not worker.task.done()
+        await device_automation.run("dev-loop", "job", job, timeout_s=2)
+
+    asyncio.run(round_one())
+    asyncio.run(round_two())
+    assert calls == ["job", "job", "job"]
