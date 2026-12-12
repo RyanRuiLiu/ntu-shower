@@ -99,7 +99,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - run: cp gradle.properties.example gradle.properties
       # 单次调用：org.gradle.caching 已开，未变任务命中缓存后这里只剩增量
       # 编译与测试执行（实测冷启动 171s 的最大杆已被缓存削平）。
