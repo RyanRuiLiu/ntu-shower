@@ -1,7 +1,7 @@
 import type { Config } from 'stylelint'
 
 export default {
-  ignoreFiles: ['dist/**', 'node_modules/**'],
+  ignoreFiles: ['dist/**'],
   rules: {
     'selector-max-id': 0,
     'declaration-property-value-disallowed-list': {

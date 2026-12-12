@@ -16,9 +16,10 @@ repos:
     rev: v0.17.6
     hooks:
       - id: ruff-format
+        args: ["--cache-dir", "server/.ruff_cache"]
         files: ^server/(app|tests)/.*\.py$
       - id: ruff
-        args: [--fix]
+        args: ["--cache-dir", "server/.ruff_cache", "--fix"]
         files: ^server/(app|tests)/.*\.py$
 
   - repo: local

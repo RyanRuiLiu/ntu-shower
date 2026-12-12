@@ -25,6 +25,14 @@ __pycache__/
 venv/
 .coverage
 .coverage.*
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+.grimp_cache/
+.import_linter_cache/
+.hypothesis/
+htmlcov/
+coverage/
 
 # Node 依赖与网页端构建产物
 node_modules/
@@ -47,7 +55,5 @@ build/
 .DS_Store
 Thumbs.db
 
-# 本地原始资料与部署凭据
-backups/*.db
-backups/*.gz
+# 部署凭据
 .deploy-token
