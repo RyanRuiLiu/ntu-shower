@@ -33,6 +33,10 @@ ClientHandler = Callable[["AdbBridge", asyncio.StreamReader, asyncio.StreamWrite
 BIND_ATTEMPTS = 5
 BIND_BACKOFF_S = 0.3
 
+#: 可分配的回环端口数：与 compose 发布到主机的端口段一致（15555-15564）。
+#: 超出后开桥直接报端口不可用——不分配一个主机上没有映射的端口。
+MAX_PORTS = 10
+
 
 class AdbBridge:
     """一条 ADB 桥。只有 open 能创建它，只有 recycle 能销毁它。
@@ -199,7 +203,12 @@ class BridgeRegistry:
 
     def open_session(self, device_id: str, now: float) -> tuple[int, int, str]:
         """开一个新会话世代：世代严格递增、端口稳定、nonce 一次性。"""
-        port = self._ports.setdefault(device_id, settings.bridge_base_port + len(self._ports))
+        port = self._ports.get(device_id)
+        if port is None:
+            if len(self._ports) >= MAX_PORTS:
+                raise ApiProblemError(PORT_UNAVAILABLE, f"调试通道端口段已用尽（上限 {MAX_PORTS} 台设备）")
+            port = settings.bridge_base_port + len(self._ports)
+            self._ports[device_id] = port
         generation = self._generation.get(device_id, 0) + 1
         self._generation[device_id] = generation
         nonce = uuid.uuid4().hex

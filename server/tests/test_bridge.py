@@ -14,7 +14,8 @@ from tests import device_link
 
 from app.core.config import settings
 from app.core.connections import manager
-from app.modules.bridge.manager import PENDING_MAX, AdbBridge, registry
+from app.core.problems import PORT_UNAVAILABLE, ApiProblemError
+from app.modules.bridge.manager import MAX_PORTS, PENDING_MAX, AdbBridge, registry
 from app.modules.bridge.routes import _append
 
 DEVICE_ID = "dev-adb-1"
@@ -267,9 +268,20 @@ def test_bridge_buffer_appends_with_bound() -> None:
 
 
 def test_adb_bridge_recycle_is_idempotent() -> None:
-    bridge = AdbBridge("dev-unit", 15655, 1)
+    bridge = AdbBridge("dev-unit", settings.bridge_base_port, 1)
     assert bridge.connected is False
     assert bridge.has_adb_client is False
 
     asyncio.run(bridge.recycle("test"))
     asyncio.run(bridge.recycle("test"))
+
+
+def test_opening_more_devices_than_the_published_ports_is_rejected() -> None:
+    """端口段只有 MAX_PORTS 个：超出时直接报端口不可用，不分配主机上没有映射的端口。"""
+    for index in range(MAX_PORTS):
+        registry.open_session(f"dev-cap-{index}", 0.0)
+
+    with pytest.raises(ApiProblemError) as raised:
+        registry.open_session("dev-cap-overflow", 0.0)
+
+    assert raised.value.problem is PORT_UNAVAILABLE
