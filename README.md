@@ -35,7 +35,7 @@ Python 生产运行时为 3.15.3；服务端依赖与锁文件由 uv 管理；�
 ```bash
 cd server
 uv sync
-cp .env.example .env
+cp ../.env.example .env
 uv run python -c "import secrets; print(secrets.token_urlsafe(32))"   # 填入 .env 的 SESSION_SECRET
 uv run alembic upgrade head
 npm --prefix web ci
@@ -44,7 +44,7 @@ uv run uvicorn app.main:create_app --factory --reload --port 8000
 # 只调 API、不做界面：uv run uvicorn app.main:create_api_app --factory --reload --port 8000
 ```
 
-`SESSION_SECRET` 留空时服务端拒绝启动；`web/dist` 缺失时完整界面组合同样拒绝启动。
+`SESSION_SECRET` 留空时服务端拒绝启动；`web/dist` 缺失时完整界面组合同样拒绝启动。本地开发只需填写 `SESSION_SECRET`，数据库、语音与 OTA 目录等键由 `config.py` 的默认值提供。
 
 ### 设备端
 

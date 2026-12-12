@@ -4,6 +4,10 @@
 
 ## 拓扑
 
+> 平台迁移（2026-12-13 完成）：新服务器由 `infra` 的 `deploy.sh` 部署到 `/opt/ntu-shower`，
+> 镜像来自 ACR 单一 `main` 标签并按 digest 固定，配置由 SOPS 解密，入口由 Caddy 反代 8000，
+> 备份由 `infra` 的主机任务上传 R2。下表保留旧服务器事实，供切换核对。
+
 | 项 | 值 |
 |---|---|
 | 入口 | `https://<public-domain>`（nginx 443 → 127.0.0.1:8110） |
@@ -69,10 +73,9 @@ ssh <deploy-user>@<deploy-host> 'docker logs ntu-shower --since 1h' | grep '"tra
 
 ## 部署
 
-> 平台迁移（进行中）：仓库的 `compose.yaml` 与 `docker.yml` 已切换到 infra 的部署约定
-> （镜像变量 `IMAGE`/`TAG`、webhook 触发 `deploy.sh`）。**切换完成前**，旧服务器继续按其上
-> 已部署的 compose 副本运行，该副本不再随仓库同步；新旧容器的监听端口不同（旧机 8110、
-> 新平台 8000），命令以所在机器为准。切换验证后本节按新平台重写。
+> 平台迁移（2026-12-13 完成）：新服务器由 `infra` 的 `deploy.sh` 部署到 `/opt/ntu-shower`，
+> 镜像来自 ACR 单一 `main` 标签并按 digest 固定，配置由 SOPS 解密，入口由 Caddy 反代 8000。
+> 本节及「nginx（旧服务器）」保留旧服务器步骤，供回溯核对。
 
 2026-11-06 起服务以 Docker Compose 运行：镜像由 `docker.yml` 在 CI 构建并双推 GHCR/ACR，
 服务器只做拉取与拉起。tag 双轨：`sha-<短哈希>`（每个 main 提交各一个）与版本号（每个 `v*` 标签）。
@@ -235,6 +238,9 @@ ssh <deploy-user>@<deploy-host> 'curl -sS -H "Authorization: Bearer <ntushower_�
 规则保存返回 `invalid-voice-rule` 时，先看返回的缺失素材或缺失数字，不要在页面上反复重试。
 
 ## 备份与恢复
+
+> 当前生产备份由 `infra` 的 `backup.timer` 统一生成 SQLite 快照并上传 R2；以下 LiteStream
+> 小节仅适用于旧服务器，过渡期保留。
 
 ### 数据库备份（LiteStream）
 
