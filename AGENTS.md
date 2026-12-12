@@ -163,8 +163,7 @@ AI 协作者的唯一入口。人类协作者从 [README.md](README.md) 开始�
 
 ## 生产边界
 
-- 生产机为 `root@ryanliu.cn`，服务为 `/opt/ntu-shower` 的 Docker Compose 项目，由 `infra` 的
-  `deploy.sh` 管理。
+- 生产机由 `infra` 仓库的部署脚本管理，服务为 `/opt/ntu-shower` 的 Docker Compose 项目。
 - 生产机只读。允许的动作只有：读查询、看日志（`docker logs`）、`docker ps`，以及 runbook 写明的
   运维动作与经明确授权的数据修正。
 - 不在生产机上运行测试、演练、重算或临时脚本。需要验证时把数据副本取回本地。
