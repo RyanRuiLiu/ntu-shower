@@ -4,46 +4,43 @@
 
 ## 拓扑
 
-> 平台迁移（2026-12-13 完成）：新服务器由 `infra` 的 `deploy.sh` 部署到 `/opt/ntu-shower`，
-> 镜像来自 ACR 单一 `main` 标签并按 digest 固定，配置由 SOPS 解密，入口由 Caddy 反代 8000，
-> 备份由 `infra` 的主机任务上传 R2。以下旧服务器拓扑与部署步骤仅在过渡期保留，用于回溯核对。
+入口、发布、回滚与备份由 `infra` 仓库统一管理；本册只写应用侧的操作与验证。
 
 | 项 | 值 |
 |---|---|
-| 入口 | `https://<public-domain>`（nginx 443 → 127.0.0.1:8110） |
-| 服务器 | `<deploy-user>@<deploy-host>`（SSH 密钥 `<ssh-private-key>`） |
-| 运行形态 | Docker Compose（2026-11-06 起）：镜像自 ACR 拉取，`docker compose -f /opt/ntu-shower/compose.yaml up -d` |
-| 编排文件 | `/opt/ntu-shower/compose.yaml`（由仓库根 `compose.yaml` 同步；数据路径在 compose 的 `environment` 钉死） |
-| 镜像 | `<registry>/<namespace>/ntu-shower:<tag>`（`docker.yml` 双推 GHCR/ACR；tag 双轨 `sha-<短哈希>` 与版本号） |
-| 配置 | `/etc/ntu-shower/ntu-shower.env`（容器经 `env_file` 注入，不入库） |
-| 数据目录 | `/var/lib/ntu-shower`（`ntu-shower.db`、`voice/`、`ota_releases/`；bind mount 进容器同路径，属主 `ntu-shower`=UID 997） |
-| 备份目录 | `/var/backups/ntu-shower/litestream`（LiteStream WAL 实时副本，见「备份与恢复」） |
+| 入口 | `https://ntu-shower.ryanliu.cn`（平台 Caddy 反代容器 8000） |
+| 服务器 | `root@ryanliu.cn`；项目目录 `/opt/ntu-shower`（按发布 SHA 检出） |
+| 运行形态 | Docker Compose：`migrate` 先执行 `alembic upgrade head`，`ntu-shower` 通过健康检查后提供服务 |
+| 镜像 | ACR 单一 `main` 标签，按发布记录的 digest 固定 |
+| 配置 | `/opt/ntu-shower/.env`（由 SOPS 解密生成，600）；`compose.env` 提供 `IMAGE`（600） |
+| 数据目录 | `/opt/ntu-shower/data`（`ntu-shower.db`、`voice/`、`ota_releases/`；属主 33:33） |
+| 发布记录 | `/opt/infra/state/ntu-shower.json`（current/previous 的 SHA、镜像 digest 与时间） |
+| 备份 | `infra` 的 `backup.timer` 每日 05:00 生成 SQLite 快照，zstd 压缩后上传 R2 |
+
+应用不发布公网端口；只有调试桥段绑定在主机回环（`127.0.0.1:15555-15564`）。
 
 ## 部署资产
 
-部署脚本与配置的唯一事实来源是仓库的 `deploy/` 与顶层 `compose.yaml`；不在服务器上直接改。
+应用仓库只保留应用级资产；入口、TLS、主机与备份配置归 `infra`。
 
 | 文件 | 服务器位置 | 生效方式 |
 |---|---|---|
-| 根目录 `compose.yaml` | `/opt/ntu-shower/compose.yaml` | `NTU_SHOWER_TAG=<tag> docker compose -f /opt/ntu-shower/compose.yaml up -d` |
-| `deploy/litestream.yml` | `/etc/ntu-shower/litestream.yml` | `docker compose restart litestream` |
-| `deploy/nginx/ntu-shower.conf` | 仅旧服务器：`/etc/nginx/sites-enabled/<public-domain>.conf`（**独立文件，非软链**） | 见「nginx（旧服务器，切换后删除）」 |
-| `deploy/publish_apk.ps1` | **不上服务器**：本地工具 | `.\deploy\publish_apk.ps1 -Token <管理员的 API Bearer 凭据>` |
-
-新服务器的入口由 `infra` 仓库的 Caddy 管理，不使用本仓库的 nginx。nginx 内容仅用于旧服务器；
-新旧服务器切换完成后删除「nginx（旧服务器，切换后删除）」一节与 `deploy/nginx/`。
+| 根目录 `compose.yaml` | `/opt/ntu-shower/compose.yaml` | 随发布 SHA 检出；`deploy.sh` 重建容器 |
+| `deploy/publish_apk.ps1` | 不上服务器：本地工具 | `.\deploy\publish_apk.ps1 -Token <管理员的 API Bearer 凭据>` |
 
 ## 痕迹取回（出问题时按设备 + 时间段还原现场）
 
 三层痕迹，以 `command_id` 与 `trace_id` 贯通（标准见 docs/adr/「可观测性」）：
 
 ```bash
-# ① HTTP/网关审计（谁、何时、调了什么、结果）：本机直连后端。
-#    管理面凭 Bearer 密钥（管理台用户页签发，服务端只存哈希）
-curl -s -H "Authorization: Bearer <ntushower_密钥>"   "http://127.0.0.1:8110/api/v1/audit/calls?device_id=<设备>&limit=100"
+# ① HTTP/网关审计（谁、何时、调了什么、结果）。管理面凭 Bearer 密钥
+#    （管理台用户页签发，服务端只存哈希）
+curl -s -H "Authorization: Bearer <ntushower_密钥>" \
+  "https://ntu-shower.ryanliu.cn/api/v1/audit/calls?device_id=<设备>&limit=100"
 
 # ② 命令级审计（trace_id 与 ① 互通）
-curl -s -H "Authorization: Bearer <ntushower_密钥>" "http://127.0.0.1:8110/api/v1/audit/commands?device_id=<设备>"
+curl -s -H "Authorization: Bearer <ntushower_密钥>" \
+  "https://ntu-shower.ryanliu.cn/api/v1/audit/commands?device_id=<设备>"
 
 # ③ 设备端命令痕迹（与 ② 同一 command_id 呼应）
 #    经管理台设备页的命令执行，或 bridge shell：
@@ -51,8 +48,9 @@ tail -n 50 /sdcard/ntu-shower/device.log     # JSONL：受理/重复/结果/网�
 tail -n 50 /sdcard/ntu-shower/automation.log # 自动化性能采样
 tail -n 50 /sdcard/ntu-shower/crash.log      # 崩溃现场
 
-# ④ 应用 stdout（容器 json-file，JSON 事件流，含 trace_id 可与 ① 对上）
-ssh <deploy-user>@<deploy-host> 'docker logs ntu-shower --since 1h' | grep '"trace_id":"<trace-id>"'
+# ④ 应用 stdout（journald，JSON 事件流，含 trace_id 可与 ① 对上）
+ssh root@ryanliu.cn 'journalctl CONTAINER_NAME=ntu-shower-ntu-shower-1 --since "1 hour ago" --no-pager' \
+  | grep '"trace_id":"<trace-id>"'
 ```
 
 保留期：`api_calls` 表按 `audit_retention_days` 每日自动清理；OTA 发布按
@@ -73,71 +71,32 @@ ssh <deploy-user>@<deploy-host> 'docker logs ntu-shower --since 1h' | grep '"tra
 
 ## 部署
 
-> 平台迁移（2026-12-13 完成）：新服务器由 `infra` 的 `deploy.sh` 部署到 `/opt/ntu-shower`，
-> 镜像来自 ACR 单一 `main` 标签并按 digest 固定，配置由 SOPS 解密，入口由 Caddy 反代 8000。
-> 本节及「nginx（旧服务器）」保留旧服务器步骤，供回溯核对。
-
-2026-11-06 起服务以 Docker Compose 运行：镜像由 `docker.yml` 在 CI 构建并双推 GHCR/ACR，
-服务器只做拉取与拉起。tag 双轨：`sha-<短哈希>`（每个 main 提交各一个）与版本号（每个 `v*` 标签）。
-compose 的 `environment` 已把数据路径钉死到挂载点（`/var/lib/ntu-shower/...`），根文件系统只读。
-
-**自动路径（默认）**：main 合并 → `docker` workflow 构建推送镜像 → `deploy` job 以专用部署密钥
-（GitHub secrets `DEPLOY_SSH_KEY`/`DEPLOY_HOST`/`DEPLOY_USER`）执行 pull → `up -d` → healthz 探测
-（最长 60 秒，失败即 CI 红）。部署序列与下方手动步骤一致，只是由 CI 代为执行。
+**自动路径（默认）**：推送 `main` → CI 构建并推送镜像 → 签名调用 webhook → `deploy.sh`
+校验配置、按提交 SHA 与镜像 digest 检出并重建容器 → 健康检查通过后写入发布记录；失败时
+按上一份记录自动回退。
 
 **手动路径（回滚、CD 不可用时）**：
 
 ```bash
-# ① 本地：门禁必须全绿（命令见 README.md 的「质量门」，与 CI 逐条对应，此处不复述）；
-#    合并进 main 后 CI 自动构建镜像，docker/build job 日志里查本次 tag（形如 sha-1ed250f）。
+# 回滚到上一发布；再次执行回到回滚前的版本
+ssh root@ryanliu.cn '/usr/local/bin/deploy.sh ntu-shower rollback'
 
-# ② 服务器：预拉镜像——在停旧服务之前做，拉取期间旧服务照常运行，零停机窗口被压到切换那一步
-ssh <deploy-user>@<deploy-host> 'docker pull <registry>/<namespace>/ntu-shower:<tag>'
-
-# ③ 本地：同步编排文件（deploy 资产唯一事实源；协议 schema 随镜像走，不再单独同步）
-scp compose.yaml <deploy-host>:/opt/ntu-shower/compose.yaml
-
-# ④ 服务器：切换。停旧容器与拉起新容器之间是唯一的停机窗口（秒级）。
-#    NTU_SHOWER_TAG 必填（compose 拒绝空值）。
-ssh <deploy-user>@<deploy-host> 'cd /opt/ntu-shower && NTU_SHOWER_TAG=<tag> docker compose up -d'
-
-# ⑤ 服务器：验证。healthz 的 version 字段证明目标版本生效（不止在运行）；
-#    设备重连看容器日志的 "WebSocket /gateway/device [accepted]"——设备断电时段切机器的，
-#    次日 10:55 上电后自行回连，以日志出现 accepted 为准补一次部署后验证。
-ssh <deploy-user>@<deploy-host> 'curl -fsS http://127.0.0.1:8110/healthz; echo; docker ps --filter name=ntu-shower --format "{{.Status}}"'
-ssh <deploy-user>@<deploy-host> 'docker logs ntu-shower 2>&1 | tail -20'
+# 按当前发布重建容器（env 变更后）
+ssh root@ryanliu.cn '/usr/local/bin/deploy.sh ntu-shower redeploy'
 ```
 
-### nginx（旧服务器，切换后删除）
-
-新服务器的入口由 `infra` 仓库的 Caddy 管理，不使用本仓库的 nginx。以下步骤仅用于旧服务器。
+部署后验证：
 
 ```bash
-# 1. 仓库事实源 → 真实值（占位符 <public-domain>/<deploy-host> 填服务器实值），scp 到 /tmp
-# 2. 备份现网配置——必须落在 sites-enabled 之外（include 通配会把备份一并加载）
-ssh <deploy-user>@<deploy-host> "mkdir -p /var/backups/manual/nginx && cp /etc/nginx/sites-enabled/<public-domain>.conf /var/backups/manual/nginx/conf.bak-$(date +%Y%m%d)"
-# 3. 替换 + 语法测试 + 重载
-ssh <deploy-user>@<deploy-host> "cp /tmp/ntu-conf-new.conf /etc/nginx/sites-enabled/<public-domain>.conf && nginx -t && (systemctl reload nginx || systemctl restart nginx)"
+# healthz 的 version 字段证明目标版本生效（不止在运行）
+curl -fsS https://ntu-shower.ryanliu.cn/healthz
+ssh root@ryanliu.cn 'docker ps --filter name=ntu-shower --format "{{.Names}}\t{{.Status}}"'
+ssh root@ryanliu.cn 'journalctl CONTAINER_NAME=ntu-shower-ntu-shower-1 -n 20 --no-pager'
 ```
 
-**生效必须用行为探针证明**，`nginx -t` 通过与 reload 退出码都不构成证据——本机曾出现
-reload 与直接 HUP 均返回成功、worker 进程却未更换的静默失效（2026-11-17 实证，改
-`systemctl restart` 解决，原因未明）：
-
-```bash
-ssh <deploy-user>@<deploy-host> "ps -o pid,lstart -C nginx --no-headers"   # worker 启动时间应为刚才
-# 限速变更：洪泛探针对照 burst 数字（如登录 1r/s burst=5 + 12 并发 = 6 放行 6 拒绝）
-```
-
-失败回滚：把备份 `cp` 回原位并 `systemctl restart nginx`。
-
-部署要点：
-
-- 镜像 tag 由 `NTU_SHOWER_TAG` 注入，**禁止写死 latest**；回滚 = 重新 `up -d` 指向上一个 sha tag。
-- `location /` 与 `location /gateway/` 都必须带 WebSocket 升级头；`proxy_read_timeout 3600s`——
-  设备网关与实时推送是长连接。
-- `limit_req_zone` 的 zone 名 `api` 与其它站点共用 http 上下文，不得与其它站点重名。
-- `.env`（生产配置）只在服务器上（`/etc/ntu-shower/ntu-shower.env`，600），不入仓库。
+- 重建窗口内设备会自动回连；断电时段的设备在上电后回连，以日志出现
+  `WebSocket /gateway/device` 为准。
+- `migrate` 失败时业务容器不会拉起，失败日志在 `ntu-shower-migrate-1` 容器。
 
 ## 数据库迁移
 
@@ -167,57 +126,31 @@ alembic upgrade head && alembic check
   （`DATABASE_URL=sqlite:///<副本>` 后 `alembic upgrade head`），起一次应用冒烟并核对关键读数；
   生产由 `migrate` 服务执行 `upgrade head`。
 - **历史重算**：原始帧不落库，派生层是唯一记录——规则口径变更无法对既有历史重算
-  （ADR-0003 后记）。更早的历史在 backups 的旧系统原始库里；v1→v2 切换期的重放与
+  （ADR-0003 后记）。更早的历史在备份的旧系统原始库里；v1→v2 切换期的重放与
   核对工具已随旧持久化层一并移除（git 历史可查）。
 - **验证记录**：2026-11-09 实测空库 `alembic upgrade head` 建出全部表、`alembic check` 无差异；
   2026-10-04 历史导入演练 36168 帧 → 会话 5625 / 段 9676，越界检查全 0。两条由
   `test_migrations.py` 常驻看守。
 
 生产排障（migrate 失败、业务容器未启动时）：`docker logs ntu-shower-migrate-1` 看失败
-原因；修复后重新 `NTU_SHOWER_TAG=<tag> docker compose up -d`。回滚 = 换回旧镜像 tag +
-恢复备份库（见「备份与恢复」）；迁移不设旧库兼容脚本——零兼容策略下回滚即恢复备份。
-
-**回滚**（部署后发现问题时，回滚到上一个镜像 tag——一条命令，秒级）：
-
-```bash
-ssh <deploy-user>@<deploy-host> 'cd /opt/ntu-shower && NTU_SHOWER_TAG=<上一个tag> docker compose up -d'
-```
-
-### 应急回滚（venv+systemd 旧形态）
-
-该形态已退役（2026-11-12）：`ntu-shower.service` 单元与 `/opt/ntu-shower/server` 旧 venv
-已删除，回滚只有「指回上一个 sha tag」一条路（见上节）。若 ACR 与 GHCR 同时不可达，
-等待镜像源恢复，不再保留本地旧形态后路。
+原因；修复后重新发布。回滚 = `deploy.sh ntu-shower rollback` 并恢复备份库（见「备份与恢复」）；
+迁移不设旧库兼容脚本——零兼容策略下回滚即恢复备份。
 
 ### 注意事项
 
 - 运行时由镜像锁定（`python:3.15.3-slim-bookworm`），CI 测的就是同一份依赖集；"本地通过不代表生产通过"
   的旧预检教训由镜像同一性天然解决（历史教训：3.10 时代 `typing.TypedDict` 被
   pydantic 拒绝，本地全绿线上即崩——那正是当年的 `deploy.sh` 预检存在的理由）。
-- 打包与依赖安装不再存在：依赖变更走 pyproject.toml + uv.lock → CI 镜像 → pull。
-- 配置（nginx / compose / backup）的唯一事实来源是 `deploy/` 与顶层 `compose.yaml`，
-  **不要在服务器上直接改**；改法与同步命令见本文「部署资产」与「nginx（旧服务器，切换后删除）」。
-- 数据库备份由 compose 的 `litestream` sidecar 实时复制 WAL（读 `/var/lib/ntu-shower`，与业务容器同宿主路径）。
+- 打包与依赖安装不再存在：依赖变更走 pyproject.toml + uv.lock → CI 镜像 → 发布。
+- 配置的唯一事实来源是仓库的 `compose.yaml` 与 `infra` 的加密配置；**不要在服务器上直接改**。
+- 数据库备份由 `infra` 的主机任务生成快照并上传 R2，应用容器不参与备份。
 
-### v2 切换后的运行形态（已落地）
-
-这台机器由 nginx 反代 8110（顶层单服务 `compose.yaml`），切换不动 nginx。v2 数据层已是唯一通路：
+### v2 运行形态
 
 - 凭据校验在 `accept()` 之后，无效凭据以 RFC 6455 1008 关闭帧拒绝；设备端收到 1008 清凭据后走 claim 自注册换真凭据（决策见 `docs/adr/`）
-- `DEVICE_ENROLL_TOKEN` 在 `/etc/ntu-shower/ntu-shower.env`，值与 APK 构建期的 `deviceEnrollToken` 一致；留空即注册通道关闭，装了 APK 的设备会收到 401
+- `DEVICE_ENROLL_TOKEN` 在 `/opt/ntu-shower/.env`，值与 APK 构建期的 `deviceEnrollToken` 一致；留空即注册通道关闭，装了 APK 的设备会收到 401
 - 管理台以账号口令认证（`POST /api/v1/auth/login` 下发签名会话 Cookie）或 Bearer 密钥访问 API；密钥在管理台用户页签发（`ntushower_` 前缀），服务端只存哈希，明文不入库不入档
 - OTA 只保留稳定回滚点与当前版本；带缺陷的过渡版按 `DELETE /api/v1/ota/releases/{version}` 下架，发布记录与 APK 文件一起删
-
-### 应急回滚到 v1（切换窗口留存的资产）
-
-资产齐备：v1 镜像 tag `sha-c023aeb`（切换前最后构建，2026-11-09 02:09）、v1 库一致性备份（`/var/backups/manual/ntu-shower/cutover-*/`）、切换前的 `.env` 副本（`/var/backups/manual/ntu-shower/ntu-shower.env.pre-cutover`）。回滚顺序：
-
-1. `NTU_SHOWER_TAG=<v1-tag> docker compose down`
-2. 用 v1 库备份覆盖 `/var/lib/ntu-shower/ntu-shower.db`，清掉 `-wal` / `-shm` 残留
-3. 恢复 `ntu-shower.env.pre-cutover`
-4. `NTU_SHOWER_TAG=<v1-tag> docker compose up -d`，以 `healthz` 的 version 字段确认目标版本生效
-
-回滚等于接受 v1 行为，恢复 v2 后应尽快切回。
 
 ### 语音播报前置（voice，启用时一次性）
 
@@ -229,7 +162,8 @@ ssh <deploy-user>@<deploy-host> 'cd /opt/ntu-shower && NTU_SHOWER_TAG=<上一个
 # 本机把任意音频转成合格素材（服务端会校验采样率/声道/时长/体积）
 ffmpeg -i in.wav -ac 1 -ar 44100 -b:a 128k out.mp3
 # 就绪状态与数字素材齐备性走接口看
-ssh <deploy-user>@<deploy-host> 'curl -sS -H "Authorization: Bearer <ntushower_密钥>" http://127.0.0.1:8110/api/v1/voice/status'
+curl -sS -H "Authorization: Bearer <ntushower_密钥>" \
+  https://ntu-shower.ryanliu.cn/api/v1/voice/status
 ```
 
 `digits` 列出已标记的 0–9 数字素材，含数字变量的规则要求 0–9 齐全。素材文件在
@@ -239,20 +173,22 @@ ssh <deploy-user>@<deploy-host> 'curl -sS -H "Authorization: Bearer <ntushower_�
 
 ## 备份与恢复
 
-> 当前生产备份由 `infra` 的 `backup.timer` 统一生成 SQLite 快照并上传 R2；以下 LiteStream
-> 小节仅适用于旧服务器，过渡期保留。
+备份由 `infra` 统一管理，运行在主机层；应用仓库不包含备份配置。
 
-### 数据库备份（LiteStream）
-
-compose 的 `litestream` sidecar 实时复制 WAL 到 `/var/backups/ntu-shower/litestream`
-（配置 `deploy/litestream.yml`），持续提供可恢复副本。副本文件含学号、凭证与审计原文，
-目录权限 700；加密取舍见 ADR-0018。
-
-查看与恢复：
+- `backup.timer` 每日 05:00 生成 SQLite 一致性快照，`PRAGMA integrity_check` 通过后以 zstd 压缩，上传到
+  `r2:ryanliu-backup/ntu-shower/snapshots/backup-<UTC>.db.zst`，保留 7 天，本机不留副本。
+- 最近一次实测（2026-12-14 05:00）：快照压缩后 25,798,434 字节，快照、上传与裁剪共 96 秒。
+- 恢复：从 R2 取对应快照，`zstd -d` 解压并执行 `PRAGMA integrity_check`，替换
+  `/opt/ntu-shower/data/ntu-shower.db` 并删除同目录 `-wal`/`-shm`，再用
+  `deploy.sh ntu-shower redeploy` 重建容器，以 `/healthz` 的 version 与业务读数确认。
+  保留期、凭证与 rclone 用法见 `infra` 仓库 README 的「数据库备份」。
 
 ```bash
-ssh <deploy-user>@<deploy-host> "docker exec ntu-shower-litestream litestream replicas -config /etc/ntu-shower/litestream.yml"
-ssh <deploy-user>@<deploy-host> "docker run --rm -v /var/lib/ntu-shower:/var/lib/ntu-shower -v /var/backups/ntu-shower/litestream:/var/backups/ntu-shower/litestream litestream/litestream:0.3 restore -o /var/lib/ntu-shower/ntu-shower.db file:///var/backups/ntu-shower/litestream"
+# 备份状态与最近一次执行
+ssh root@ryanliu.cn 'systemctl status backup.timer --no-pager'
+ssh root@ryanliu.cn 'journalctl -u backup.service -n 40 --no-pager'
+# 立即执行一次
+ssh root@ryanliu.cn 'systemctl start backup.service'
 ```
 
 ### keystore（不做自动滚动）
@@ -260,14 +196,13 @@ ssh <deploy-user>@<deploy-host> "docker run --rm -v /var/lib/ntu-shower:/var/lib
 keystore 是**全系统唯一长期绑定物件**：丢失意味着所有在网设备都必须物理接触、卸载重装。
 它体积小且不变，因此采用人工副本 + 指纹校验，而不是自动滚动（滚动反而增加误删风险）。
 
-```bash
-# 备份到服务器（异地于开发机）
-scp android/ntu-shower.keystore <deploy-host>:/var/backups/manual/ntu-shower/
-ssh <deploy-user>@<deploy-host> 'chmod 600 /var/backups/manual/ntu-shower/ntu-shower.keystore'
+keystore 副本保存在密码管理器与离机介质；服务器侧副本按下表放在
+`/var/backups/manual/ntu-shower/ntu-shower.keystore`（600），该目录不存在时先建立再放入。
 
+```bash
 # 校验两侧一致（指纹必须相同）
 Get-FileHash android/ntu-shower.keystore -Algorithm SHA256    # 本地
-ssh <deploy-user>@<deploy-host> 'sha256sum /var/backups/manual/ntu-shower/ntu-shower.keystore'
+ssh root@ryanliu.cn 'sha256sum /var/backups/manual/ntu-shower/ntu-shower.keystore'
 ```
 
 keystore 的可用性验证：从备份副本执行 `gradlew assembleRelease` 能签名成功
@@ -275,33 +210,8 @@ keystore 的可用性验证：从备份副本执行 `gradlew assembleRelease` �
 
 ### 恢复演练
 
-脚本时代（VACUUM INTO + gzip）演练记录：2026-09-30 执行，`integrity_check` 返回 `ok`。
-
-LiteStream 副本演练（**本地 Docker** 恢复，不碰生产机——副本目录只读拉回本地）：
-
-```bash
-# ① 副本拉回本地；Git Bash 下 docker 参数里的容器路径需 MSYS_NO_PATHCONV=1
-scp -r <deploy-host>:/var/backups/ntu-shower/litestream <本地临时目录>/litestream
-# ② 本地 litestream.yml：dbs[].path 与生产同形，replica path 指向挂载点 /replica
-docker run --rm \
-  -v <本地临时目录>/litestream:/replica:ro \
-  -v <本地临时目录>/out:/out \
-  -v <本地临时目录>/litestream.yml:/etc/litestream.yml:ro \
-  litestream/litestream@sha256:c5a1e1b01916b3a110f6600820ef176d048d9b9c2411ef0a680de0caa68934a5 \
-  restore -config /etc/litestream.yml -o /out/ntu-shower.db /var/lib/ntu-shower/ntu-shower.db
-# ③ 校验：integrity_check、行数与生产只读比对、alembic upgrade head 幂等
-# ④ 终验：0.7.0 真镜像以生产同款姿势（user 997 / read_only / cap_drop ALL）起服打 healthz。
-#    注意：Windows bind mount 上 SQLite WAL 无法建 -shm，须先把库拷入 named volume 再起服。
-```
-
-**验证记录**：
-
-- 2026-11-12：restore + `integrity_check` ok（25 张表）。
-- 2026-11-14：全链路——restore 至 WAL index 2186，`integrity_check` ok，22 张业务表行数
-  与生产只读参照**逐表一致**（零丢失），`alembic upgrade head` 幂等通过，
-  0.7.0 镜像在生产安全约束下起服 `healthz` ok。
-
-**该步骤此后按季度重复**；任一次失败都说明备份链路已坏，须在下一轮之前修好。
+备份与恢复链路按季度演练；演练在本地副本或临时目录进行，不在生产机上跑。任一次失败都说明
+备份链路已坏，须在下一轮之前修好。
 
 ## 故障处置
 
@@ -315,15 +225,12 @@ docker run --rm \
 
 ```bash
 # 诊断：发布记录与安装确认
-ssh <deploy-user>@<deploy-host> 'docker exec ntu-shower python - <<PY
-import sqlite3
-con = sqlite3.connect("/var/lib/ntu-shower/ntu-shower.db")
-print("release:", con.execute("SELECT version, version_code, force, target FROM ota_releases").fetchall())
-print("install:", con.execute("SELECT * FROM ota_release_installs").fetchall())
-PY'
+curl -s -H "Authorization: Bearer <ntushower_密钥>" \
+  "https://ntu-shower.ryanliu.cn/api/v1/ota/installs?limit=50"
 
 # 止损：下架该发布（最直接）
-curl -X DELETE -H "Authorization: Bearer <ntushower_密钥>" http://127.0.0.1:8110/api/v1/ota/releases/<版本>
+curl -X DELETE -H "Authorization: Bearer <ntushower_密钥>" \
+  https://ntu-shower.ryanliu.cn/api/v1/ota/releases/<版本>
 ```
 
 **预防**：`mark_installed_upto` 已在设备 hello 时调用（且早于 `latest_for`），
@@ -332,12 +239,13 @@ curl -X DELETE -H "Authorization: Bearer <ntushower_密钥>" http://127.0.0.1:81
 ### 服务起不来
 
 ```bash
-ssh <deploy-user>@<deploy-host> 'docker ps -a --filter name=ntu-shower --format "{{.Status}}"; docker logs ntu-shower --tail 40'
+ssh root@ryanliu.cn 'docker ps -a --filter name=ntu-shower --format "{{.Names}}\t{{.Status}}"'
+ssh root@ryanliu.cn 'journalctl CONTAINER_NAME=ntu-shower-ntu-shower-1 -n 40 --no-pager'
 ```
 
-- 容器反复重启（Restarting）→ 看日志首屏的异常栈；启动即崩的代码问题按部署章节回滚到
-  上一镜像 tag。镜像与 CI 测的是同一份依赖集，`PydanticUserError` / `ImportError` 这类
-  解释器版本错配在当前形态下应已绝迹——真出现说明镜像构建与 CI 不一致，先查 tag 推错没有。
+- 容器反复重启（Restarting）→ 看日志首屏的异常栈；启动即崩的代码问题按「部署」回滚到
+  上一发布。镜像与 CI 测的是同一份依赖集，`PydanticUserError` / `ImportError` 这类
+  解释器版本错配在当前形态下应已绝迹——真出现说明镜像构建与 CI 不一致，先查发布记录里的 digest。
 
 ### 设备能力集（capabilities）
 
@@ -345,17 +253,38 @@ ssh <deploy-user>@<deploy-host> 'docker ps -a --filter name=ntu-shower --format 
 **排查**：若某命令被拒且 `reason_code=device.unsupported_action`，先看设备声明里有没有它：
 
 ```bash
-ssh <deploy-user>@<deploy-host> 'curl -s -H "Authorization: Bearer <ntushower_密钥>" http://127.0.0.1:8110/api/v1/devices/runtime | python3 -m json.tool'
+curl -s -H "Authorization: Bearer <ntushower_密钥>" \
+  https://ntu-shower.ryanliu.cn/api/v1/devices/runtime | python3 -m json.tool
 ```
 
 ### 设备离线
 
 ```bash
-ssh <deploy-user>@<deploy-host> 'curl -s -H "Authorization: Bearer <ntushower_密钥>" http://127.0.0.1:8110/api/v1/devices/runtime'
+curl -s -H "Authorization: Bearer <ntushower_密钥>" \
+  https://ntu-shower.ryanliu.cn/api/v1/devices/runtime
 ```
 
 注意 `online` 字段是**最后一次上报值**，与内存中的活动连接分开判断；
-以日志中是否有该设备的 `WebSocket /gateway/device [accepted]` 为准。
+以日志中是否有该设备的 `WebSocket /gateway/device` 为准。
+
+### 自动化报 `device.home_unreachable`
+
+设备端 15 秒内没能回到浴室 App 首页，服务端记录该原因码。常见成因：
+浴室 App 进程已被系统结束，而拉起仍走只读的主界面入口（`am start` 返回成功但界面不出现）。
+
+0.8.23 起拉起前先探测主进程：进程不存在或免费名单待生效时走 LAUNCHER 完整入口。
+仍有该原因码时，按以下顺序看：
+
+```bash
+# 进程是否存在（NAME 列严格等于包名才算主进程）
+POST /api/v1/devices/<id>/exec  {"command": "/system/bin/ps"}
+
+# 界面停在哪（节点树里有没有 gv_sprinkler）
+POST /api/v1/devices/<id>/ui-dump
+
+# 设备端是否记了退出与拉起
+POST /api/v1/devices/<id>/exec  {"command": "/system/bin/logcat -d -s A11yService"}
+```
 
 ### 语音播报不响
 
@@ -390,15 +319,18 @@ ssh <deploy-user>@<deploy-host> 'curl -s -H "Authorization: Bearer <ntushower_�
 
 ```bash
 # 打开（设备侧会 root 开启 adbd）
-curl -X POST -H "Authorization: Bearer <ntushower_密钥>" http://127.0.0.1:8110/api/v1/devices/<id>/bridge/open
+curl -X POST -H "Authorization: Bearer <ntushower_密钥>" \
+  https://ntu-shower.ryanliu.cn/api/v1/devices/<id>/bridge/open
 # 本地隧道 + adb
-ssh -N -L 15555:127.0.0.1:15555 <deploy-user>@<deploy-host> &
+ssh -N -L 15555:127.0.0.1:15555 root@ryanliu.cn &
 adb connect 127.0.0.1:15555 && adb devices
 
 # 查看状态：含 expires_in_s（距寿命到点还有多久）
-curl -s -H "Authorization: Bearer <ntushower_密钥>" http://127.0.0.1:8110/api/v1/devices/<id>/bridge
+curl -s -H "Authorization: Bearer <ntushower_密钥>" \
+  https://ntu-shower.ryanliu.cn/api/v1/devices/<id>/bridge
 # 用毕关闭
-curl -X POST -H "Authorization: Bearer <ntushower_密钥>" http://127.0.0.1:8110/api/v1/devices/<id>/bridge/close
+curl -X POST -H "Authorization: Bearer <ntushower_密钥>" \
+  https://ntu-shower.ryanliu.cn/api/v1/devices/<id>/bridge/close
 ```
 
 两个上限都是服务端常量（`BRIDGE_PAIR_TIMEOUT_S`——点开桥后建隧道的最长时间，30 秒；
@@ -453,9 +385,9 @@ curl -X POST -H "Authorization: Bearer <ntushower_密钥>" http://127.0.0.1:8110
 
 | 任务 | 命令 |
 |---|---|
-| 服务状态 | `ssh <deploy-user>@<deploy-host> 'docker ps --filter name=ntu-shower'` |
-| 实时日志 | `ssh <deploy-user>@<deploy-host> 'docker logs -f ntu-shower'` |
-| 备份列表 | `ls -lh /var/backups/ntu-shower/` |
+| 服务状态 | `ssh root@ryanliu.cn 'docker ps --filter name=ntu-shower'` |
+| 实时日志 | `ssh root@ryanliu.cn 'journalctl CONTAINER_NAME=ntu-shower-ntu-shower-1 -f'` |
+| 备份状态 | `ssh root@ryanliu.cn 'systemctl status backup.timer --no-pager'` |
 | 抓设备画面 | `POST /api/v1/devices/<id>/capture`（返回 `data.image_base64`） |
 | 远程执行 shell | `POST /api/v1/devices/<id>/exec`，body `{"command": "..."}` |
 | 修改设备端时间 | `POST /api/v1/devices/<id>/clock/set`，body `{"datetime": "YYYY-MM-DD HH:MM:SS"}`（设备本地墙钟） |

@@ -179,7 +179,7 @@ android/          设备端 APK（Kotlin，API 19）
 server/           服务端、测试、网页端与仓库级工具
 protocol/schema/  协议消息的 JSON Schema
 docs/             架构、运行手册、现场依据与决策记录
-deploy/           部署资产唯一事实来源（nginx、备份、发布）
+deploy/           本地发布工具（APK 上传 OTA）
 ```
 
 ## 安全

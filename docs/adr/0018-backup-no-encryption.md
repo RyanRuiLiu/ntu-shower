@@ -11,7 +11,7 @@
 
 ## 决策
 
-备份维持明文（决策本体不变）。机制后记 2026-11-14：脚本时代的 `VACUUM INTO` + 滚动保留 14 份已由 LiteStream sidecar（文件副本，`compose.yaml`）替代，副本目录 `/var/backups/ntu-shower/litestream`；明文例外与依据见 `docs/architecture.md` 的安全章节。
+备份维持明文（决策本体不变）。机制后记 2026-12-14：备份改由 `infra` 的主机任务每日生成 SQLite 一致性快照、zstd 压缩后上传 R2，保留 7 天，本机不留副本；明文例外与依据见 `docs/architecture.md` 的安全章节。
 
 ## 备选方案
 
@@ -26,6 +26,6 @@
 
 ## 验证
 
-`ls -ld /var/backups/ntu-shower` 为 700/root；本例外按 `AGENTS.md` 的例外规则不是永久豁免，复核条件即上列三条风险。
+`infra` 的备份桶使用仅能访问该桶的独立令牌；本例外按 `AGENTS.md` 的例外规则不是永久豁免，复核条件即上列三条风险。
 
 ---
