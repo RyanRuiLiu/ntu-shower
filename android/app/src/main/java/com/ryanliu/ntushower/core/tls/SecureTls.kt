@@ -28,7 +28,7 @@ import javax.net.ssl.X509TrustManager
  * 系统 TLS 栈（API 19）实测只有 CBC、无任何 AEAD，满足不了服务端纯 AEAD 要求；
  * Conscrypt 自带 BoringSSL，提供 TLS 1.2 的 GCM 与 CHACHA20。设备默认协议集是
  * TLS 1.0，[Tls12SocketFactory] 把每个套接字钉到 TLSv1.2。套件清单只声明 AEAD
- * 三件（与 nginx `ssl_ciphers` 逐字对齐），不声明 CBC——服务端也不接受 CBC。
+ * 三件（与服务端入口的 TLS 套件集合对齐），不声明 CBC——服务端也不接受 CBC。
  */
 class SecureTls(context: Context) {
 

@@ -176,7 +176,8 @@ class AuditMiddleware:
         duration_ms: int,
     ) -> None:
         query = (scope.get("query_string") or b"").decode("latin-1")
-        # 来源 IP：经 nginx 代理而来，真实地址在 X-Real-IP 里
+        # 来源 IP：uvicorn 按 FORWARDED_ALLOW_IPS 信任入口代理的 X-Forwarded-For 并重写
+        # scope['client']；入口显式设置 X-Real-IP 时优先取它
         client_ip = _scope_header(scope, "x-real-ip")
         if not client_ip:
             client = scope.get("client")

@@ -69,7 +69,7 @@ async def maybe_vacuum() -> None:
 
     VACUUM 重写整个库文件，需要独占——设备在线时的并发写入会撞 SQLITE_BUSY，
     所以以「零设备在线」为闸而不是按时刻硬编码。执行耗时与文件大小成正比
-    （600MB 级秒级完成）；litestream 随后自动跟一次全量快照，无需干预。
+    （600MB 级秒级完成）；快照由 `infra` 的每日备份任务生成，VACUUM 后的文件随下一次快照归档。
     """
     global _last_vacuum
     from app.core.connections import manager
