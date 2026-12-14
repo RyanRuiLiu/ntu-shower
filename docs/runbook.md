@@ -15,7 +15,7 @@
 | 配置 | `/opt/ntu-shower/.env`（由 SOPS 解密生成，600）；`compose.env` 提供 `IMAGE`（600） |
 | 数据目录 | `/opt/ntu-shower/data`（`ntu-shower.db`、`voice/`、`ota_releases/`；属主 33:33） |
 | 发布记录 | `/opt/infra/state/ntu-shower.json`（current/previous 的 SHA、镜像 digest 与时间） |
-| 备份 | `infra` 的 `backup.timer` 每日 05:00 生成 SQLite 快照，zstd 压缩后上传 R2 |
+| 备份 | `infra` 的 `backup.timer` 每日 05:00 生成 SQLite 转储并写入 restic 仓库 |
 
 应用不发布公网端口；只有调试桥段绑定在主机回环（`127.0.0.1:15555-15564`）。
 
@@ -175,13 +175,14 @@ curl -sS -H "Authorization: Bearer <ntushower_密钥>" \
 
 备份由 `infra` 统一管理，运行在主机层；应用仓库不包含备份配置。
 
-- `backup.timer` 每日 05:00 生成 SQLite 一致性快照，`PRAGMA integrity_check` 通过后以 zstd 压缩，上传到
-  `r2:ryanliu-backup/ntu-shower/snapshots/backup-<UTC>.db.zst`，保留 7 天，本机不留副本。
-- 最近一次实测（2026-12-14 05:00）：快照压缩后 25,798,434 字节，快照、上传与裁剪共 96 秒。
-- 恢复：从 R2 取对应快照，`zstd -d` 解压并执行 `PRAGMA integrity_check`，替换
-  `/opt/ntu-shower/data/ntu-shower.db` 并删除同目录 `-wal`/`-shm`，再用
-  `deploy.sh ntu-shower redeploy` 重建容器，以 `/healthz` 的 version 与业务读数确认。
-  保留期、凭证与 rclone 用法见 `infra` 仓库 README 的「数据库备份」。
+- `backup.timer` 每日 05:00 用 SQLite 在线备份 API 生成一致性副本，`PRAGMA integrity_check` 通过后写入
+  restic 仓库 `s3:<endpoint>/ryanliu-backup/restic/ntu-shower`（每项目一个仓库）。
+- 保留由 restic 策略执行：日备 7、周备 5、月备 12；每次运行 `forget`，周日 `prune`；每次 `check`，
+  周日 `check --read-data-subset=5%`。
+- 最近一次实测（2026-12-14）：转储 171 MiB，有父快照时备份 15 秒；恢复 37 秒，`PRAGMA integrity_check` 为 ok。
+- 恢复：取出最新快照并校验，替换 `/opt/ntu-shower/data/ntu-shower.db` 与其 `-wal`/`-shm`，再执行
+  `deploy.sh ntu-shower redeploy`，以 `/healthz` 的 version 与业务读数确认。保留期与凭证见 `infra`
+  仓库 README 的「数据库备份」。
 
 ```bash
 # 备份状态与最近一次执行
@@ -189,6 +190,11 @@ ssh root@ryanliu.cn 'systemctl status backup.timer --no-pager'
 ssh root@ryanliu.cn 'journalctl -u backup.service -n 40 --no-pager'
 # 立即执行一次
 ssh root@ryanliu.cn 'systemctl start backup.service'
+# 恢复到临时目录并校验
+ssh root@ryanliu.cn 'set -a; . /opt/infra/backup/backup.env; set +a; \
+  RESTIC_REPOSITORY="${RESTIC_REPOSITORY_BASE%/}/ntu-shower" restic --insecure-no-password \
+  restore latest --target /tmp/restore; \
+  sqlite3 /tmp/restore/var/lib/backup/ntu-shower.db "PRAGMA integrity_check;"'
 ```
 
 ### keystore（不做自动滚动）
