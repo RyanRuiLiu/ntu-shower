@@ -24,6 +24,7 @@ import com.ryanliu.ntushower.core.threading.MainThread
 import com.ryanliu.ntushower.features.automation.BathAppPage
 import com.ryanliu.ntushower.features.automation.ContentEvent
 import com.ryanliu.ntushower.features.maintenance.BathAppGuard
+import com.ryanliu.ntushower.features.maintenance.BathLaunchPolicy
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -233,15 +234,24 @@ class A11yService :
     /**
      * 把浴室 App 拉到前台。
      *
-     * 默认走**主界面**（快通路）：它不做网络初始化，真机 1~3 秒就位，而且重建 Activity 会
-     * 把导航栏那组 `SYSTEM_UI_FLAG_*` 重设一遍。为什么不直接 `startActivity`、为什么要经
-     * root shell，见 [launchBathMainActivity]。
+     * 进程存活且无待生效名单时走**主界面**（快通路）：它不做网络初始化，真机 1~3 秒就位，
+     * 而且重建 Activity 会把导航栏那组 `SYSTEM_UI_FLAG_*` 重设一遍。为什么不直接
+     * `startActivity`、为什么要经 root shell，见 [launchBathMainActivity]。
      *
-     * 免费名单有改动待生效时改走完整通路：名单只在启动时读一次，走主界面不做初始化，
-     * 名单的更新就失去意义（见 [A11yRuntime.bathFullLaunchPending]）。
+     * 进程已死或免费名单有改动待生效时走完整通路：前者的主界面入口依赖已初始化的进程，
+     * `am start` 会返回成功但界面不出现；后者只在启动时读一次名单（见
+     * [A11yRuntime.bathFullLaunchPending]）。
      */
     override fun launchBathApp(): Boolean {
-        if (!A11yRuntime.bathFullLaunchPending) return launchBathMainActivity()
+        val probe = RootShell.control.exec("/system/bin/ps")
+        if (probe.exitCode != 0) {
+            Log.e(TAG, "probe bath app process failed: ${probe.output}")
+            return false
+        }
+        val processAlive = BathLaunchPolicy.isMainProcessRunning(probe.output, AppConfig.BATH_APP_PACKAGE)
+        if (!BathLaunchPolicy.useFullLaunch(processAlive, A11yRuntime.bathFullLaunchPending)) {
+            return launchBathMainActivity()
+        }
         // 清除放在成功之后：失败说明名单还没被读进去，标志要留着等下次拉起再试
         val launched = launchBathAppFull()
         if (launched) A11yRuntime.bathFullLaunchPending = false
@@ -251,7 +261,7 @@ class A11yService :
     /**
      * 完整启动浴室 App：走 LAUNCHER 入口，会重新下载参数并重读免费名单。
      *
-     * 代价是联网超时（见 [launchBathApp]），所以只在名单待生效时用。不走
+     * 代价是联网超时（见 [launchBathApp]），所以只在冷启动或名单待生效时用。不走
      * [com.ryanliu.ntushower.features.maintenance.BathAppRestart]：那条路要 `force-stop`，
      * 会中断进行中的会话。
      */

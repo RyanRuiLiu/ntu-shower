@@ -38,13 +38,13 @@ interface A11yNodeSource {
     /**
      * 把浴室 App 拉到前台。
      *
-     * 走的是它的**主界面**：不做网络初始化，真机 1~3 秒就位，而且重建 Activity 会把导航栏
-     * 那组 `SYSTEM_UI_FLAG_*` 重设一遍——浴室 App 只在 `onCreate` 设它，所以重建正是恢复
+     * 走主界面时不做网络初始化，真机 1~3 秒就位，而且重建 Activity 会把导航栏那组
+     * `SYSTEM_UI_FLAG_*` 重设一遍——浴室 App 只在 `onCreate` 设它，所以重建正是恢复
      * "导航栏隐藏"的唯一通路。主界面未导出，拉起要经 root shell，见实现。
      *
-     * **唯一的例外是免费名单有改动待生效**：名单只在浴室 App 启动时读一次，那种情况必须走
-     * 完整通路（LAUNCHER 入口）。由实现按 `A11yRuntime.bathFullLaunchPending` 自行选择，
-     * 调用方不必知道。
+     * 进程不存在时主界面入口起不来（`am start` 返回成功但没有界面），必须走完整通路
+     * （LAUNCHER 入口）；免费名单有改动待生效时同样如此，因为名单只在启动时读取。
+     * 由实现按进程状态与 `A11yRuntime.bathFullLaunchPending` 选择，调用方不必知道。
      */
     fun launchBathApp(): Boolean
 
