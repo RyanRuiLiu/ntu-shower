@@ -15,6 +15,7 @@ JobRun 的 session_id 外键指向 door_sessions（字符串表名，不需要 i
 from __future__ import annotations
 
 import json
+from collections.abc import Collection
 from datetime import datetime
 from typing import Any
 
@@ -234,28 +235,46 @@ def record_job_run(
         )
 
 
+def _job_run_view(row: JobRun) -> JobRunView:
+    """模型行 → 视图字典。构造只此一处，读方不各自抄字段。"""
+    return {
+        "id": int(row.id),
+        "occurred_at": format_rfc3339(row.occurred_at),
+        "device_id": row.device_id,
+        "door_no": row.door_no,
+        "session_id": row.session_id,
+        "cert_no": row.cert_no,
+        "job": row.job,
+        "action": row.action,
+        "outcome": str(row.outcome),
+        "reason": row.reason,
+        "threshold_s": row.threshold_s,
+    }
+
+
 def list_job_runs(session: Session, device_id: str | None = None, limit: int = 50) -> list[JobRunView]:
     statement = select(JobRun).order_by(JobRun.id.desc()).limit(limit)
     if device_id:
         statement = statement.where(JobRun.device_id == device_id)
-    records: list[JobRunView] = []
-    for row in session.scalars(statement).all():
-        records.append(
-            {
-                "id": int(row.id),
-                "occurred_at": format_rfc3339(row.occurred_at),
-                "device_id": row.device_id,
-                "door_no": row.door_no,
-                "session_id": row.session_id,
-                "cert_no": row.cert_no,
-                "job": row.job,
-                "action": row.action,
-                "outcome": str(row.outcome),
-                "reason": row.reason,
-                "threshold_s": row.threshold_s,
-            }
-        )
-    return records
+    return [_job_run_view(row) for row in session.scalars(statement).all()]
+
+
+def list_window_job_runs(
+    session: Session,
+    jobs: Collection[str],
+    since: datetime,
+    device_id: str | None = None,
+) -> list[JobRunView]:
+    """按功能集合与时刻窗取行（id 升序），供续期意图派生重放。
+
+    意图的真相是 job_runs 本身（`settled` 行即"结算已成功、等门空补分配"的登记），
+    派生按窗口重放这些行。`device_id` 缺省取全部设备：对账轮不按设备枚举，
+    一次取回后按设备分组。
+    """
+    statement = select(JobRun).where(JobRun.job.in_(jobs), JobRun.occurred_at >= since).order_by(JobRun.id.asc())
+    if device_id:
+        statement = statement.where(JobRun.device_id == device_id)
+    return [_job_run_view(row) for row in session.scalars(statement).all()]
 
 
 def count_pending(session: Session) -> int:

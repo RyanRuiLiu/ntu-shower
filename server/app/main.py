@@ -65,6 +65,7 @@ from app.modules.bridge.routes import router as bridge_router
 from app.modules.config import notifier as config_notifier
 from app.modules.config.routes import admin_router as config_admin_router
 from app.modules.device import push as devices_push
+from app.modules.device import service as devices_service
 from app.modules.device.routes import admin_router as devices_admin_router
 from app.modules.device.routes import device_history_router as devices_device_history_router
 from app.modules.device.routes import device_read_router as devices_device_read_router
@@ -161,12 +162,18 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
             session.execute(text("SELECT 1"))
         # 间隔任务统一装配：各模块只提供「一轮做什么」，生命周期集中在这一个对象上。
         background.interval("power", power_service.TICK_INTERVAL_S, power_service.tick_once)
+        background.interval(
+            "sessions-reconcile", sessions_scheduler.RECONCILE_INTERVAL_S, sessions_scheduler.reconcile_once
+        )
         background.interval("status-line", status_line_service.PUSH_INTERVAL_S, status_line_service.tick)
         background.interval("audit-prune", retention.PRUNE_INTERVAL_S, retention.prune_once)
         # 库维护：设备夜间关机后的静默窗口里归还滚动删除留下的空闲页（VACUUM）
         background.interval("maintenance", retention.VACUUM_INTERVAL_S, retention.maybe_vacuum)
         _abort_pending_commands()
         # 设备自动化执行器是会话/电源状态变更的唯一串行边界：先于所有后台任务启动。
+        # 续期阈值按设备取（[devices_service.device_caps] 从 facts 换算），上行合同
+        # 由组合根装配——未装配时调度器拒绝启动，不静默退回默认值。
+        sessions_scheduler.register_caps_provider(devices_service.device_caps)
         device_automation.start()
         power_service.start()
         background.start()

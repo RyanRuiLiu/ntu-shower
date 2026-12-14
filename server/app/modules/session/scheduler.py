@@ -35,11 +35,27 @@ hold/重分配/恢复与手动分配/结算共用这一条边界，任务在**�
 领域层拒了要分两类：门还被占着、他还有会话、他已经走了，都只是"现在还不该做"，留待办等
 下一帧（命令根本没下发，所以不是重试）；设备离线、通道积压那类才是真出问题，要人看见。
 
-## 单次执行
+## 意图、终局与对账
 
-每个会话每个功能**只动手一次**，失败不重试。这不只是取向问题：失败后重算出的到点还是
-同一刻，不记一笔就会自旋。记在 `_attempted` 里（键含设备——会话 id 是全库自增的），
-会话结束时清掉。
+续期是两步（结算 → 等门空闲 → 补分配），第二步由帧推动。但帧是**边沿**、不保证
+到达：设备只在状态迁移时上报，而"门在结算命令执行期间就空了"的那一帧，会落在
+意图登记之前——之后门一直空着、再无新帧，补分配就永远等不到触发（2026-12-14
+二楼 0052：结算成功，30 秒时限却直到 3 分钟后有帧才被判过期）。
+
+所以正确性不放在"下一帧一定会来"上，而放在三个事实上：
+
+- **意图即落库**：结算成功写下的 `settled` 行就是"等门空补分配"的意图登记——
+  它与结算成功是同一次 `_record`，不存在"意图晚于事实"的窗口，也天然持久
+  （`job_runs` 保留期 90 天，远大于任何时限）。
+- **双触发、每次现算**：帧到达与对账轮（[reconcile_once]，core/background 按
+  [RECONCILE_INTERVAL_S] 调）都从 `job_runs` 重放窗口内的行、重算哪些意图未闭环，
+  再把未闭环的交给领域层。重复入队由执行器的同 key 合并与领域层前置挡住。
+- **时限归时钟**：意图落库后 [ASSIGN_PENDING_TIMEOUT_S] 内没闭环就记
+  `assign-expired` 放弃——由对账轮判定，不依赖"有没有帧来判"。
+
+内存里的 `_attempted` 只剩一个职责：登记**本进程已动手**的（设备, 会话, 功能），
+挡住执行期与排队期的重复提交；跨进程的部分由 `job_runs` 派生补齐，重启不丢。
+`skipped`（到点复查未通过）不算动手——它发生在动手之前，定时器会重排。
 
 ## 判据只认命令结果
 
@@ -55,21 +71,24 @@ import asyncio
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Protocol
 
 from sqlalchemy.orm import Session
 
-from app.contracts import CommandOutcome, DeviceCaps, DoorState
+from app.contracts import CommandOutcome, DeviceCaps, DoorState, JobOutcome, JobRun
 from app.core import actions, device_automation, outcomes, problems
-from app.core.clock import now_rfc3339, shift_rfc3339
+from app.core.clock import now_rfc3339, parse_rfc3339, shift_rfc3339
 from app.core.logging import log_event
 from app.core.problems import ApiProblemError
+from app.db.base import utcnow
 from app.db.session import session_scope
 from app.modules.config import store as config_store
 from app.modules.config.schemas import ConfigPushNotice
 from app.modules.door import service as doors_service
 from app.modules.session import service as sessions_service
 from app.modules.session.policies import (
+    JOBS,
     JOBS_BY_KEY,
     Candidate,
     Trigger,
@@ -81,10 +100,30 @@ from app.modules.session.policies import (
 from app.modules.session.schemas import AssignRequest, SettleRequest
 from app.persistence import audit as audit_store
 
-#: 结算成功之后等"门变空闲"的那一帧，最多等这么久。没有它的话，设备离线几小时再上线，
-#: 第一帧会去执行一条陈旧的待分配——**给一个早已走掉的学生开一场会话**。
-#: 它是机制的时限、不是业务旋钮，所以是常量：能调的话，调大只会让那种错更容易发生。
+#: 结算成功（意图落库）到补分配闭环的时限（秒）。没有它的话，设备离线几小时再上线，
+#: 第一帧会去执行一条陈旧的意图——**给一个早已走掉的学生开一场会话**。它是机制的
+#: 时限、不是业务旋钮，所以是常量：能调的话，调大只会让那种错更容易发生。
 ASSIGN_PENDING_TIMEOUT_S = 30.0
+
+#: 对账轮间隔（秒）：时限的一半，"没有下一帧"场景下超时判定的误差上界。
+RECONCILE_INTERVAL_S = 15.0
+
+#: 意图派生回看 job_runs 的窗口（秒）。结算到补分配全链的物理上限远小于它
+#: （命令预算 60 秒 + 本时限），窗口取整小时只为把"重启后重建"也覆盖住；
+#: 保留期 90 天，窗口内的行必然都在。
+INTENT_WINDOW_S = 3600.0
+
+#: 二步功能：结算之后要补分配的。其余功能（自动结算）没有第二步，`settled` 即终点。
+_TWO_STEP_JOBS = frozenset(spec.key for spec in JOBS if spec.two_step)
+
+#: 闭环终局：意图登记后出现这些之一，就不再补分配——成功、失败或明确放弃都是终局。
+#: `skipped` 是到点复查未通过（没动手，定时器会重排）、`assign-waiting` 是命令在途
+#: （等下一帧确认），两者都不是终局。
+_INTENT_CLOSED = frozenset(JobOutcome) - {JobOutcome.SKIPPED, JobOutcome.ASSIGN_WAITING}
+
+#: 动手后终局（`_attempted` 派生口径）：出现即视为这个 (设备, 会话, 功能) 已动手。
+#: `skipped` 发生在动手之前，不算。
+_ATTEMPTED_OUTCOMES = frozenset(JobOutcome) - {JobOutcome.SKIPPED}
 
 #: 结算时服务端已经找不到"该学号占用中的喷头"（`problems.NO_OCCUPIED_DOOR`）。那正是"他已经
 #: 走了、或者他自己已经结过账了"，是正常收尾，不该刷告警。
@@ -178,24 +217,6 @@ class _AssignJob:
 
 
 @dataclass
-class _PendingAssign:
-    """结算成功、等门变空闲之后要补的那次分配。它在队列之外，由帧推动。"""
-
-    device_id: str
-    door_no: int
-    cert_no: str
-    password: str
-    job: str
-    session_id: int
-    threshold_s: int
-    expires_at: float
-
-    @property
-    def action(self) -> str:
-        return actions.SESSION_ASSIGN
-
-
-@dataclass
 class _Planned:
     """一个已排定的到点：定时器句柄连同它的计划一起放，读的人才知道"在等什么"。
 
@@ -225,12 +246,9 @@ class _DeviceWorker:
 
 _workers: dict[str, _DeviceWorker] = {}
 
-#: (设备, 喷头) → 待补的那一次分配。键含喷头，因为门是那个被释放的东西。
-_pending_assigns: dict[tuple[str, int], _PendingAssign] = {}
-
-#: (设备, 会话, 功能) → 已动手。每个会话每个功能只一次；会话结束时清掉。
-#: **键里必须带设备**：会话 id 是全库自增的，只按 (会话, 功能) 记，A 设备的帧会把
-#: B 设备的记录一起清掉。
+#: (设备, 会话, 功能) → 本进程已动手。挡住执行期与排队期的重复提交；跨进程的
+#: 部分由 `job_runs` 派生（[_attempted_keys]），重启不丢。**键里必须带设备**：
+#: 会话 id 是全库自增的，只按 (会话, 功能) 记，A 设备的帧会把 B 设备的记录一起清掉。
 _attempted: set[tuple[str, int, str]] = set()
 
 _running = False
@@ -314,11 +332,59 @@ def _snapshots(session: Session, device_id: str, caps: DeviceCaps) -> list[Candi
     return found
 
 
-def _plan(session: Session, device_id: str, caps: DeviceCaps) -> dict[int, tuple[float, Candidate, Trigger]]:
+def _attempted_keys(history: list[JobRun]) -> set[tuple[str, int, str]]:
+    """窗口内动过手的 (设备, 会话, 功能)。含上一进程留下的——重启不丢。"""
+    keys: set[tuple[str, int, str]] = set()
+    for row in history:
+        if JobOutcome(row["outcome"]) not in _ATTEMPTED_OUTCOMES:
+            continue
+        keys.add((row["device_id"] or "", row["session_id"] or 0, row["job"]))
+    return keys
+
+
+def _open_intents(history: list[JobRun]) -> list[JobRun]:
+    """未闭环的意图行：`settled` 之后没有出现过任何终局的。
+
+    按 id 升序重放：`settled` 登记意图，终局弹出，`skipped` 与 `assign-waiting`
+    既不登记也不闭合。同一 (设备, 会话, 功能) 只会有一轮——补分配建立的是新会话。
+    """
+    open_intents: dict[tuple[str, int, str], JobRun] = {}
+    for row in history:
+        outcome = JobOutcome(row["outcome"])
+        if outcome in (JobOutcome.SKIPPED, JobOutcome.ASSIGN_WAITING):
+            continue
+        key = (row["device_id"] or "", row["session_id"] or 0, row["job"])
+        if outcome is JobOutcome.SETTLED:
+            open_intents[key] = row
+        else:
+            open_intents.pop(key, None)
+    return list(open_intents.values())
+
+
+def _intent_job(row: JobRun) -> _AssignJob:
+    """意图行 → 补分配待办的审计字段。`password` 由执行方现查名单，这里不带。"""
+    return _AssignJob(
+        device_id=row["device_id"] or "",
+        door_no=row["door_no"] or 0,
+        cert_no=row["cert_no"] or "",
+        password="",
+        job=row["job"],
+        session_id=row["session_id"] or 0,
+        threshold_s=row["threshold_s"] or 0,
+    )
+
+
+def _plan(
+    session: Session,
+    device_id: str,
+    caps: DeviceCaps,
+    attempted: set[tuple[str, int, str]],
+) -> dict[int, tuple[float, Candidate, Trigger]]:
     """该设备每个喷头下一个到点：`door_no → (到点时刻, 候选, 触发)`。
 
     caps 是这台设备的浴室 App 参数上限（组合根注入的 [caps_for] 按设备取）：续期
-    阈值与串划断都随它。
+    阈值与串划断都随它。`attempted` 是"已动手"的全量（本进程的 [_attempted] 加
+    `job_runs` 派生的部分），命中的不再排。
     """
     config = config_store.effective(session, device_id)
     now = now_rfc3339()
@@ -327,7 +393,11 @@ def _plan(session: Session, device_id: str, caps: DeviceCaps) -> dict[int, tuple
         trigger = decide(candidate, config, now, caps)
         if trigger is None:
             continue
-        if (candidate.device_id, candidate.session_id, trigger.job) in _attempted:
+        if (candidate.device_id, candidate.session_id, trigger.job) in attempted or (
+            candidate.device_id,
+            candidate.session_id,
+            trigger.job,
+        ) in _attempted:
             continue  # 这个会话这个功能已经动过手，不再排
         at = _now_s() + trigger.delay_s
         current = planned.get(candidate.door_no)
@@ -336,33 +406,53 @@ def _plan(session: Session, device_id: str, caps: DeviceCaps) -> dict[int, tuple
     return planned
 
 
+def _history(session: Session, device_id: str | None, now: datetime) -> list[JobRun]:
+    """意图派生的取数：窗口内全部二步功能的行（`device_id` 缺省取全部设备）。"""
+    since = now - timedelta(seconds=INTENT_WINDOW_S)
+    return audit_store.list_window_job_runs(session, _TWO_STEP_JOBS, since, device_id)
+
+
 # ── 挂钩点：帧到达、配置保存 ──────────────────────────────────────────────
 
 
-#: 设备上限的提供器：组合根装配（devices 域按 facts 换算，缺报回退默认），本域
-# 不 import devices——上行合同由组合根装配，与 config_notifier 同款。
+#: 设备上限的提供器：组合根装配（devices 域按 facts 换算），本域不 import devices
+#: ——上行合同由组合根装配，与 config_notifier 同款。未装配即拒绝启动（[start]）：
+#: 阈值按设备取是判据的一部分，静默回退默认值等于判据悄悄漂移。
+_caps_provider: Callable[[Session, str], DeviceCaps] | None = None
+
+
+def register_caps_provider(provider: Callable[[Session, str], DeviceCaps]) -> None:
+    """登记设备上限提供器。组合根在 [start] 之前调用；重复登记以后一次为准。"""
+    global _caps_provider
+    _caps_provider = provider
+
+
 def caps_for(session: Session, device_id: str) -> DeviceCaps:
-    """设备上限提供器：组合根装配（devices 域按 facts 换算，缺报回退默认）。
+    """设备上限提供器（devices 域按 facts 换算，经组合根注入）。
 
     本域不 import devices——上行合同由组合根装配，与 config_notifier 同款。
     """
-    _ = session, device_id
-    return DeviceCaps()
+    assert _caps_provider is not None  # [start] 已校验；未启动的挂钩路径进不到这里
+    return _caps_provider(session, device_id)
 
 
 def on_frame(device_id: str) -> None:
-    """一帧刚派生完。重算该设备每个喷头的"下一个到点"，并把待补的分配接上。
+    """一帧刚派生完。重算该设备每个喷头的"下一个到点"，并把未闭环的意图接上。
 
     它在事件循环上调用（网关的 `_handle_frame` 是协程），所以可以直接碰定时器。
-    清理结束会话与重算计划共用同一次取数——一帧一次读库。
+    清理结束会话、重算计划与意图派生共用同一次取数——一帧一次读库；写（记终局）
+    与入队在取数事务之外。
     """
     if not _running:
         return
+    now = utcnow()
     with session_scope() as session:
         _forget_closed_sessions(session, device_id)
-        planned = _plan(session, device_id, caps_for(session, device_id))
+        history = _history(session, device_id, now)
+        planned = _plan(session, device_id, caps_for(session, device_id), _attempted_keys(history))
+        intents = [row for row in _open_intents(history) if (row["device_id"] or "") == device_id]
     _apply_plan(device_id, planned)
-    _flush_pending_assign(device_id)
+    _flush_intents(device_id, intents, now)
 
 
 def reload() -> None:
@@ -388,14 +478,38 @@ async def on_config_change(_revision: int, _device_ids: Sequence[str]) -> list[C
 def reschedule(device_id: str) -> None:
     """重算该设备的定时器。配置保存、一次执行跑完之后都调它。
 
-    **只管定时器**：待补的分配由 [on_frame] 单独推——若放在这里，一次"前置还不满足"的
-    分配会在 worker 收尾时再触发一次刷新、再排一次，转成自触发的死循环。
+    **只管定时器**：未闭环的意图由 [on_frame] 与 [reconcile_once] 推——若放在这里，
+    一次"前置还不满足"的分配会在 worker 收尾时再触发一次刷新、再排一次，转成
+    自触发的死循环。
     """
     if not _running:
         return
+    now = utcnow()
     with session_scope() as session:
-        planned = _plan(session, device_id, caps_for(session, device_id))
+        history = _history(session, device_id, now)
+        planned = _plan(session, device_id, caps_for(session, device_id), _attempted_keys(history))
     _apply_plan(device_id, planned)
+
+
+async def reconcile_once() -> None:
+    """对账轮：core/background 每 [RECONCILE_INTERVAL_S] 调一轮。
+
+    帧是边沿、不保证到达，而补分配的时限是时钟——这一轮兜住"没有下一帧"的失效：
+    结算已成功却等不到门空帧的意图，在这里被补上、或按时限记放弃。与帧路径共用
+    同一派生（[_open_intents]）与同一执行器；重复入队由执行器的同 key 合并与
+    领域层前置挡住。设备不在此枚举：按意图行的 device_id 分组，离线/未信任设备
+    的命令由领域层守卫拒绝、终局落库即闭环。
+    """
+    if not _running:
+        return
+    now = utcnow()
+    with session_scope() as session:
+        intents = _open_intents(_history(session, None, now))
+    by_device: dict[str, list[JobRun]] = {}
+    for row in intents:
+        by_device.setdefault(row["device_id"] or "", []).append(row)
+    for device_id, rows in by_device.items():
+        _flush_intents(device_id, rows, now)
 
 
 def _apply_plan(device_id: str, planned: dict[int, tuple[float, Candidate, Trigger]]) -> None:
@@ -603,26 +717,15 @@ async def _perform_settle(job: _SettleJob) -> None:
         "续期已结算，等门空闲后补分配" if JOBS_BY_KEY[job_name].two_step else "自动结算已下发",
         job,
     )
+    # 两步功能的"待补分配"到此已登记完毕：上面这行 `settled` 落库的那一刻就是意图
+    # 登记的时刻，与结算成功同事务、进程重启不丢。补分配由帧与对账轮从 `job_runs`
+    # 派生接上（[_flush_intents]），这里不再挂进程内待办。
     if not JOBS_BY_KEY[job_name].two_step:
         return
-
-    # 分配的前置是服务端**先看见门空了**——`perform_assign` 自己要去读 door_live。门被释放
-    # 必然出一帧，所以这里挂一条待办、由帧推动接着走，不轮询。
-    _pending_assigns[(candidate.device_id, candidate.door_no)] = _PendingAssign(
-        device_id=candidate.device_id,
-        door_no=candidate.door_no,
-        cert_no=candidate.cert_no,
-        password=password,
-        job=job.job,
-        session_id=candidate.session_id,
-        threshold_s=job.threshold_s,
-        expires_at=_now_s() + ASSIGN_PENDING_TIMEOUT_S,
-    )
 
 
 async def _perform_assign(job: _AssignJob) -> None:
     """补上那一次分配。**只下一次**，不重试——它是否真成了，下一帧看得出来。"""
-    key = (job.device_id, job.door_no)
     try:
         with session_scope() as session:
             result = await sessions_service.perform_assign(
@@ -630,15 +733,13 @@ async def _perform_assign(job: _AssignJob) -> None:
             )
     except ApiProblemError as error:
         if error.problem.code in _WAIT_PROBLEMS:
-            # 门还没空、或他名下还有未结束的会话：命令**根本没下发**，所以留着待办等下一帧
+            # 门还没空、或他名下还有未结束的会话：命令**根本没下发**，所以留意图等下一帧
             # 不是"重试"——重试指的是把同一条命令再发一遍。
             _record("assign-waiting", "还轮不到分配，等下一帧", job, problem=error.problem.code)
             return
-        _pending_assigns.pop(key, None)
         _report_problem(error, job)
         return
 
-    _pending_assigns.pop(key, None)
     ok = result.get("status") == outcomes.OK.value
     _record(
         "assigned" if ok else "assign-failed",
@@ -685,36 +786,45 @@ def _report_outcome(result: CommandOutcome, subject: _Auditable) -> None:
     )
 
 
-def _flush_pending_assign(device_id: str) -> None:
-    """帧到了：该设备上那些待补的分配，够条件就补上。
+def _flush_intents(device_id: str, intents: list[JobRun], now: datetime) -> None:
+    """帧与对账轮共用的推进：未闭环的补分配意图，到时限的放弃，其余排进执行器。
 
     **这里不判"门空没空"**：那是 `perform_assign` 自己的前置（`_require_assignable_door`
     与 `_reject_duplicate_session`），在别处再写一遍就是同一个判据有两个出处。所以这里
-    只管排进队列，前置满不满足由领域层说了算——它拒了就留着待办等下一帧（见
-    `_perform_assign`），那时**命令根本没下发**，不算重试。
+    只管排进队列，前置满不满足由领域层说了算——它拒成 `assign-waiting` 就留给下一帧
+    或下一轮（见 `_perform_assign`），那时**命令根本没下发**，不算重试。
 
-    待办也不在这里摘：摘除只在命令真下发、或明确放弃（下面那条过期分支）时做。
+    同一意图重复入队是安全的：执行器的 key 含会话与功能（排队中合并），领域层前置
+    挡住执行中的重放；闭环由终局行落库表达，内存里不留待办。凭证现查名单——
+    结算到补分配之间名单可能已改，`still_allowed` 的语义由名单本身表达：学号被
+    移除即查不到凭证，按配置漏项记 `no-password` 闭环（与 [_perform_settle] 同语义）。
     """
     if not _running:
         return
-    now = _now_s()
 
-    for key in [k for k in _pending_assigns if k[0] == device_id]:
-        waiting = _pending_assigns[key]
-        if now > waiting.expires_at:
-            _pending_assigns.pop(key, None)
-            _record("assign-expired", "等门空闲超时，放弃这次分配", waiting, level="WARNING")
+    with session_scope() as session:
+        config = config_store.effective(session, device_id)
+
+    for row in intents:
+        occurred = parse_rfc3339(row["occurred_at"])
+        if occurred is not None and (now - occurred).total_seconds() > ASSIGN_PENDING_TIMEOUT_S:
+            _record("assign-expired", "等门空闲超时，放弃这次分配", _intent_job(row), level="WARNING")
+            continue
+
+        password = password_of(config, row["job"], row["cert_no"] or "")
+        if not password:
+            _record("no-password", "名单里有这个学号，但没有他的凭证", _intent_job(row), level="ERROR")
             continue
 
         _enqueue_assign(
             _AssignJob(
-                device_id=device_id,
-                door_no=waiting.door_no,
-                cert_no=waiting.cert_no,
-                password=waiting.password,
-                job=waiting.job,
-                session_id=waiting.session_id,
-                threshold_s=waiting.threshold_s,
+                device_id=row["device_id"] or "",
+                door_no=row["door_no"] or 0,
+                cert_no=row["cert_no"] or "",
+                password=password,
+                job=row["job"],
+                session_id=row["session_id"] or 0,
+                threshold_s=row["threshold_s"] or 0,
             )
         )
 
@@ -724,6 +834,9 @@ def _flush_pending_assign(device_id: str) -> None:
 
 def start() -> None:
     global _running
+    if _caps_provider is None:
+        message = "caps 提供器未装配：先经 register_caps_provider 注入（组合根职责），否则续期阈值会静默退回默认值"
+        raise RuntimeError(message)
     _running = True
     log_event("INFO", "job.started", "后台任务已启动")
 
@@ -737,6 +850,5 @@ async def stop() -> None:
         worker.timers.clear()
         worker.busy.clear()
     _workers.clear()
-    _pending_assigns.clear()
     _attempted.clear()
     log_event("INFO", "job.stopped", "后台任务已停止")

@@ -53,6 +53,7 @@ def _reset_process_singletons() -> Iterator[None]:
     电源计划的进程内状态也一样。在途的重分配任务留着，帧路径的排入就带着上一个用例的
     残影；警告限频标记留着，下一个用例的失败留痕会被误判成"刚说过"。
     """
+    from app.contracts import DeviceCaps
     from app.core import device_automation, device_clock, events
     from app.core.connections import manager
     from app.modules.bridge.manager import registry
@@ -75,8 +76,11 @@ def _reset_process_singletons() -> Iterator[None]:
         events._subscribers.clear()
         device_clock.clear()
         sessions_scheduler._workers.clear()
-        sessions_scheduler._pending_assigns.clear()
         sessions_scheduler._attempted.clear()
+        # 与组合根一致：caps 提供器必须先于 start 装配（未装配即拒绝启动）。
+        # 测试关心的是编排而不是按设备换算，注入恒等桩——按设备取值的行为由
+        # devices 域自己的测试覆盖。
+        sessions_scheduler.register_caps_provider(lambda _session, _device_id: DeviceCaps())
         sessions_service._pending_assigns.clear()
         sessions_service._settled_subscribers.clear()
         # 与组合根一致：结算通知 power 取消尚未完成的 hold 重分配。

@@ -14,6 +14,7 @@ import time
 import uuid
 from collections.abc import Iterator
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,7 @@ from app.core import device_automation, device_clock, outcomes, problems
 from app.core.clock import now_rfc3339, parse_rfc3339, rfc3339_ago, shift_rfc3339
 from app.core.problems import ApiProblemError, Problem
 from app.core.protocol import JsonObject
+from app.db.base import utcnow
 from app.db.session import session_scope
 from app.modules.device import commands as device_actions
 from app.modules.power import service as power_service
@@ -101,7 +103,6 @@ def _clean_scheduler() -> Iterator[None]:
     """每条之后清干净：这些是模块级状态，留着会串台。"""
     yield
     scheduler._workers.clear()
-    scheduler._pending_assigns.clear()
     scheduler._attempted.clear()
     scheduler._running = False
 
@@ -210,8 +211,12 @@ def test_hooks_do_nothing_before_start() -> None:
 # ── 定时器编排 ──
 
 
-def test_each_door_gets_exactly_one_timer(monkeypatch: pytest.MonkeyPatch) -> None:
-    """一个喷头只留一个定时器；已暂停的喷头由自动结算认领。"""
+def test_each_door_gets_exactly_one_timer(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
+    """一个喷头只留一个定时器；已暂停的喷头由自动结算认领。
+
+    重排现在要读意图历史（job_runs），所以带 fresh_db 走真实取数——不带的话
+    测的不是线上的样子。
+    """
 
     async def body() -> None:
         scheduler.start()
@@ -233,13 +238,14 @@ def test_each_door_gets_exactly_one_timer(monkeypatch: pytest.MonkeyPatch) -> No
         # 三个功能的状态互不相交，所以"已暂停"只有自动结算会认领
         with session_scope() as session:
             assert (
-                next(iter(scheduler._plan(session, "dev-1", scheduler.DeviceCaps()).values()))[2].job == JOB_AUTO_SETTLE
+                next(iter(scheduler._plan(session, "dev-1", scheduler.DeviceCaps(), set()).values()))[2].job
+                == JOB_AUTO_SETTLE
             )
 
     asyncio.run(body())
 
 
-def test_timer_is_dropped_when_the_session_ends(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_timer_is_dropped_when_the_session_ends(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
     async def body() -> None:
         scheduler.start()
         _prepare(monkeypatch, [WAITING])
@@ -254,7 +260,7 @@ def test_timer_is_dropped_when_the_session_ends(monkeypatch: pytest.MonkeyPatch)
     asyncio.run(body())
 
 
-def test_attempted_session_is_not_scheduled_again(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_attempted_session_is_not_scheduled_again(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
     """单次执行：动过手的会话不再排——失败也不重试。"""
 
     async def body() -> None:
@@ -432,17 +438,16 @@ def test_settle_stops_when_there_is_no_password(monkeypatch: pytest.MonkeyPatch,
     asyncio.run(body())
 
 
-def test_renewal_arms_a_pending_assign_but_settle_does_not(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """续期类要在结算之后再分配；自动结算只要前半步。"""
+def test_only_two_step_jobs_register_an_intent(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
+    """续期类结算后留下未闭环意图；自动结算没有第二步，不进派生窗口。"""
 
     async def body() -> None:
         _prepare(monkeypatch, [WAITING])
         await scheduler._perform_settle(_settle_job(JOB_RENEW_WAIT))
-        assert ("dev-1", 3) in scheduler._pending_assigns
+        assert [row["job"] for row in _open_of("dev-1")] == [JOB_RENEW_WAIT]
 
-        scheduler._pending_assigns.clear()
         await scheduler._perform_settle(_settle_job(JOB_AUTO_SETTLE))
-        assert scheduler._pending_assigns == {}
+        assert [row["job"] for row in _open_of("dev-1")] == [JOB_RENEW_WAIT]
 
     asyncio.run(body())
 
@@ -528,48 +533,75 @@ def test_assign_is_sent_exactly_once(monkeypatch: pytest.MonkeyPatch, fresh_db: 
     asyncio.run(body())
 
 
-# ── 待补分配 ──
+# ── 意图派生与补分配 ──
 
 
-def _arm(monkeypatch: pytest.MonkeyPatch, **overrides: object) -> None:
+def _seed_intent(seconds_ago: float = 0.0) -> None:
+    """落一行 `settled`（renew_wait，WAITING 那场）：这就是"等门空补分配"的意图。
+
+    occurred_at 由用例控制——超时判定按这一行算（[scheduler.ASSIGN_PENDING_TIMEOUT_S]）。
+    """
+    with session_scope() as session:
+        audit_repository.insert_job_run(
+            session,
+            device_id="dev-1",
+            door_no=3,
+            cert_no="9999999001",
+            job=JOB_RENEW_WAIT,
+            outcome=audit_repository.JobOutcome.SETTLED,
+            occurred_at=utcnow() - timedelta(seconds=seconds_ago),
+            action="session.settle",
+            session_id=WAITING.session_id,
+            threshold_s=THRESHOLDS[JOB_RENEW_WAIT],
+        )
+        session.commit()
+
+
+def _history_rows(device_id: str) -> list:
+    with session_scope() as session:
+        return scheduler._history(session, device_id, utcnow())
+
+
+def _open_of(device_id: str) -> list:
+    """该设备当前未闭环的意图行（与生产派生同一条路）。"""
+    return scheduler._open_intents(_history_rows(device_id))
+
+
+def _flush(device_id: str = "dev-1") -> None:
+    """按生产的帧路径推一次意图：派生 → [_flush_intents]。"""
+    scheduler._flush_intents(device_id, _open_of(device_id), utcnow())
+
+
+def _arm(monkeypatch: pytest.MonkeyPatch, seconds_ago: float = 0.0) -> None:
+    """意图已在库里的编排环境：桩掉取数与领域入口，种子会话与 settled 行就位。"""
     scheduler.start()
     _prepare(monkeypatch, [])
     _seed_session(WAITING)
-    fields: dict[str, object] = {
-        "device_id": "dev-1",
-        "door_no": 3,
-        "cert_no": "9999999001",
-        "password": "000000",
-        "job": JOB_RENEW_WAIT,
-        "session_id": WAITING.session_id,
-        "threshold_s": THRESHOLDS[JOB_RENEW_WAIT],
-        "expires_at": 1e9,
-    }
-    fields.update(overrides)
-    scheduler._pending_assigns[("dev-1", 3)] = scheduler._PendingAssign(**fields)  # type: ignore[arg-type]
+    _seed_intent(seconds_ago)
 
 
-def test_pending_assign_is_handed_to_the_domain_layer(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """帧到了就把待补的分配交给领域层——"门空没空"由它判，这里不再自写一遍判据。
+def test_open_intent_is_handed_to_the_domain_layer(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
+    """未闭环的意图交给领域层——"门空没空"由它判，这里不再自写一遍判据。
 
     所以即使门还占着，队列里也会有一项：那是"去试一次"，而试的结果由领域层的前置给。
-    它拒了也不丢待办（见 [test_a_wait_rejection_keeps_the_pending_assign]）。
+    它拒成 `assign-waiting` 也不丢意图（见 [test_a_wait_rejection_keeps_the_intent_open]）。
     """
 
     async def body() -> None:
         _arm(monkeypatch)
-        scheduler._flush_pending_assign("dev-1")
+        _flush()
 
-        assert ("dev-1", 3) in scheduler._pending_assigns
+        assert len(_open_of("dev-1")) == 1
         assert _queued("dev-1") == 1
 
     asyncio.run(body())
 
 
-def test_a_wait_rejection_keeps_the_pending_assign(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """领域层说"还轮不到"（门还占着、或他名下还有会话）→ 留着待办等下一帧。
+def test_a_wait_rejection_keeps_the_intent_open(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
+    """领域层说"还轮不到"（门还占着、或他名下还有会话）→ 记 `assign-waiting` 等下一帧。
 
-    命令根本没下发，所以留待办不是"重试"——重试指的是把同一条命令再发一遍。
+    命令根本没下发，所以留意图不是"重试"——重试指的是把同一条命令再发一遍。
+    意图仍在派生里：下一帧、下一轮对账都会再推。
     """
 
     async def body() -> None:
@@ -580,14 +612,17 @@ def test_a_wait_rejection_keeps_the_pending_assign(monkeypatch: pytest.MonkeyPat
 
         monkeypatch.setattr(scheduler.sessions_service, "perform_assign", reject)
         await scheduler._perform_assign(_assign_job(3))
+        assert len(_open_of("dev-1")) == 1
 
-        assert ("dev-1", 3) in scheduler._pending_assigns
+        _flush()
+
+        assert _queued("dev-1") == 1
 
     asyncio.run(body())
 
 
-def test_any_other_rejection_drops_the_pending_assign(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """其它拒绝（设备离线、通道积压……）→ 放弃这次分配。
+def test_any_other_rejection_closes_the_intent(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
+    """其它拒绝（设备离线、通道积压……）→ 记 `rejected` 终局，意图闭环。
 
     单次执行的边界就在这里：等下一帧是给"还轮不到"的，不是给"发失败了"的。
     """
@@ -601,36 +636,60 @@ def test_any_other_rejection_drops_the_pending_assign(monkeypatch: pytest.Monkey
         monkeypatch.setattr(scheduler.sessions_service, "perform_assign", reject)
         await scheduler._perform_assign(_assign_job(3))
 
-        assert ("dev-1", 3) not in scheduler._pending_assigns
+        assert _open_of("dev-1") == []
 
     asyncio.run(body())
 
 
-def test_pending_assign_fires_once_the_door_is_free(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """够条件就把分配排进队列。
+def test_the_intent_fires_once_per_submission(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
+    """意图未闭环时重复推进不重复下单：执行器按 key 合并，闭环由终局行表达。
 
-    **待办这时还不摘**：摘除只在命令真下发（或明确放弃）时做——万一真下发时前置又变了，
-    留着待办还能等下一帧。
+    内存里没有待办可摘——"摘除"就是终局落库（[scheduler._INTENT_CLOSED]）。
     """
 
     async def body() -> None:
         _arm(monkeypatch)
-        scheduler._flush_pending_assign("dev-1")
+        _flush()
+        _flush()
 
         assert _queued("dev-1") == 1
-        assert ("dev-1", 3) in scheduler._pending_assigns
+        assert len(_open_of("dev-1")) == 1
 
     asyncio.run(body())
 
 
-def test_pending_assign_expires(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """没有这个时限，设备离线几小时再上线会给一个早已走掉的学生开一场会话。"""
+def test_the_intent_expires_without_any_frame(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
+    """时限归时钟：意图落库超过 30 秒没闭环就记 `assign-expired` 放弃。
+
+    没有时限，设备离线几小时再上线会给一个早已走掉的学生开一场会话；判定不依赖
+    "有没有帧来"，正是 2026-12-14 二楼 0052 事故的修复点。
+    """
 
     async def body() -> None:
-        _arm(monkeypatch, expires_at=0.0)
-        scheduler._flush_pending_assign("dev-1")
+        _arm(monkeypatch, seconds_ago=scheduler.ASSIGN_PENDING_TIMEOUT_S + 1.0)
+        _flush()
 
-        assert ("dev-1", 3) not in scheduler._pending_assigns
+        assert _queued("dev-1") == 0
+        with session_scope() as session:
+            outcomes_seen = {row["outcome"] for row in audit_repository.list_job_runs(session)}
+        assert "assign-expired" in outcomes_seen
+
+    asyncio.run(body())
+
+
+def test_attempted_keys_are_derived_from_the_audit_window(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
+    """已动手的判定含上一进程的记录：重启不丢、不会为同一场再下一单。"""
+
+    async def body() -> None:
+        scheduler.start()
+        _prepare(monkeypatch, [WAITING])
+        _seed_intent()
+        attempted = scheduler._attempted_keys(_history_rows("dev-1"))
+        assert ("dev-1", WAITING.session_id, JOB_RENEW_WAIT) in attempted
+
+        scheduler.reschedule("dev-1")
+
+        assert scheduler._workers["dev-1"].timers == {}
 
     asyncio.run(body())
 
@@ -713,7 +772,7 @@ def test_reload_reschedules_every_known_device(monkeypatch: pytest.MonkeyPatch) 
     asyncio.run(body())
 
 
-def test_stop_clears_timers_and_scheduler_state(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_stop_clears_timers_and_scheduler_state(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
     """停机清掉调度器自己的定时器与状态；执行器 worker 由执行器的 stop 负责。"""
 
     async def body() -> None:
@@ -728,7 +787,6 @@ def test_stop_clears_timers_and_scheduler_state(monkeypatch: pytest.MonkeyPatch)
 
         assert worker.timers == {}
         assert scheduler._workers == {}
-        assert scheduler._pending_assigns == {}
 
     asyncio.run(body())
 
@@ -874,20 +932,20 @@ def test_a_frame_ends_in_a_settle_then_an_assign(
         scheduler.on_frame("dev-1")  # 网关的挂钩点
         await _let_the_loop_run()
 
-        # 结算发出去了，并且挂上了"等门空闲再补分配"
+        # 结算发出去了，意图（settled 行）落库、等门空的那一帧补分配
         assert [action for action, _params in calls] == ["session.settle"]
         assert calls[0][1] == {"cert_no": "9999999001", "password": "000000"}
-        assert ("dev-1", 3) in scheduler._pending_assigns
         assert ("dev-1", session_id, JOB_RENEW_WAIT) in scheduler._attempted
+        assert [row["job"] for row in _open_of("dev-1")] == [JOB_RENEW_WAIT]
 
-        # 门被释放的那一帧：会话收尾，待分配接上
+        # 门被释放的那一帧：会话收尾，意图接上补分配
         door_link.feed("dev-1", _frame(captured_at=_ago(3000)))
         scheduler.on_frame("dev-1")
         await _let_the_loop_run()
 
         assert [action for action, _params in calls] == ["session.settle", "session.assign"]
         assert calls[1][1] == {"door_no": 3, "cert_no": "9999999001", "password": "000000"}
-        assert scheduler._pending_assigns == {}
+        assert _open_of("dev-1") == []
 
     with device_link.trusted_online(client, "dev-1", admin_headers):
         asyncio.run(body())
@@ -946,7 +1004,7 @@ def test_auto_settle_only_settles_and_never_reassigns(
         await _let_the_loop_run()
 
         assert [action for action, _params in calls] == ["session.settle"]
-        assert scheduler._pending_assigns == {}
+        assert _open_of("dev-1") == []
 
     with device_link.trusted_online(client, "dev-1", admin_headers):
         asyncio.run(body())
@@ -1031,3 +1089,82 @@ def test_snapshot_reports_scheduled_timers(fresh_db: str) -> None:
         assert parse_rfc3339(str(rows[0]["at"])) is not None
 
     asyncio.run(body())
+
+
+# ── 对账轮 ──
+
+
+def test_reconcile_closes_the_intent_without_any_frame(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
+    """对账轮兜住"没有下一帧"：结算已成功、门空的帧被吞掉，意图照样被补上。
+
+    2026-12-14 二楼 0052 的事故形态：门在结算命令执行期间就空了，那一帧落在意图
+    登记之前，之后门一直空、再无新帧——旧模型里补分配永远等不到触发。对账轮从
+    job_runs 重放窗口、现算未闭环意图，时限内补上。
+    """
+
+    async def body() -> None:
+        calls = _prepare(monkeypatch, [])
+        scheduler.start()
+        _seed_session(WAITING)
+        _seed_intent()
+        await scheduler.reconcile_once()
+        await asyncio.wait_for(device_automation.join("dev-1"), timeout=3)
+
+        assert [call[1] for call in calls] == ["session.assign"]
+        with session_scope() as session:
+            outcomes_seen = [row["outcome"] for row in audit_repository.list_job_runs(session)]
+        assert sorted(outcomes_seen) == ["assigned", "settled"]
+
+    asyncio.run(body())
+
+
+def test_reconcile_expires_the_intent_when_past_the_deadline(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
+    """对账轮按时钟判定时限：意图落库超过 30 秒没闭环就放弃，不再补分配。"""
+
+    async def body() -> None:
+        calls = _prepare(monkeypatch, [])
+        scheduler.start()
+        _seed_session(WAITING)
+        _seed_intent(seconds_ago=scheduler.ASSIGN_PENDING_TIMEOUT_S + 1.0)
+        await scheduler.reconcile_once()
+        await asyncio.wait_for(device_automation.join("dev-1"), timeout=3)
+
+        assert calls == []
+        with session_scope() as session:
+            outcomes_seen = [row["outcome"] for row in audit_repository.list_job_runs(session)]
+        assert sorted(outcomes_seen) == ["assign-expired", "settled"]
+
+    asyncio.run(body())
+
+
+def test_reconcile_rebuilds_the_intent_after_a_restart(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
+    """重启重建：意图只活在 job_runs 里，内存清空后首轮对账照样接上。
+
+    结算成功后进程重启（定时器、worker、_attempted 全空），job_runs 里的 settled
+    行仍在；重启后的首轮对账从它派生出未闭环意图并补上——不依赖任何进程内存。
+    """
+
+    async def body() -> None:
+        calls = _prepare(monkeypatch, [])
+        scheduler.start()
+        _seed_session(WAITING)
+        _seed_intent()
+        await scheduler.stop()
+        scheduler.start()
+        await scheduler.reconcile_once()
+        await asyncio.wait_for(device_automation.join("dev-1"), timeout=3)
+
+        assert [call[1] for call in calls] == ["session.assign"]
+        with session_scope() as session:
+            outcomes_seen = [row["outcome"] for row in audit_repository.list_job_runs(session)]
+        assert sorted(outcomes_seen) == ["assigned", "settled"]
+
+    asyncio.run(body())
+
+
+def test_start_refuses_without_a_caps_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    """caps 提供器是装配契约：未注入即拒绝启动，不静默退回默认值。"""
+    monkeypatch.setattr(scheduler, "_caps_provider", None)
+
+    with pytest.raises(RuntimeError, match="caps 提供器未装配"):
+        scheduler.start()
