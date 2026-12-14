@@ -175,13 +175,15 @@ curl -sS -H "Authorization: Bearer <ntushower_密钥>" \
 
 备份由 `infra` 统一管理，运行在主机层；应用仓库不包含备份配置。
 
-- `backup.timer` 每日 05:00 生成 SQLite 一致性快照，`PRAGMA integrity_check` 通过后以 zstd 压缩，上传到
-  `r2:ryanliu-backup/ntu-shower/snapshots/backup-<UTC>.db.zst`，保留 7 天，本机不留副本。
-- 最近一次实测（2026-12-14 05:00）：快照压缩后 25,798,434 字节，快照、上传与裁剪共 96 秒。
-- 恢复：从 R2 取对应快照，`zstd -d` 解压并执行 `PRAGMA integrity_check`，替换
-  `/opt/ntu-shower/data/ntu-shower.db` 并删除同目录 `-wal`/`-shm`，再用
+- `backup.timer` 每日 05:00 生成 SQLite 一致性快照，`PRAGMA integrity_check` 通过后交给 restic，写入
+  `r2:ryanliu-backup/restic/ntu-shower` 仓库。仓库使用空口令（`--insecure-no-password`）：restic 能校验数据损坏，
+  但不提供保密性，安全性依赖 R2 令牌与桶权限（ADR-0018）。
+- 保留由 restic 策略执行：日备 7 份、周备 5 份、月备 12 份；`forget` 每次运行，`prune` 只在周日执行。
+- 校验：每次备份后 `restic check`（不下载数据包）；周日额外 `check --read-data-subset=5%`。
+- 恢复：`restic -r s3:<endpoint>/ryanliu-backup/restic/ntu-shower --insecure-no-password restore latest --target <临时目录>`，
+  核对后替换 `/opt/ntu-shower/data/ntu-shower.db` 并删除同目录 `-wal`/`-shm`，再用
   `deploy.sh ntu-shower redeploy` 重建容器，以 `/healthz` 的 version 与业务读数确认。
-  保留期、凭证与 rclone 用法见 `infra` 仓库 README 的「数据库备份」。
+  保留策略、凭证与仓库地址见 `infra` 仓库 README 的「数据库备份」。
 
 ```bash
 # 备份状态与最近一次执行
