@@ -196,22 +196,33 @@ def test_empty_capabilities_mean_undeclared_and_pass(fresh_db: str, monkeypatch:
 
 
 def test_same_channel_queues_second_command(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """同通道的第二条命令排队等待，不拒绝：它被执行过，只是无人应答（timeout 而非 rejected）。"""
+    """同通道的第二条命令排队等待，不拒绝：它进了队列、第一条收尾后被真实下发。
+
+    收尾全部用确定性事件（resolve + 条件等待），不与真实时钟赛跑：以前第一条靠
+    0.5 秒超时收尾、第二条的预算与它赛跑，第一条的审计落库在慢机上一慢，
+    第二条就在拿到锁前耗尽预算、根本不下发（CI 实际输过两次）。预算 5 秒只作
+    挂死保护；"无人应答收 timeout"由 test_silent_device_timeout_keeps_registry_reason 覆盖。
+    """
     fake = _online(monkeypatch, "dev-busy")
 
     async def flow() -> tuple[dict[str, Any], dict[str, Any]]:
-        first = asyncio.create_task(_send("dev-busy", actions.CAMERA_CAPTURE, {}, timeout_s=0.5))
+        first = asyncio.create_task(_send("dev-busy", actions.CAMERA_CAPTURE, {}, timeout_s=5))
         await fake.wait_for_sent()
         assert service.is_device_busy("dev-busy", actions.CHANNEL_CAPTURE)
 
-        # 第二条的超时必须长于第一条的等待时间：否则它在排队期间就用完预算，
-        # 根本不会下发，"同通道排队"这条断言就变成了时序赌博（CI 慢机实际输过）。
-        second = await _send("dev-busy", actions.CAMERA_CAPTURE, {}, timeout_s=1.0)
-        return second, await first
+        second = asyncio.create_task(_send("dev-busy", actions.CAMERA_CAPTURE, {}, timeout_s=5))
+        # 第二条已进等待队列：排队的直接证明（计数含正在执行的那条，≥2 说明没被拒）
+        await _wait_until(lambda: service._channel_waiting.get(("dev-busy", actions.CHANNEL_CAPTURE), 0) >= 2)
+
+        # 第一条收到回执确定性收尾，释放通道；第二条随即拿到锁下发
+        _resolve_ok(json.loads(fake.sent[0]))
+        await fake.wait_for_sent(count=2)
+        _resolve_ok(json.loads(fake.sent[1]))
+        return await second, await first
 
     second, first = asyncio.run(flow())
-    assert second["status"] == "timeout"
-    assert first["status"] == "timeout"
+    assert second["status"] == "ok"
+    assert first["status"] == "ok"
     assert not service.is_device_busy("dev-busy", actions.CHANNEL_CAPTURE)
     assert len(fake.sent) == 2
 
