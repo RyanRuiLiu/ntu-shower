@@ -80,9 +80,9 @@ export function waterStatusTitle(status: number | null | undefined): string {
   return waterStateOf(status).title
 }
 
-/** 授权出水只在没有授权位时可用；已授权时重复操作会重置授权计时。 */
+/** 授权出水只在没有授权位时可用（已授权时重复操作会重置授权计时）；未读取时保留可用，与断水一致——状态读取失败不挡操作。 */
 export function canAuthorize(status: number | null | undefined): boolean {
-  if (!Number.isInteger(status)) return false
+  if (!Number.isInteger(status)) return true
   const value = status as number
   if (value & ~0x07) return false
   const low = value & 0x07
