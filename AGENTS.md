@@ -26,6 +26,7 @@ AI 协作者的唯一入口。人类协作者从 [README.md](README.md) 开始�
 | 安全：注入、路径穿越、密钥泄漏、盲捕获 | `semgrep`（p/python、p/security-audit、p/javascript、p/typescript、p/kotlin） | `.semgrep.yml`、`scripts/check.sh`、`.github/workflows/ci.yml` |
 | 代码与配置不得引用已删除的文档或文档章节号 | `semgrep` | `.semgrep.yml` |
 | 行为、契约、时间轴、状态派生 | `pytest`，当前覆盖率 96%（重构后 80%） | `server/pyproject.toml` |
+| 后台动作意图持久化、时钟驱动收敛、动作幂等、装配契约缺失拒绝启动（不变量 10–13） | `pytest`（对账轮、启动校验与竞态回归用例） | `server/tests/test_scheduler.py`、`docs/architecture.md` 不变量节 |
 | 三端契约一致：动作名、状态、配置键、原因码、版本形状 | `test_contract_sync.py` 逐字节比对生成物 | `server/tools/sync_contracts.py` |
 | 提交信息格式 | commitlint（`@commitlint/config-conventional`）；本地 commit-msg，Dependabot PR 由 CI 重跑 | `commitlint.config.mjs` |
 | 依赖锁定与版本一致性 | `uv lock --check` | `server/pyproject.toml`、`server/uv.lock` |
