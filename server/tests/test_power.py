@@ -1547,16 +1547,47 @@ def test_hold_view_reports_derived_state_and_resume_at(fresh_db: str, monkeypatc
 # ── 边界：触发窗外的让位与恢复的失败路径 ──────────────────────────────────
 
 
-def test_trigger_offline_does_not_create_intent(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """触发窗内设备离线：不建立意图（命令发不出去，建立只会堆过期意图）。"""
+def test_trigger_outside_window_offline_does_not_hold_or_audit(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """触发窗外设备离线：不建立意图，也不写告警/审计（夜间关机是常态，不是触发窗失败）。"""
     sent: list[tuple[str, object]] = []
-    _prepare(monkeypatch, "2026-11-20 23:50:00", sent, online=False)
-    _with_session("2026-11-20T15:40:00.000Z")
+    _prepare(monkeypatch, "2026-11-20 22:00:00", sent, online=False)
+    _with_session("2026-11-20T13:00:00.000Z")
 
     _tick()
 
     assert _get_hold(fresh_db) is None
     assert sent == []
+    from app.persistence.audit import JobRun
+
+    with session_scope() as session:
+        assert session.query(JobRun).count() == 0
+
+
+def test_trigger_offline_keeps_pending_intent_until_close(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """触发窗内设备离线：意图照常落库并等回连；close 前未施加只作废一次、留审计行。"""
+    sent: list[tuple[str, object]] = []
+    _prepare(monkeypatch, "2026-11-20 23:50:00", sent, online=False)
+    _with_session("2026-11-20T15:40:00.000Z")
+    monkeypatch.setattr(devices_store, "utcnow", lambda: datetime(2026, 11, 20, 15, 50, tzinfo=UTC))
+
+    _tick()
+
+    hold = _get_hold(fresh_db)
+    assert hold is not None
+    assert hold["source"] == "automated"
+    assert hold["offset_s"] is None
+    assert sent == []
+
+    # close 已过：离线设备收不到命令，意图按守卫作废；不发命令，只留一条 skipped 审计
+    _prepare(monkeypatch, "2026-11-20 23:59:00", sent, online=False)
+    _tick()
+
+    assert _get_hold(fresh_db) is None
+    assert sent == []
+    from app.persistence.audit import JobRun
+
+    with session_scope() as session:
+        assert session.query(JobRun).filter(JobRun.outcome == "skipped").count() == 1
 
 
 def test_apply_and_resume_tolerate_a_missing_skew_record(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -29,7 +29,8 @@ MCU 的 0xA1 布防把"距现在几小时几分钟"换算成**布防那刻钟面
 ## 状态机
 
 - **intent**：hold_started_at 落库、offset_s 为空。触发窗外 pending（手动提前点击
-  在此等待），close 已过作废，窗内施加。
+  在此等待），close 已过作废，窗内施加。意图不要求设备在线：离线在施加阶段等回连，
+  close 前仍未施加由作废守卫清掉并留审计行。
 - **applied**：一次整夜覆盖布防（截止 = 次日 auto_close_time）+ 一次拨钟（到恢复
   时刻），started_at 就位为施加时刻。余下只有两件事：提前掉线的可见性（布防可能
   被 MCU 静默丢弃）与恢复时刻的恢复。
@@ -380,10 +381,12 @@ async def _maybe_request_automated_hold(
     close: str,
     zone: int,
 ) -> None:
-    """名单里的学生还在占用，且到了触发窗、设备在线 → 建立 hold 意图（状态先行）。"""
-    if not manager.is_online(device_id):
-        _warn_once(device_id, "trigger-offline", "power.trigger-offline", "触发窗内设备离线，本轮不建立 hold")
-        return
+    """名单里的学生还在占用，且到了触发窗 → 建立 hold 意图（状态先行）。
+
+    设备在线不是请求阶段的前置条件：意图先落库，施加阶段在设备离线时静默等待
+    回连；close 前仍未施加由作废守卫清掉并留审计行。设备离线属于连接域的事实，
+    不在这里按每分钟一次的轮询写成"触发窗失败"告警。
+    """
     if not device_clock.has(device_id):
         return  # 首次 pong 之前表盘算不出：触发窗无法判定
     local_now = _local_now(device_id, zone)
