@@ -47,7 +47,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
         "payload": {
             "trusted": True,
             "server_time": "2026-09-30T12:00:00.000Z",
-            "config": {"notice_text_size_sp": 30},
+            "config": {"home_timeout_ms": 30},
             "upgrade": None,
         }
     },
@@ -66,7 +66,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "door.snapshot_ack": {"payload": {"snapshot_id": "11111111-1111-4111-8111-111111111111"}},
     "device.command": {"payload": {"action": "session.assign", "params": {}, "timeout_ms": 30000}},
     "device.command_result": {"payload": {"status": "ok", "reason_code": "", "data": {}}},
-    "config.update": {"payload": {"revision": 1, "config": {"notice_text_size_sp": 30}}},
+    "config.update": {"payload": {"revision": 1, "config": {"home_timeout_ms": 30}}},
     "config.update_ack": {"payload": {"revision": 1}},
     "status_line.update": {
         "payload": {

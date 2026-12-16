@@ -24,18 +24,20 @@ def test_defaults_come_from_spec_registry(fresh_db: str) -> None:
         assert revision == 1
         assert overrides == {}
         effective = store.global_effective(session)
-        assert effective["notice_text_size_sp"] == 24
+        assert effective["home_timeout_ms"] == 15000
         assert effective["status_line_enabled"] is True
 
 
 def test_put_global_stores_only_differences(fresh_db: str) -> None:
     """提交整个表单也只留下真正的差异：默认值保持可演进。"""
     with session_scope() as session:
-        revision, overrides = store.put_global_overrides(session, {"notice_text_size_sp": 15, "notice_y_dp": 6})
+        revision, overrides = store.put_global_overrides(
+            session, {"home_timeout_ms": 12000, "bath_db_archive_enabled": True}
+        )
 
         assert revision == 2
-        # notice_y_dp 等于默认值，被剔除——只留真正的差异
-        assert overrides == {"notice_text_size_sp": 15}
+        # bath_db_archive_enabled 等于默认值，被剔除——只留真正的差异
+        assert overrides == {"home_timeout_ms": 12000}
 
 
 def test_update_global_keeps_the_keys_it_did_not_touch(fresh_db: str) -> None:
@@ -160,11 +162,13 @@ def test_device_overrides_drop_server_keys(fresh_db: str) -> None:
     device_link.register_device_raw("dev-A")
     with session_scope() as session:
         # 走持久化层直接落库，绕过 store 的写入口校验——它本来就该拒掉服务端键
-        config_store_persistence.put_device(session, "dev-A", 7, {"notice_y_dp": 15, "auto_settle_enabled": False})
+        config_store_persistence.put_device(
+            session, "dev-A", 7, {"home_timeout_ms": 15000, "auto_settle_enabled": False}
+        )
 
         _revision, overrides = store.get_device_overrides(session, "dev-A")
 
-        assert overrides == {"notice_y_dp": 15}
+        assert overrides == {"home_timeout_ms": 15000}
         assert (
             store.effective(session, "dev-A")["auto_settle_enabled"]
             == store.global_effective(session)["auto_settle_enabled"]
@@ -176,33 +180,33 @@ def test_default_change_reaches_devices_with_overrides(fresh_db: str) -> None:
     device_link.register_device_raw("dev-A")
     device_link.register_device_raw("dev-B")
     with session_scope() as session:
-        store.put_device_overrides(session, "dev-A", {"notice_y_dp": 15})
-        store.put_global_overrides(session, {"notice_text_size_sp": 20})
+        store.put_device_overrides(session, "dev-A", {"bath_response_timeout_ms": 15000})
+        store.put_global_overrides(session, {"home_timeout_ms": 18000})
 
-        assert store.effective(session, "dev-A")["notice_text_size_sp"] == 20
-        assert store.effective(session, "dev-B")["notice_text_size_sp"] == 20
-        assert store.effective(session, "dev-A")["notice_y_dp"] == 15
+        assert store.effective(session, "dev-A")["home_timeout_ms"] == 18000
+        assert store.effective(session, "dev-B")["home_timeout_ms"] == 18000
+        assert store.effective(session, "dev-A")["bath_response_timeout_ms"] == 15000
 
 
 def test_device_override_wins_over_global(fresh_db: str) -> None:
     device_link.register_device_raw("dev-1")
     with session_scope() as session:
-        store.put_global_overrides(session, {"notice_text_size_sp": 15})
-        store.put_device_overrides(session, "dev-1", {"notice_text_size_sp": 20})
+        store.put_global_overrides(session, {"home_timeout_ms": 15000})
+        store.put_device_overrides(session, "dev-1", {"home_timeout_ms": 20000})
 
-        assert store.effective(session, "dev-1")["notice_text_size_sp"] == 20
-        assert store.effective(session, "dev-other")["notice_text_size_sp"] == 15
+        assert store.effective(session, "dev-1")["home_timeout_ms"] == 20000
+        assert store.effective(session, "dev-other")["home_timeout_ms"] == 15000
 
 
 def test_device_override_leaves_other_keys_following_global(fresh_db: str) -> None:
     device_link.register_device_raw("dev-1")
     with session_scope() as session:
-        store.put_global_overrides(session, {"notice_x_dp": 10})
-        store.put_device_overrides(session, "dev-1", {"notice_text_size_sp": 20})
+        store.put_global_overrides(session, {"command_dedup_max_count": 512})
+        store.put_device_overrides(session, "dev-1", {"home_timeout_ms": 20000})
 
         effective = store.effective(session, "dev-1")
-        assert effective["notice_text_size_sp"] == 20
-        assert effective["notice_x_dp"] == 10
+        assert effective["home_timeout_ms"] == 20000
+        assert effective["command_dedup_max_count"] == 512
 
 
 def test_device_effective_excludes_server_only_keys(fresh_db: str) -> None:
@@ -212,7 +216,7 @@ def test_device_effective_excludes_server_only_keys(fresh_db: str) -> None:
 
         assert "renew_wait_enabled" not in device_view
         assert "time_sync_enabled" not in device_view
-        assert "notice_text_size_sp" in device_view
+        assert "home_timeout_ms" in device_view
 
 
 def test_unknown_keys_in_stored_overrides_are_ignored(fresh_db: str) -> None:
@@ -226,20 +230,20 @@ def test_unknown_keys_in_stored_overrides_are_ignored(fresh_db: str) -> None:
     "表变了、库没变"。
     """
     with session_scope() as session:
-        store.put_global_overrides(session, {"notice_text_size_sp": 45})
-        config_store_persistence.put_global(session, 1, {"notice_text_size_sp": 45, "gone_key": 1})
+        store.put_global_overrides(session, {"home_timeout_ms": 45000})
+        config_store_persistence.put_global(session, 1, {"home_timeout_ms": 45000, "gone_key": 1})
 
         effective = store.global_effective(session)
-        assert effective["notice_text_size_sp"] == 45
+        assert effective["home_timeout_ms"] == 45000
         assert "gone_key" not in effective
-        assert store.device_effective(session, "dev-1")["notice_text_size_sp"] == 45
+        assert store.device_effective(session, "dev-1")["home_timeout_ms"] == 45000
 
 
 def test_put_device_override_bumps_revision(fresh_db: str) -> None:
     device_link.register_device_raw("dev-1")
     with session_scope() as session:
-        rev1, _ = store.put_device_overrides(session, "dev-1", {"notice_text_size_sp": 20})
-        rev2, _ = store.put_device_overrides(session, "dev-1", {"notice_text_size_sp": 21})
+        rev1, _ = store.put_device_overrides(session, "dev-1", {"home_timeout_ms": 20000})
+        rev2, _ = store.put_device_overrides(session, "dev-1", {"home_timeout_ms": 21000})
 
         assert rev2 > rev1
 
@@ -252,15 +256,15 @@ def test_validate_rejects_invalid_values(fresh_db: str) -> None:
     with pytest.raises(store.InvalidConfigError, match="未知配置键"):
         store.validate({"bogus_key": 1})
     with pytest.raises(store.InvalidConfigError, match="不得小于"):
-        store.validate({"notice_text_size_sp": 0})
+        store.validate({"home_timeout_ms": 999})
     with pytest.raises(store.InvalidConfigError, match="不得大于"):
-        store.validate({"notice_text_size_sp": 99999})
+        store.validate({"home_timeout_ms": 60001})
     with pytest.raises(store.InvalidConfigError, match="需要整数"):
-        store.validate({"notice_text_size_sp": True})
+        store.validate({"home_timeout_ms": True})
     with pytest.raises(store.InvalidConfigError, match="需要布尔值"):
         store.validate({"status_line_background": "yes"})
-    with pytest.raises(store.InvalidConfigError, match="需要文本"):
-        store.validate({"notice_text": 42})
+    with pytest.raises(store.InvalidConfigError, match="需要布尔值"):
+        store.validate({"automation_trace_enabled": 42})
     with pytest.raises(store.InvalidConfigError, match="需要映射"):
         store.validate({"renew_wait_students": ["not", "a", "map"]})
     with pytest.raises(store.InvalidConfigError, match="都必须是文本"):
@@ -270,17 +274,17 @@ def test_validate_rejects_invalid_values(fresh_db: str) -> None:
 def test_validate_passes_normalized_values(fresh_db: str) -> None:
     checked = store.validate(
         {
-            "notice_text_size_sp": 45,
+            "home_timeout_ms": 45000,
             "status_line_background": False,
-            "notice_text": "处理中",
+            "automation_trace_enabled": True,
             "renew_wait_students": {"2021001": "pw"},
         }
     )
 
     assert checked == {
-        "notice_text_size_sp": 45,
+        "home_timeout_ms": 45000,
         "status_line_background": False,
-        "notice_text": "处理中",
+        "automation_trace_enabled": True,
         "renew_wait_students": {"2021001": "pw"},
     }
 
@@ -288,48 +292,47 @@ def test_validate_passes_normalized_values(fresh_db: str) -> None:
 def test_validate_rejects_malformed_times(fresh_db: str) -> None:
     """时刻形状的拒绝口径（电源计划与设备上报校验共用同一形状）：格式不对先于一切。"""
     with pytest.raises(store.InvalidConfigError, match="HH:MM"):
-        store.validate({"notice_time_start": "23:60"})
+        store.validate({"status_line_time_start": "23:60"})
     with pytest.raises(store.InvalidConfigError, match="HH:MM"):
-        store.validate({"notice_time_start": "2349"})
+        store.validate({"status_line_time_start": "2349"})
     with pytest.raises(store.InvalidConfigError, match="需要时刻文本"):
-        store.validate({"notice_time_start": 2349})
+        store.validate({"status_line_time_start": 2349})
 
 
 def test_validate_accepts_and_rejects_weekdays(fresh_db: str) -> None:
     """星期键：规范化、空集合、越界与非数字都在入口拒绝。"""
-    assert store.validate({"notice_weekdays": " 3, 1, 3 "}) == {"notice_weekdays": "1,3"}
-    assert store.validate({"notice_weekdays": "1,2,3,4,5,6,7"}) == {"notice_weekdays": "1,2,3,4,5,6,7"}
+    assert store.validate({"status_line_weekdays": " 3, 1, 3 "}) == {"status_line_weekdays": "1,3"}
+    assert store.validate({"status_line_weekdays": "1,2,3,4,5,6,7"}) == {"status_line_weekdays": "1,2,3,4,5,6,7"}
 
     with pytest.raises(store.InvalidConfigError, match="需要星期文本"):
-        store.validate({"notice_weekdays": 123})
+        store.validate({"status_line_weekdays": 123})
     with pytest.raises(store.InvalidConfigError, match="至少选择一天"):
-        store.validate({"notice_weekdays": ""})
+        store.validate({"status_line_weekdays": ""})
     with pytest.raises(store.InvalidConfigError, match="1–7"):
-        store.validate({"notice_weekdays": "1,8"})
+        store.validate({"status_line_weekdays": "1,8"})
     with pytest.raises(store.InvalidConfigError, match="1–7"):
-        store.validate({"notice_weekdays": "1,,2"})
+        store.validate({"status_line_weekdays": "1,,2"})
     with pytest.raises(store.InvalidConfigError, match="1–7"):
-        store.validate({"notice_weekdays": "mon"})
+        store.validate({"status_line_weekdays": "mon"})
 
 
-def test_notice_defaults_are_registered(fresh_db: str) -> None:
-    """13 个提示键的默认值随登记表生效；总开关默认关闭。"""
+def test_device_defaults_are_registered(fresh_db: str) -> None:
+    """设备侧自动化、数据库与状态行默认值随登记表生效。"""
     with session_scope() as session:
         effective = store.global_effective(session)
 
-        assert effective["notice_enabled"] is False
-        assert effective["notice_text"] == ""
-        assert effective["notice_text_size_sp"] == 24
-        assert effective["notice_text_color"] == "#de523f"
-        assert effective["notice_x_dp"] == 10
-        assert effective["notice_y_dp"] == 6
-        assert effective["notice_time_enabled"] is False
-        assert effective["notice_time_start"] == "22:00"
-        assert effective["notice_time_end"] == "23:00"
-        assert effective["notice_weekdays"] == "1,2,3,4,5,6,7"
-        assert effective["notice_occupancy_enabled"] is False
-        assert effective["notice_occupancy_min"] == 0
-        assert effective["notice_occupancy_max"] == 48
+        assert effective["automation_trace_enabled"] is False
+        assert effective["home_timeout_ms"] == 15000
+        assert effective["bath_db_archive_enabled"] is True
+        assert effective["command_dedup_max_count"] == 1024
+        assert effective["bath_response_timeout_ms"] == 10000
+        assert effective["status_line_time_enabled"] is False
+        assert effective["status_line_time_start"] == "22:00"
+        assert effective["status_line_time_end"] == "23:00"
+        assert effective["status_line_weekdays"] == "1,2,3,4,5,6,7"
+        assert effective["status_line_occupancy_enabled"] is False
+        assert effective["status_line_occupancy_min"] == 0
+        assert effective["status_line_occupancy_max"] == 48
 
 
 def test_defaults_returns_independent_maps(fresh_db: str) -> None:
@@ -361,15 +364,16 @@ def test_config_spec_rendering_contract(client: TestClient, admin_headers: dict[
     assert [s["key"] for s in spec["sections"]] == ["server", "device"]
     assert [s["title"] for s in spec["sections"]] == ["后台任务", "设备下发"]
     groups = {g["key"]: g for g in spec["groups"]}
-    assert groups["notice"]["section"] == "device"
+    assert groups["automation"]["section"] == "device"
     assert groups["renew_wait"]["section"] == "server"
     assert groups["power"]["section"] == "server"
-    size = next(item for item in spec["specs"] if item["key"] == "notice_text_size_sp")
-    assert size["kind"] == "int"
-    assert size["scope"] == "device"
-    assert size["minimum"] == 10
-    assert size["unit"] == "sp"
-    assert size["group"] == "notice"
+    timeout = next(item for item in spec["specs"] if item["key"] == "home_timeout_ms")
+    assert timeout["kind"] == "int"
+    assert timeout["scope"] == "device"
+    assert timeout["minimum"] == 1000
+    assert timeout["maximum"] == 60000
+    assert timeout["unit"] == "毫秒"
+    assert timeout["group"] == "automation"
 
 
 def test_device_override_rejects_server_only_keys(
@@ -400,11 +404,11 @@ def test_device_override_rejects_server_only_keys(
         accepted = client.put(
             f"/api/v1/devices/{device_id}/config",
             headers=admin_headers,
-            json={"config": {"notice_text_size_sp": 20}},
+            json={"config": {"home_timeout_ms": 20000}},
         )
         assert accepted.status_code == 200
         override = client.get(f"/api/v1/devices/{device_id}/config", headers=admin_headers).json()
-        assert override["overrides"] == {"notice_text_size_sp": 20}
+        assert override["overrides"] == {"home_timeout_ms": 20000}
 
 
 def test_config_surface_requires_admin(client: TestClient, ops_headers: dict[str, str]) -> None:
@@ -419,13 +423,13 @@ def test_global_config_roundtrip(client: TestClient, admin_headers: dict[str, st
     assert r.status_code == 200
     assert r.json()["revision"] == 1
 
-    updated = client.put("/api/v1/config", headers=admin_headers, json={"config": {"notice_text_size_sp": 45}})
+    updated = client.put("/api/v1/config", headers=admin_headers, json={"config": {"home_timeout_ms": 45000}})
     assert updated.status_code == 200
     assert updated.json()["revision"] == 2
 
     global_cfg = client.get("/api/v1/config", headers=admin_headers).json()
-    assert global_cfg["config"]["notice_text_size_sp"] == 45
-    assert global_cfg["config"]["notice_time_end"] == "23:00"  # 未覆盖的键仍是默认值
+    assert global_cfg["config"]["home_timeout_ms"] == 45000
+    assert global_cfg["config"]["status_line_time_end"] == "23:00"  # 未覆盖的键仍是默认值
 
 
 def test_global_update_rejects_invalid_values(client: TestClient, admin_headers: dict[str, str]) -> None:
@@ -433,7 +437,7 @@ def test_global_update_rejects_invalid_values(client: TestClient, admin_headers:
     assert unknown.status_code == 422
     assert unknown.json()["type"].endswith("/problems/invalid-config")
 
-    out_of_range = client.put("/api/v1/config", headers=admin_headers, json={"config": {"notice_text_size_sp": 0}})
+    out_of_range = client.put("/api/v1/config", headers=admin_headers, json={"config": {"home_timeout_ms": 999}})
     assert out_of_range.status_code == 422
 
 
@@ -445,14 +449,14 @@ def test_global_update_returns_noticed_devices(
     """PUT /config 返回 notified 数组：每个在线设备一条推送回执，没有在线设备则为空。"""
     monkeypatch.setattr(config_module.settings, "config_ack_timeout_s", 0.2)
 
-    empty = client.put("/api/v1/config", headers=admin_headers, json={"config": {"notice_text_size_sp": 44}})
+    empty = client.put("/api/v1/config", headers=admin_headers, json={"config": {"home_timeout_ms": 44000}})
     assert empty.status_code == 200
     assert empty.json()["notified"] == []
 
     from app.core.connections import manager
 
     monkeypatch.setattr(manager, "_connections", {"dev-cfg-anon": device_link.FakeGatewayWS()})
-    notified = client.put("/api/v1/config", headers=admin_headers, json={"config": {"notice_text_size_sp": 45}}).json()[
+    notified = client.put("/api/v1/config", headers=admin_headers, json={"config": {"home_timeout_ms": 45000}}).json()[
         "notified"
     ]
     assert notified == [{"device_id": "dev-cfg-anon", "notified": True, "applied": False, "reason": "ack timeout"}]
@@ -473,7 +477,7 @@ def test_device_config_ack_round_trip(
             outcome["r"] = client.put(
                 "/api/v1/devices/dev-cfg-ack/config",
                 headers=admin_headers,
-                json={"config": {"notice_text_size_sp": 20}},
+                json={"config": {"home_timeout_ms": 20000}},
             )
 
         thread = threading.Thread(target=call)
@@ -491,7 +495,7 @@ def test_device_config_ack_round_trip(
     assert outcome["r"].status_code == 200
     assert body["notified"] is True
     assert body["applied"] is True
-    assert body["config"]["notice_text_size_sp"] == 20
+    assert body["config"]["home_timeout_ms"] == 20000
 
 
 def test_device_config_lifecycle_without_ack(
@@ -506,7 +510,7 @@ def test_device_config_lifecycle_without_ack(
         r = client.put(
             "/api/v1/devices/dev-cfg-1/config",
             headers=admin_headers,
-            json={"config": {"notice_text_size_sp": 20}},
+            json={"config": {"home_timeout_ms": 20000}},
         )
         body = r.json()
         assert {k: body[k] for k in ("device_id", "revision", "notified", "applied", "reason")} == {
@@ -518,8 +522,8 @@ def test_device_config_lifecycle_without_ack(
         }
 
         override = client.get("/api/v1/devices/dev-cfg-1/config", headers=admin_headers).json()
-        assert override["overrides"] == {"notice_text_size_sp": 20}
-        assert override["config"]["notice_text_size_sp"] == 20
+        assert override["overrides"] == {"home_timeout_ms": 20000}
+        assert override["config"]["home_timeout_ms"] == 20000
 
 
 def test_device_config_rejected_when_offline(client: TestClient, admin_headers: dict[str, str], fresh_db: str) -> None:

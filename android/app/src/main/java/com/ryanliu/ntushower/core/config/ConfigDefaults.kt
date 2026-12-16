@@ -14,48 +14,6 @@ import org.json.JSONObject
  * 启动后的头几百毫秒里它一定没到，于是表现为偶发的、难以复现的行为差异。
  */
 object ConfigDefaults {
-    /** 显示屏幕提示 */
-    const val NOTICE_ENABLED = false
-
-    /** 提示文字 */
-    const val NOTICE_TEXT = ""
-
-    /** 提示字号 */
-    const val NOTICE_TEXT_SIZE_SP = 24L
-
-    /** 提示文字颜色 */
-    const val NOTICE_TEXT_COLOR = "#de523f"
-
-    /** 提示水平对齐 */
-    const val NOTICE_ALIGN = "靠右"
-
-    /** 提示水平边距 */
-    const val NOTICE_X_DP = 10L
-
-    /** 提示上边距 */
-    const val NOTICE_Y_DP = 6L
-
-    /** 启用时间条件 */
-    const val NOTICE_TIME_ENABLED = false
-
-    /** 提示时段开始 */
-    const val NOTICE_TIME_START = "22:00"
-
-    /** 提示时段结束 */
-    const val NOTICE_TIME_END = "23:00"
-
-    /** 提示生效星期 */
-    const val NOTICE_WEEKDAYS = "1,2,3,4,5,6,7"
-
-    /** 启用占用条件 */
-    const val NOTICE_OCCUPANCY_ENABLED = false
-
-    /** 占用喷头数下限 */
-    const val NOTICE_OCCUPANCY_MIN = 0L
-
-    /** 占用喷头数上限 */
-    const val NOTICE_OCCUPANCY_MAX = 48L
-
     /** 显示楼层状态行 */
     const val STATUS_LINE_ENABLED = true
 
@@ -121,20 +79,6 @@ object ConfigDefaults {
 
     /** 全部默认值拼成一个对象，供 `RuntimeConfig.resetToDefaults` 复位用。 */
     fun asJson(): JSONObject = JSONObject()
-        .put("notice_enabled", NOTICE_ENABLED)
-        .put("notice_text", NOTICE_TEXT)
-        .put("notice_text_size_sp", NOTICE_TEXT_SIZE_SP)
-        .put("notice_text_color", NOTICE_TEXT_COLOR)
-        .put("notice_align", NOTICE_ALIGN)
-        .put("notice_x_dp", NOTICE_X_DP)
-        .put("notice_y_dp", NOTICE_Y_DP)
-        .put("notice_time_enabled", NOTICE_TIME_ENABLED)
-        .put("notice_time_start", NOTICE_TIME_START)
-        .put("notice_time_end", NOTICE_TIME_END)
-        .put("notice_weekdays", NOTICE_WEEKDAYS)
-        .put("notice_occupancy_enabled", NOTICE_OCCUPANCY_ENABLED)
-        .put("notice_occupancy_min", NOTICE_OCCUPANCY_MIN)
-        .put("notice_occupancy_max", NOTICE_OCCUPANCY_MAX)
         .put("status_line_enabled", STATUS_LINE_ENABLED)
         .put("status_line_text_size_sp", STATUS_LINE_TEXT_SIZE_SP)
         .put("status_line_text_color", STATUS_LINE_TEXT_COLOR)

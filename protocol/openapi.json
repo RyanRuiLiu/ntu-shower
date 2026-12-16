@@ -5775,20 +5775,6 @@
       "type": "string",
       "title": "Unit"
      },
-     "choices": {
-      "anyOf": [
-       {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Choices"
-     },
      "group": {
       "type": "string",
       "title": "Group"
@@ -5805,7 +5791,6 @@
      "minimum",
      "maximum",
      "unit",
-     "choices",
      "group"
     ],
     "title": "ConfigSpecView",

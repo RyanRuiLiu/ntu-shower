@@ -26,25 +26,16 @@ class ConfigKind(StrEnum):
     """字符串到字符串的映射，目前只有三份后台任务名单一例（学号=密码）。"""
 
     TIME = "time"
-    """一天里的一个时刻，`HH:MM`。时刻不是时长、也没有单位：`23:49` 与 `1429 分钟` 是
-    同一件事，而后者要读的人自己换算。下限与上限用自 0 点起的分钟数表达。"""
+    """一天里的一个时刻，`HH:MM`。下限与上限用自 0 点起的分钟数表达。"""
 
     WEEKDAYS = "weekdays"
-    """星期集合，值形如 `1,2,3,4,5`，1=周一……7=周日。空集合不合法。
-    与 [TIME] 一样，识别与规范化的全部知识都在 [parse_weekdays] / [format_weekdays]
-    里，校验、默认值与测试都从这一份派生。"""
+    """星期集合，值形如 `1,2,3,4,5`，1=周一……7=周日。空集合不合法。"""
 
 
-#: `HH:MM` 形式的一天内时刻，小时 00–23、分钟 00–59。时刻这个类型的全部知识都在下面
-#: 这两个函数里——怎么认它、怎么让它与分钟数互相换算。校验（[spec.py] 的范围）与测试
-#: （默认值在不在范围内）都要用它，写第二份的地方必然与第一份漂移。
 # `HH:MM` 的唯一出处：配置校验与设备开关机时刻上报共用同一形状。
 # 锚定形态同时服务 re.fullmatch 与 Pydantic Field(pattern=)。
 TIME_PATTERN = r"^([01]\d|2[0-3]):([0-5]\d)$"
 _TIME_RE = re.compile(TIME_PATTERN)
-
-#: 星期值的唯一形状：ASCII `1`–`7`。ISO 编号，周一=1、周日=7。
-_WEEKDAY_PATTERN = re.compile(r"[1-7]")
 
 
 def parse_time(value: str) -> int | None:
@@ -55,9 +46,7 @@ def parse_time(value: str) -> int | None:
     return int(matched.group(1)) * 60 + int(matched.group(2))
 
 
-def format_time(minutes: int) -> str:
-    """自 0 点起的分钟数 → `HH:MM`，用于把范围错误说得像人话。"""
-    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+_WEEKDAY_PATTERN = re.compile(r"[1-7]")
 
 
 def parse_weekdays(value: str) -> tuple[int, ...] | None:
@@ -111,9 +100,6 @@ class ConfigSpec:
     maximum: int | None = None
     unit: str = ""
     group: str = "misc"
-    choices: tuple[str, ...] | None = None
-    """TEXT 的封闭取值集。界面据此渲染下拉，校验据此拒绝未知值；
-    None 表示普通自由文本。"""
 
 
 @dataclass(frozen=True)
@@ -145,8 +131,6 @@ GROUPS: tuple[GroupSpec, ...] = (
     GroupSpec("power", "延长服务时间", "server"),
     GroupSpec("server_clock", "自动校时", "server"),
     # ── 设备下发：会推到设备，支持单台覆盖 ──
-    GroupSpec("notice", "屏幕提示", "device"),
-    GroupSpec("notice_condition", "提示条件", "device"),
     GroupSpec("status_line", "楼层状态行", "device"),
     GroupSpec("status_line_condition", "状态行条件", "device"),
     GroupSpec("automation", "自动化流程", "device"),
@@ -171,13 +155,7 @@ TIME_SYNC_ENABLED_KEY = "time_sync_enabled"
 
 
 def _condition_specs(prefix: str, group: str, subject: str) -> list[ConfigSpec]:
-    """两族窗口（屏幕提示 / 楼层状态行）共用的显示条件键：时间窗与占用区间。
-
-    判定语义完全一致——同一套窗口模型、同一份占用口径（服务端见 modules/status_line
-    的判定实现，屏幕提示的展示判定在设备端 features/notice）——差异只在键前缀、
-    分组与说明里的主语。表驱动生成，
-    改口径只动这一处。
-    """
+    """楼层状态行的显示条件键：时间窗与占用区间。"""
     return [
         ConfigSpec(
             f"{prefix}_time_enabled",
@@ -261,96 +239,15 @@ def _condition_specs(prefix: str, group: str, subject: str) -> list[ConfigSpec]:
 #: 全部配置键的规格。新增配置键时只改这里——服务端校验、客户端渲染、文档
 #: 生成都从它派生。
 CONFIG_SPECS: tuple[ConfigSpec, ...] = (
-    # ── 屏幕提示 ──
-    # 配置面在服务端，显隐判定在设备端：服务端只下发文字/样式/条件，设备用服务端
-    # 时间轴与本地 t_doorlist 判断此刻是否显示。边界与理由见 docs/adr/。
-    ConfigSpec(
-        "notice_enabled",
-        BOOL,
-        DEVICE,
-        False,
-        "显示屏幕提示",
-        "开启后，若提示文字非空且显示条件满足，就在浴室屏幕上显示一行字。默认关闭；关闭时不创建提示窗",
-        group="notice",
-    ),
-    ConfigSpec(
-        "notice_text",
-        TEXT,
-        DEVICE,
-        "",
-        "提示文字",
-        "要显示的一行文字。为空时即使开关打开也不显示。换行会被替换为空格；超出屏幕右缘的部分以省略号截断",
-        group="notice",
-    ),
-    ConfigSpec(
-        "notice_text_size_sp",
-        INT,
-        DEVICE,
-        24,
-        "提示字号",
-        "单位为 sp，跟随系统字体缩放。设备屏幕为 1366×768 横屏；默认 48sp 是操作遮罩 80sp 的六成，保证一米左右可读",
-        minimum=10,
-        maximum=200,
-        unit="sp",
-        group="notice",
-    ),
-    ConfigSpec(
-        "notice_text_color",
-        TEXT,
-        DEVICE,
-        "#de523f",
-        "提示文字颜色",
-        "十六进制颜色，如 #d94f16；也可写 #AARRGGBB 带透明度。格式无法识别时显示白色，并在设备日志留痕",
-        group="notice",
-    ),
-    ConfigSpec(
-        "notice_align",
-        TEXT,
-        DEVICE,
-        "靠右",
-        "提示水平对齐",
-        "文字的基准位置：左对齐按左边距、靠右对齐按右边距、居中用居中偏移。上边距三种对齐都生效",
-        choices=("左对齐", "居中", "靠右"),
-        group="notice",
-    ),
-    ConfigSpec(
-        "notice_x_dp",
-        INT,
-        DEVICE,
-        10,
-        "提示水平边距",
-        "左对齐时是距屏幕左边缘的距离，靠右对齐时是距屏幕右边缘的距离，单位为 dp；"
-        "居中时不生效。屏幕固定 1366×768；填到超过屏幕宽度的值会让文字落到屏幕外",
-        minimum=0,
-        maximum=2000,
-        unit="dp",
-        group="notice",
-    ),
-    ConfigSpec(
-        "notice_y_dp",
-        INT,
-        DEVICE,
-        6,
-        "提示上边距",
-        "文字上边缘距屏幕顶部的距离，单位为 dp。屏幕固定 1366×768；填到超过屏幕高度的值会让文字落到屏幕外",
-        minimum=0,
-        maximum=2000,
-        unit="dp",
-        group="notice",
-    ),
-    # ── 提示条件 ──
-    *_condition_specs("notice", "notice_condition", "提示"),
     # ── 楼层状态行 ──
     # 内容（各楼层空闲喷头数）由服务端汇总后推送；这里只管"本设备怎么显示它"。
-    # 与屏幕提示是两个独立的窗口，位置各调各的，互不挤占。
     ConfigSpec(
         "status_line_enabled",
         BOOL,
         DEVICE,
         True,
         "显示楼层状态行",
-        "在屏幕顶部单独显示一行各楼层的空闲喷头数，例如「各楼层空闲 1F 3 · 2F 7 · 3F 0」。"
-        "它是与屏幕提示并列的独立窗口；关闭时不创建这一层窗口",
+        "在屏幕顶部单独显示一行各楼层的空闲喷头数，例如「各楼层空闲 1F 3 · 2F 7 · 3F 0」。关闭时不创建状态行窗口",
         group="status_line",
     ),
     ConfigSpec(
@@ -423,7 +320,7 @@ CONFIG_SPECS: tuple[ConfigSpec, ...] = (
         DEVICE,
         0,
         "状态行上边距",
-        "状态行上边缘距屏幕顶部的距离，单位为 dp。默认贴着顶部，与屏幕提示的 40dp 错开；"
+        "状态行上边缘距屏幕顶部的距离，单位为 dp。默认贴着顶部；"
         "屏幕固定 1366×768，填到超过屏幕高度的值会让文字落到屏幕外",
         minimum=0,
         maximum=2000,
@@ -431,8 +328,6 @@ CONFIG_SPECS: tuple[ConfigSpec, ...] = (
         group="status_line",
     ),
     # ── 状态行条件 ──
-    # 与屏幕提示共用同一套判定（时间窗 / 本地占用），但值是独立的一组：两个窗口
-    # 可以各自显示、各自隐藏，互不牵连。
     *_condition_specs("status_line", "status_line_condition", "状态行"),
     ConfigSpec(
         "automation_trace_enabled",

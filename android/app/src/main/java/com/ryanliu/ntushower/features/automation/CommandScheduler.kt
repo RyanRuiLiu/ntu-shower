@@ -6,7 +6,6 @@ import com.ryanliu.ntushower.core.a11y.A11yRuntime
 import com.ryanliu.ntushower.core.clock.Uptime
 import com.ryanliu.ntushower.features.capture.PhotoCapture
 import com.ryanliu.ntushower.features.capture.ScreenCapture
-import com.ryanliu.ntushower.features.overlay.CoverOverlay
 import com.ryanliu.ntushower.features.water.WaterHandler
 import com.ryanliu.ntushower.transport.OutcomeStatus
 import com.ryanliu.ntushower.transport.ReasonCodes

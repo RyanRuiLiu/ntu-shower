@@ -147,11 +147,7 @@ val frameworkBoundClasses = listOf(
     "**/features/automation/A11yProbe*",
     "**/features/automation/PageElement*",
     "**/features/automation/CommandScheduler*",
-    "**/features/overlay/CoverOverlay*",
-    // 屏幕提示：窗口与主线程状态机依赖 WindowManager / Handler / 系统服务；
-    // 判定逻辑在 NoticeRule 里并有单测，不随这两个外壳一起豁免
-    "**/features/notice/NoticeOverlay*",
-    "**/features/notice/NoticeController*",
+    "**/features/automation/CoverOverlay*",
     // 楼层状态行：窗口与主线程状态机依赖 WindowManager / Handler；内容规则在
     // StatusLine 里并由 StatusLineTest 覆盖
     "**/features/statusline/StatusLineController*",
@@ -162,7 +158,7 @@ val frameworkBoundClasses = listOf(
     "**/features/statusline/StatusLineSettings*",
     "**/features/statusline/StatusTone*",
     "**/features/statusline/StatusLineReason*",
-    // 屏幕提示与状态行共用的浮层窗口：窗口 token 与几何依赖真实 WindowManager
+    // 状态行使用的浮层窗口：窗口 token 与几何依赖真实 WindowManager
     "**/features/overlay/OverlayWindow*",
     // 浮层展示器：Handler、窗口 token 与重试都依赖主线程和真实系统服务
     "**/features/overlay/OverlayPresenter*",
@@ -174,8 +170,6 @@ val frameworkBoundClasses = listOf(
     // 自更新：安装/退避/尝试计数依赖 root shell、文件系统与设备日志，纯逻辑部分
     // （版本比对、sha 校验）随集成路径验证
     "**/features/maintenance/OtaUpdater*",
-    // 提示判定的输入/输出载体：只有编译器生成的方法；判定本身由 NoticeRuleTest 覆盖
-    "**/features/notice/NoticeSettings*",
     "**/features/conditions/LocalMoment*",
     // 界面操作原语（自 service/ 迁入）：ShellUiChannel 依赖真实 su 进程与系统 Resources，
     // A11yUiChannel / UiTreeCodec 依赖无障碍节点树与窗口管理器

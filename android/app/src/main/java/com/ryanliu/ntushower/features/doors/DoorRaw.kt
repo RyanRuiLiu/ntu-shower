@@ -9,7 +9,7 @@ import java.util.Locale
  * 一次 t_doorlist 读数：`doors` 是解析出的行，`complete` 表示是否所有非空行都解析成功。
  *
  * 空表、退出码失败、任一行坏掉都给 `complete = false`。发件箱仍按 `doors` 如实上报；
- * 屏幕提示用 `complete` 判断占用数是否可以作为判定依据。
+ * 状态行用 `complete` 判断占用数是否可以作为判定依据。
  */
 data class DoorReading(val doors: List<DoorRaw>, val complete: Boolean)
 

@@ -72,7 +72,7 @@ class DoorSnapshotSender(context: Context, private val onDoorsRead: (DoorReading
         val capturedAt = ServerClock.nowRfc3339()
         val deviceClock = Clock.wallClockRfc3339()
         val reading = DoorSnapshotReader.readAll()
-        // 先通知读数观察者，再判内容指纹：屏幕提示的占用条件依赖“这次读到了什么”，
+        // 先通知读数观察者，再判内容指纹：状态行的占用条件依赖“这次读到了什么”，
         // 与“这一帧是否值得上报”是两件事。
         onDoorsRead(reading)
         val doors = reading.doors
@@ -155,7 +155,7 @@ class DoorSnapshotSender(context: Context, private val onDoorsRead: (DoorReading
     /**
      * 只读一次并通知读数观察者；不更新指纹、不写发件箱。
      *
-     * 供屏幕提示在**尚未收到过完整读数**时补读一次（看门狗路径，见
+     * 供状态行在**尚未收到过完整读数**时补读一次（看门狗路径，见
      * AgentService.syncConfigDependents）：占用是本地事实，不应因为还没采集到
      * 完整读数就变成未知。喷头状态变化本身的采集入队一律走 [captureAndEnqueue]，
      * 与是否 `trusted` 无关——本方法不再承担"未连接时判断占用"的职责。

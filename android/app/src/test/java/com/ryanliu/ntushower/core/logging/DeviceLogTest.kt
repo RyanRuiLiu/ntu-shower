@@ -76,7 +76,7 @@ class DeviceLogTest {
         log.gateway(connected = true, detail = "trusted=true")
         log.gateway(connected = false, detail = "close")
         log.lifecycle("service.started", "action=watchdog")
-        log.warn("notice.window-failed", "addView failed")
+        log.warn("status_line.window-failed", "addView failed")
         log.error("bridge.open-failed", "adbd not responding")
 
         val lines = readLines(File(folder.root, DeviceLog.FILE_NAME))
@@ -112,7 +112,7 @@ class DeviceLogTest {
 
         log.lifecycle("service.started", "action=watchdog")
         assertEquals(before, DeviceLog.criticalMark())
-        log.warn("notice.window-failed", "addView failed")
+        log.warn("status_line.window-failed", "addView failed")
         log.error("bridge.open-failed", "adbd not responding")
 
         assertEquals(before + 2, DeviceLog.criticalMark())

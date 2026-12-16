@@ -30,7 +30,7 @@ import org.json.JSONObject
  * - 还没收到过状态，或服务端推来的楼层为空；
  * - 超过 [STALE_MS] 没有再收到推送。服务端每 30 秒保活一次，三倍时长没来就是链路
  *   或汇总出了问题——继续显示会让「3F 2」停在屏幕上变成一句假话；
- * - 时间窗或占用条件不满足（与屏幕提示同一套 [com.ryanliu.ntushower.features.conditions.ConditionRule]）。
+ * - 时间窗或占用条件不满足（[com.ryanliu.ntushower.features.conditions.ConditionRule]）。
  *
  * 链路断开时 [onDisconnected] 立即清空并隐藏，不等过期计时。
  */

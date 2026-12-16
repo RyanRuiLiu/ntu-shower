@@ -37,7 +37,6 @@ beforeEach(() => {
         minimum: 1,
         maximum: 600,
         unit: '秒',
-        choices: null,
         group: 'group-a',
       },
     ],

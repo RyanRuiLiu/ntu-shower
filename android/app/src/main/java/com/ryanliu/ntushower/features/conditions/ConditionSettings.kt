@@ -3,9 +3,8 @@ package com.ryanliu.ntushower.features.conditions
 /**
  * 屏幕浮层的共用显示条件：时间窗与本地占用数。
  *
- * 屏幕提示与楼层状态行各自持有一份，值来自各自的配置键；判定逻辑只在
- * [ConditionRule] 一处。把值分开是为了两个窗口仍能独立显隐——共用的是语义，
- * 不是同一组开关。
+ * 楼层状态行持有一份，值来自状态行配置键；判定逻辑只在
+ * [ConditionRule] 一处。
  */
 data class ConditionSettings(
     val timeEnabled: Boolean,

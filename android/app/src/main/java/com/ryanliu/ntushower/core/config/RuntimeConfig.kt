@@ -24,59 +24,14 @@ object RuntimeConfig {
     /**
      * 时长与计数的下限：0 会让定时任务立即重复触发。
      *
-     * 只对"间隔/超时/窗口/计数"这类键使用。x/y 边距与占用上下限的 0 是有意义的取值
-     * （贴边、精确匹配 0 个占用），不经这里，各自只挡负数。
+     * 只对"间隔/超时/窗口/计数"这类键使用。占用上下限的 0 是有意义的取值
+     * （精确匹配 0 个占用），不经这里，只挡负数。
      */
     private const val MIN_POSITIVE = 1L
 
     private fun atLeastOne(value: Long): Long = value.coerceAtLeast(MIN_POSITIVE)
 
     private fun atLeastOne(value: Int): Int = value.coerceAtLeast(MIN_POSITIVE.toInt())
-
-    // ── 屏幕提示 ──
-    // 配置面在服务端；显隐判定在设备端的 NoticeRule。这里只保存下发值。
-    @Volatile var noticeEnabled = ConfigDefaults.NOTICE_ENABLED
-        private set
-
-    @Volatile var noticeText = ConfigDefaults.NOTICE_TEXT
-        private set
-
-    @Volatile var noticeTextSizeSp = ConfigDefaults.NOTICE_TEXT_SIZE_SP.toInt()
-        private set
-
-    @Volatile var noticeTextColor = ConfigDefaults.NOTICE_TEXT_COLOR
-        private set
-
-    @Volatile var noticeAlign = ConfigDefaults.NOTICE_ALIGN
-        private set
-
-    // x/y 与占用上下限的 0 是合法值，只挡住负数；字号则至少为 1。
-    @Volatile var noticeXDp = ConfigDefaults.NOTICE_X_DP.toInt()
-        private set
-
-    @Volatile var noticeYDp = ConfigDefaults.NOTICE_Y_DP.toInt()
-        private set
-
-    @Volatile var noticeTimeEnabled = ConfigDefaults.NOTICE_TIME_ENABLED
-        private set
-
-    @Volatile var noticeTimeStart = ConfigDefaults.NOTICE_TIME_START
-        private set
-
-    @Volatile var noticeTimeEnd = ConfigDefaults.NOTICE_TIME_END
-        private set
-
-    @Volatile var noticeWeekdays = ConfigDefaults.NOTICE_WEEKDAYS
-        private set
-
-    @Volatile var noticeOccupancyEnabled = ConfigDefaults.NOTICE_OCCUPANCY_ENABLED
-        private set
-
-    @Volatile var noticeOccupancyMin = ConfigDefaults.NOTICE_OCCUPANCY_MIN.toInt()
-        private set
-
-    @Volatile var noticeOccupancyMax = ConfigDefaults.NOTICE_OCCUPANCY_MAX.toInt()
-        private set
 
     // ── 楼层状态行 ──
     // 内容由服务端汇总后经 status_line.update 推送；这里只保存显示样式、位置与条件。
@@ -185,25 +140,6 @@ object RuntimeConfig {
      * 每个时长与计数取值都经 atLeastOne 取下限：见类注释的"取值下限"。
      */
     private val appliers: Map<String, (JSONObject, String) -> Unit> = mapOf(
-        "notice_enabled" to { c, key -> noticeEnabled = c.optBoolean(key, noticeEnabled) },
-        "notice_text" to { c, key -> noticeText = c.optString(key, noticeText) },
-        "notice_text_size_sp" to
-            { c, key -> noticeTextSizeSp = atLeastOne(c.optInt(key, noticeTextSizeSp)) },
-        "notice_text_color" to { c, key -> noticeTextColor = c.optString(key, noticeTextColor) },
-        "notice_align" to { c, key -> noticeAlign = c.optString(key, noticeAlign) },
-        "notice_x_dp" to { c, key -> noticeXDp = c.optInt(key, noticeXDp).coerceAtLeast(0) },
-        "notice_y_dp" to { c, key -> noticeYDp = c.optInt(key, noticeYDp).coerceAtLeast(0) },
-        "notice_time_enabled" to
-            { c, key -> noticeTimeEnabled = c.optBoolean(key, noticeTimeEnabled) },
-        "notice_time_start" to { c, key -> noticeTimeStart = c.optString(key, noticeTimeStart) },
-        "notice_time_end" to { c, key -> noticeTimeEnd = c.optString(key, noticeTimeEnd) },
-        "notice_weekdays" to { c, key -> noticeWeekdays = c.optString(key, noticeWeekdays) },
-        "notice_occupancy_enabled" to
-            { c, key -> noticeOccupancyEnabled = c.optBoolean(key, noticeOccupancyEnabled) },
-        "notice_occupancy_min" to
-            { c, key -> noticeOccupancyMin = c.optInt(key, noticeOccupancyMin).coerceAtLeast(0) },
-        "notice_occupancy_max" to
-            { c, key -> noticeOccupancyMax = c.optInt(key, noticeOccupancyMax).coerceAtLeast(0) },
         "status_line_enabled" to
             { c, key -> statusLineEnabled = c.optBoolean(key, statusLineEnabled) },
         "status_line_text_size_sp" to

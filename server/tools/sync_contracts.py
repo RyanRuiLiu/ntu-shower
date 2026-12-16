@@ -177,7 +177,7 @@ def _kotlin_config_defaults() -> str:
 
 
 def _constant_of_key(key: str) -> str:
-    """配置键 → Kotlin 常量名。`notice_text` → `NOTICE_TEXT`。"""
+    """配置键 → Kotlin 常量名。`home_timeout_ms` → `HOME_TIMEOUT_MS`。"""
     return key.upper()
 
 

@@ -2,7 +2,7 @@
 // SDK 中废弃，替代项（TYPE_APPLICATION_OVERLAY 等）要求 API 26+。
 @file:Suppress("DEPRECATION")
 
-package com.ryanliu.ntushower.features.overlay
+package com.ryanliu.ntushower.features.automation
 
 import android.content.Context
 import android.graphics.Color
@@ -45,7 +45,7 @@ class CoverOverlay(context: Context, private val onVisibilityChanged: (Boolean) 
         setBackgroundResource(R.drawable.fm_hint)
     }
 
-    /** 遮罩是否已请求或已显示；屏幕提示据此决定是否让出位置。 */
+    /** 遮罩是否已请求或已显示；状态行据此决定是否让出位置。 */
     val isShowingOrPending: Boolean get() = requested || showing
 
     @Volatile private var requested = false

@@ -140,21 +140,6 @@ function onMapInput(event: Event) {
       :value="String(value ?? '')"
       @input="emit('update', ($event.target as HTMLInputElement).value)"
     />
-    <select
-      v-else-if="spec.kind === 'text' && spec.choices && spec.choices.length > 0"
-      :id="controlId"
-      :value="String(value ?? '')"
-      @change="emit('update', ($event.target as HTMLSelectElement).value)"
-    >
-      <option
-        v-for="choice in spec.choices"
-        :key="choice"
-        :value="choice"
-        :selected="choice === value"
-      >
-        {{ choice }}
-      </option>
-    </select>
     <input
       v-else-if="spec.kind === 'text'"
       :id="controlId"

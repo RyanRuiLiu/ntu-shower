@@ -16,12 +16,11 @@ import com.ryanliu.ntushower.features.overlay.OverlayWindow
 /**
  * 楼层状态行窗口：一行文字，默认居中贴在屏幕顶部。
  *
- * 与屏幕提示是两个独立窗口：各自的位置、字号、配色互不影响，可以同时出现。窗口的
+ * 状态行的位置、字号与配色由独立配置控制。窗口的
  * 层级、几何与重试语义都在 [OverlayWindow] 与
  * [com.ryanliu.ntushower.features.overlay.OverlayPresenter] 里。
  *
- * 状态行用 `TYPE_PHONE`（第 3 层），只压住浴室 App；提示用 `TYPE_SYSTEM_ALERT`
- * （第 9 层），因此提示始终在状态行上方。两者都是标准应用浮层，都在系统栏之下。
+ * 状态行用 `TYPE_PHONE`（第 3 层），只压住浴室 App，位于系统栏之下。
  *
  * 配色只改颜色，不改文字：空闲为绿色，0 个空闲与离线/无数据为灰色；
  * 颜色全部来自配置，默认值在服务端登记表。配置里的颜色无法解析时文字回落到白色、

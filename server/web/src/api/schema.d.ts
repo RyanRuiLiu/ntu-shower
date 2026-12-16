@@ -1456,8 +1456,6 @@ export interface components {
             maximum: number | null;
             /** Unit */
             unit: string;
-            /** Choices */
-            choices: string[] | null;
             /** Group */
             group: string;
         };

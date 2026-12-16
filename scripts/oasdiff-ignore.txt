@@ -16,3 +16,4 @@ POST /api/v1/voice/rules/{rule_id}/push API path removed without deprecation
 GET /api/v1/voice/spec API path removed without deprecation
 GET /api/v1/voice/status API path removed without deprecation
 GET /voice/assets/{asset_id}.mp3 API path removed without deprecation
+GET /api/v1/config/spec removed the required property `specs/items/choices` from the response with the `200` status
