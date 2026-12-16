@@ -1,7 +1,15 @@
 /** 时间格式化的钉死用例：占位符口径与分钟/秒的进位。 */
 import { describe, expect, it } from 'vitest'
 
-import { deviceNowMs, fmtDateTime, fmtDuration, fmtFullDateTime, fmtSkew, fmtTime, fmtUptime } from './time'
+import {
+  deviceNowMs,
+  fmtDateTime,
+  fmtDuration,
+  fmtFullDateTime,
+  fmtSkew,
+  fmtTime,
+  fmtUptime,
+} from './time'
 
 describe('fmtTime / fmtDateTime / fmtFullDateTime', () => {
   it('按本地时区取段；缺值与非法值给占位符', () => {

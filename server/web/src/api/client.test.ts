@@ -21,7 +21,9 @@ describe('HTTP 状态码读取', () => {
 describe('unwrap', () => {
   it('成功响应返回数据，包括 204 的空值', async () => {
     await expect(
-      unwrap(Promise.resolve({ data: { ok: true }, response: new Response(null, { status: 200 }) })),
+      unwrap(
+        Promise.resolve({ data: { ok: true }, response: new Response(null, { status: 200 }) }),
+      ),
     ).resolves.toEqual({ ok: true })
     await expect(
       unwrap(Promise.resolve({ data: null, response: new Response(null, { status: 204 }) })),
@@ -33,9 +35,9 @@ describe('unwrap', () => {
     await expect(
       unwrap(Promise.resolve({ error: { detail: '具体原因', title: '标题' }, response })),
     ).rejects.toMatchObject({ status: 400, message: '具体原因' })
-    await expect(
-      unwrap(Promise.resolve({ error: { title: '标题' }, response })),
-    ).rejects.toThrow('标题')
+    await expect(unwrap(Promise.resolve({ error: { title: '标题' }, response }))).rejects.toThrow(
+      '标题',
+    )
     await expect(unwrap(Promise.resolve({ response }))).rejects.toThrow('HTTP 400')
   })
 })
