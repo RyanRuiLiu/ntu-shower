@@ -250,12 +250,11 @@ def test_missing_doors_are_accepted_and_nonpositive_door_no_skipped(fresh_db: st
     """
     device_id = "dev-bad-snap-1"
     empty = door_link.feed(device_id, {"snapshot_id": "s", "source": "db_watch"})
-    assert empty.processed == 0
-    assert empty.events == ()
+    assert empty == 0
 
     device_link.register_trusted_device(device_id)
     result = door_link.feed(device_id, _snapshot([_door(0), _door(1)]))
-    assert result.processed == 1
+    assert result == 1
 
 
 def test_last_used_ignores_sessions_that_never_opened(fresh_db: str) -> None:
@@ -611,7 +610,7 @@ def test_door_no_must_be_a_strict_in_range_integer(fresh_db: str) -> None:
         device_id,
         _snapshot([_door(1), _door("2"), _door(3.0), _door(3.7), _door(0), _door(49), _door("abc")]),
     )
-    assert result.processed == 3  # 只有 1、"2"、3.0 合法
+    assert result == 3  # 只有 1、"2"、3.0 合法
     assert sorted(door_link.get_all_live(device_id)) == [1, 2, 3]
 
 
@@ -678,8 +677,7 @@ def test_derivation_failure_returns_ok(fresh_db: str, monkeypatch: pytest.Monkey
 
     result = door_link.feed("dev-derive-fail", _snapshot([_door(1)]))
 
-    assert result.processed == 0
-    assert result.events == ()
+    assert result == 0
 
 
 def test_every_door_state_has_a_label() -> None:

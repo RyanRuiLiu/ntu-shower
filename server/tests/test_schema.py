@@ -26,7 +26,6 @@ from app.modules.config.models import AppSettings  # noqa: F401
 from app.modules.device.models import Device, DeviceCredential, DeviceLinkEvent, DeviceLog  # noqa: F401
 from app.modules.door.models import DoorSegment, DoorSession, DoorState, DoorStateEvent  # noqa: F401
 from app.modules.ota.models import OtaRelease, OtaReleaseInstall  # noqa: F401
-from app.modules.voice.models import VoiceAsset, VoiceDelivery, VoiceRule, VoiceUnit  # noqa: F401
 from app.persistence.audit import CommandAudit, JobRun  # noqa: F401
 from app.persistence.models import ApiCall  # noqa: F401
 
@@ -47,10 +46,6 @@ EXPECTED_TABLES: set[str] = {
     "ota_releases",
     "door_segments",
     "door_sessions",
-    "voice_assets",
-    "voice_deliveries",
-    "voice_rules",
-    "voice_units",
 }
 
 

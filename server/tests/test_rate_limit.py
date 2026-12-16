@@ -45,10 +45,6 @@ def _app() -> FastAPI:
     def health() -> dict[str, bool]:
         return {"ok": True}
 
-    @app.get("/voice/assets/a.mp3")
-    def asset() -> dict[str, bool]:
-        return {"ok": True}
-
     return app
 
 
@@ -129,7 +125,6 @@ def test_only_api_and_ota_paths_are_limited(clock: list[float]) -> None:
 
     for _ in range(API_BURST + 10):
         assert client.get("/healthz").status_code == 200
-        assert client.get("/voice/assets/a.mp3").status_code == 200
     # OTA 与 API 共用同一只桶：API 先耗尽后 OTA 一起被限。
     for _ in range(API_BURST + 1):
         client.get("/api/v1/ping")

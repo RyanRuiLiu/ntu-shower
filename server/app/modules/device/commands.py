@@ -1,7 +1,7 @@
 """设备命令与配置推送的统一传输通道：排队、下发、审计、Future 回填。
 
 独立成模块的原因：sessions 的领域入口（分配/结算）、power 的钟面与布防、
-voice 的播报、devices 的远程操作共用同一条「下发并等结果」的路径。传输是设备
+devices 的远程操作共用同一条「下发并等结果」的路径。传输是设备
 I/O，归属设备域；此前放在 sessions 使 devices 的守卫反向依赖 sessions（包级
 循环），下沉后依赖方向单一：业务模块 → 本模块。
 
@@ -114,9 +114,9 @@ _channel_locks: dict[tuple[str, str], asyncio.Lock] = {}
 #: 同通道允许排队的命令数上限。无限增长时后排命令必然已超客户端超时，不如立刻
 #: 告知调用方过载，让它换个时间再试。
 #:
-#: 取值依据：一条待投递播报在 voice 通道上至多占 1 个排队位（prepare 先行、play
-#: 随后），喷头最多的设备全部同时迁移就是 8 场；低于它，语音风暴时后排播报会被
-#: 当成过载拒掉。与设备端 SerialCommandQueue.DEFAULT_MAX_PENDING 同值。
+#: 取值依据：喷头最多的设备在同一帧状态迁移中可能产生 8 条分配或结算命令；
+#: 低于它，正常的批量会话操作会被当成过载拒掉。与设备端
+#: SerialCommandQueue.DEFAULT_MAX_PENDING 同值。
 CHANNEL_QUEUE_MAX = 8
 
 # device_id → 挂起中的配置确认（一设备同时至多一个待确认推送，后到覆盖先到）

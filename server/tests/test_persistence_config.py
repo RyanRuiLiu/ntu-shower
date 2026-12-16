@@ -52,10 +52,10 @@ def test_device_override_roundtrip(session: Session) -> None:
         seen_at=NOW,
     )
     assert config.get_device(session, "dev-a") is None
-    config.put_device(session, "dev-a", 1, {"voice.volume": 8})
-    assert config.get_device(session, "dev-a") == (1, {"voice.volume": 8})
-    config.put_device(session, "dev-a", 2, {"voice.volume": 4})
-    assert config.get_device(session, "dev-a") == (2, {"voice.volume": 4})
+    config.put_device(session, "dev-a", 1, {"home_timeout_ms": 12000})
+    assert config.get_device(session, "dev-a") == (1, {"home_timeout_ms": 12000})
+    config.put_device(session, "dev-a", 2, {"home_timeout_ms": 15000})
+    assert config.get_device(session, "dev-a") == (2, {"home_timeout_ms": 15000})
 
 
 def test_missing_device_config_write_is_a_no_op(session: Session) -> None:

@@ -35,7 +35,6 @@ from app.modules.door.models import (  # noqa: F401
     DoorStateEvent,
 )
 from app.modules.ota.models import OtaRelease, OtaReleaseInstall  # noqa: F401
-from app.modules.voice.models import VoiceAsset, VoiceDelivery, VoiceRule, VoiceUnit  # noqa: F401
 from app.persistence.audit import CommandAudit, JobRun  # noqa: F401
 from app.persistence.models import ApiCall  # noqa: F401
 
@@ -49,6 +48,22 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
+
+# 语音功能下线后，四张表及其数据保留，等待数据处置决定。它们已不属于应用模型，
+# 比较迁移时只忽略数据库反射出的这些旧表；其余对象的新增、删除与修改仍须与
+# 模型一致。数据处置完成并执行 DROP TABLE 后删除本清单与 include_object 钩子。
+RETAINED_VOICE_TABLES = frozenset({"voice_assets", "voice_rules", "voice_units", "voice_deliveries"})
+
+
+def include_object(object_: object, name: str | None, type_: str, reflected: bool, compare_to: object) -> bool:
+    """排除明确保留的语音旧表；表上的索引随表一起忽略。"""
+    if reflected and type_ == "table" and name in RETAINED_VOICE_TABLES:
+        return False
+    if reflected and type_ == "index":
+        table = getattr(object_, "table", None)
+        if table is not None and table.name in RETAINED_VOICE_TABLES:
+            return False
+    return True
 
 
 def render_item(type_: str, obj: object, autogen_context: object) -> str | bool:
@@ -83,6 +98,7 @@ def run_migrations_offline() -> None:
         render_as_batch=True,
         compare_type=True,
         render_item=render_item,
+        include_object=include_object,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -98,6 +114,7 @@ def run_migrations_online() -> None:
                 render_as_batch=True,
                 compare_type=True,
                 render_item=render_item,
+                include_object=include_object,
             )
             with context.begin_transaction():
                 context.run_migrations()

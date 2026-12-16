@@ -7,8 +7,6 @@ import com.ryanliu.ntushower.core.clock.Uptime
 import com.ryanliu.ntushower.features.capture.PhotoCapture
 import com.ryanliu.ntushower.features.capture.ScreenCapture
 import com.ryanliu.ntushower.features.overlay.CoverOverlay
-import com.ryanliu.ntushower.features.voice.VoicePlaySpec
-import com.ryanliu.ntushower.features.voice.VoicePlayer
 import com.ryanliu.ntushower.features.water.WaterHandler
 import com.ryanliu.ntushower.transport.OutcomeStatus
 import com.ryanliu.ntushower.transport.ReasonCodes
@@ -21,8 +19,6 @@ import java.util.concurrent.Executors
 enum class CommandChannel {
     AUTOMATION,
     CAPTURE,
-    VOICE,
-    PREFETCH,
     WATER,
 }
 
@@ -49,12 +45,9 @@ data class CommandOutcome(
 @Suppress("TooManyFunctions")
 class CommandScheduler(
     private val overlay: CoverOverlay,
-    private val voicePlayer: VoicePlayer,
     private val onOutcome: (CommandOutcome) -> Unit,
     private val automationExecutor: Executor = Executors.newSingleThreadExecutor(),
     private val captureExecutor: Executor = Executors.newSingleThreadExecutor(),
-    private val voiceExecutor: Executor = Executors.newSingleThreadExecutor(),
-    private val prefetchExecutor: Executor = Executors.newSingleThreadExecutor(),
     private val waterExecutor: Executor = Executors.newSingleThreadExecutor(),
 ) {
 
@@ -94,12 +87,6 @@ class CommandScheduler(
         /** 导出界面节点树。 */
         class UiDump(id: String) : Command(id)
 
-        /** 按播放清单顺序播放固定音频与停顿。参数在执行时解析。 */
-        class PlayVoice(id: String, val params: JSONObject) : Command(id)
-
-        /** 把音频排入低优先级后台预下载队列，不播放、不等待网络。 */
-        class PrepareVoice(id: String, val params: JSONObject) : Command(id)
-
         /**
          * 水控板直控：开/关某个逻辑喷头。
          *
@@ -115,7 +102,7 @@ class CommandScheduler(
 
     /** 停止全部执行器；Service 销毁时调用。注入的执行器如果不是 ExecutorService，由调用方负责。 */
     fun shutdown() {
-        listOf(automationExecutor, captureExecutor, voiceExecutor, prefetchExecutor, waterExecutor)
+        listOf(automationExecutor, captureExecutor, waterExecutor)
             .forEach { (it as? ExecutorService)?.shutdownNow() }
     }
 
@@ -124,12 +111,6 @@ class CommandScheduler(
     // 采集与自动化分开排队：图像采集不碰浴室 APP 的界面，一条慢截图不该把操作序列堵住。
     // 服务端那边它们也是两个通道，允许并发。
     private val captureQueue = SerialCommandQueue<Command>()
-
-    // 语音独立排队：下载/播放不碰界面，也不该被分配/结算或截图堵住；同设备多条语音串行。
-    private val voiceQueue = SerialCommandQueue<Command>()
-
-    // 预下载只把素材排入后台队列、立即返回；单独排队，播放永远不用等它。
-    private val prefetchQueue = SerialCommandQueue<Command>()
 
     // 水控板 TCP 是独立执行路径：板子请求-响应短、但会与 App 轮询共用串行线；
     // 单独排队，绝不让开/关阀排在截图或界面操作后面。
@@ -141,16 +122,7 @@ class CommandScheduler(
             // 浴室 APP 的操作序列堵住
             CommandChannel.CAPTURE -> dispatch(command, captureQueue, expireAtMs) { runCapture(it) }
 
-            // 语音独立执行器：与自动化、采集互不阻塞
-            CommandChannel.VOICE -> dispatch(command, voiceQueue, expireAtMs) {
-                runVoice(it)
-            }
-
-            CommandChannel.PREFETCH -> dispatch(command, prefetchQueue, expireAtMs) {
-                runPrefetch(it)
-            }
-
-            // 板子 TCP 独立执行器：授权出水/断水/读状态不与界面、截图、语音互堵
+            // 板子 TCP 独立执行器：授权出水/断水/读状态不与界面、截图互堵
             CommandChannel.WATER -> dispatch(command, waterQueue, expireAtMs) {
                 runWater(it)
             }
@@ -243,62 +215,10 @@ class CommandScheduler(
         }
     }
 
-    /** 执行一条语音命令，结束后放行语音队列中的下一条。 */
-    private fun runVoice(command: Command) {
-        voiceExecutor.execute {
-            var reported = false
-            try {
-                onOutcome(executeVoice(command))
-                reported = true
-            } catch (e: Throwable) {
-                if (reported) {
-                    Log.w(TAG, "结果已回报，语音收尾失败：${e.message}", e)
-                } else {
-                    Log.e(TAG, "voice crashed: ${e.message}", e)
-                    onOutcome(
-                        CommandOutcome(
-                            command.id,
-                            OutcomeStatus.FAILED,
-                            ReasonCodes.DEVICE_INTERNAL_ERROR,
-                            "设备端内部错误",
-                        ),
-                    )
-                }
-            } finally {
-                voiceQueue.complete()?.let { runVoice(it) }
-            }
-        }
-    }
-
-    /** 执行一条预下载命令：只入后台队列，不等待网络。 */
-    private fun runPrefetch(command: Command) {
-        prefetchExecutor.execute {
-            var reported = false
-            try {
-                onOutcome(executeVoice(command))
-                reported = true
-            } catch (e: Throwable) {
-                if (!reported) {
-                    Log.e(TAG, "prefetch crashed: ${e.message}", e)
-                    onOutcome(
-                        CommandOutcome(
-                            command.id,
-                            OutcomeStatus.FAILED,
-                            ReasonCodes.DEVICE_INTERNAL_ERROR,
-                            "设备端内部错误",
-                        ),
-                    )
-                }
-            } finally {
-                prefetchQueue.complete()?.let { runPrefetch(it) }
-            }
-        }
-    }
-
     /**
      * 执行一条水控板命令，结束后放行队列中的下一条。
      *
-     * 与采集/语音同构：回报只发一次；失败原因由 [WaterHandler] 映射到
+     * 与采集命令同构：回报只发一次；失败原因由 [WaterHandler] 映射到
      * `water.*` 原因码。这里不重试、不自动补关阀——一次动作一个结果。
      */
     private fun runWater(command: Command) {
@@ -326,30 +246,6 @@ class CommandScheduler(
             }
         }
     }
-
-    private fun executeVoice(command: Command): CommandOutcome {
-        val result = when (command) {
-            is Command.PlayVoice -> {
-                val spec = VoicePlaySpec.parse(command.params) ?: return invalidVoice(command)
-                voicePlayer.play(spec)
-            }
-
-            is Command.PrepareVoice -> {
-                val clips = VoicePlaySpec.parsePrepare(command.params) ?: return invalidVoice(command)
-                voicePlayer.prepare(clips)
-            }
-
-            else -> return invalidVoice(command)
-        }
-        return CommandOutcome(command.id, result.status, result.reasonCode, result.message, result.data)
-    }
-
-    private fun invalidVoice(command: Command): CommandOutcome = CommandOutcome(
-        command.id,
-        OutcomeStatus.FAILED,
-        ReasonCodes.VOICE_PARAMS_INVALID,
-        "播报参数不合法",
-    )
 
     /**
      * 执行一条自动化命令，结束后放行队列中的下一条。
@@ -551,8 +447,6 @@ class CommandScheduler(
          */
         fun channelOf(command: Command): CommandChannel = when (command) {
             is Command.Photo, is Command.Screen -> CommandChannel.CAPTURE
-            is Command.PlayVoice -> CommandChannel.VOICE
-            is Command.PrepareVoice -> CommandChannel.PREFETCH
             is Command.WaterOpen, is Command.WaterClose, is Command.WaterStatus -> CommandChannel.WATER
             else -> CommandChannel.AUTOMATION
         }

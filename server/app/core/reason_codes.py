@@ -5,7 +5,7 @@ reason_code 供客户端分支，中文说明供展示；散落三端会让改�
 
 前缀表示问题归属而非代码模块：proto 帧本身不合法、device 设备侧、server 服务端
 侧、command 命令生命周期、door 业务规则、ui 界面操作、camera 与 screen 采集、
-voice 播报、water 水控板直控。
+water 水控板直控。
 
 与 core/problems 的分工：那边管 HTTP 面的问题类型（RFC 9457 的 type，kebab-case
 URI），本表管设备协议的失败原因（点分命名空间）。格式不同是有意的，不要合并。
@@ -99,14 +99,6 @@ WATER_TIMEOUT = Reason("water.timeout", "水控板未在时限内回应")
 WATER_FRAME_INVALID = Reason("water.frame_invalid", "水控板回包不合法")
 WATER_BOARD_REJECTED = Reason("water.board_rejected", "水控板拒绝了该操作")
 
-# ── 语音播报 ──
-
-VOICE_PARAMS_INVALID = Reason("voice.params_invalid", "播报参数不合法")
-VOICE_CLIP_DOWNLOAD_FAILED = Reason("voice.clip_download_failed", "播报音频下载失败")
-VOICE_CLIP_INVALID = Reason("voice.clip_invalid", "播报音频校验失败")
-VOICE_PLAY_FAILED = Reason("voice.play_failed", "播报播放失败")
-VOICE_VOLUME_FAILED = Reason("voice.volume_failed", "设置播报音量失败")
-
 #: 全部原因码的清单。新增原因必须登记于此，否则对账会漏。
 REGISTRY: tuple[Reason, ...] = (
     BAD_JSON,
@@ -151,11 +143,6 @@ REGISTRY: tuple[Reason, ...] = (
     WATER_TIMEOUT,
     WATER_FRAME_INVALID,
     WATER_BOARD_REJECTED,
-    VOICE_PARAMS_INVALID,
-    VOICE_CLIP_DOWNLOAD_FAILED,
-    VOICE_CLIP_INVALID,
-    VOICE_PLAY_FAILED,
-    VOICE_VOLUME_FAILED,
 )
 
 #: 原因码 → 中文说明，供"设备没给 terminal_message"时补齐。

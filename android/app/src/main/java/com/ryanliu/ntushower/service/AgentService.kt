@@ -16,7 +16,6 @@ import com.ryanliu.ntushower.core.config.ConfigCache
 import com.ryanliu.ntushower.core.config.RuntimeConfig
 import com.ryanliu.ntushower.core.identity.DeviceIdentity
 import com.ryanliu.ntushower.core.logging.DeviceLog
-import com.ryanliu.ntushower.core.net.HttpClientFactory
 import com.ryanliu.ntushower.core.shell.RootShell
 import com.ryanliu.ntushower.features.automation.CommandOutcome
 import com.ryanliu.ntushower.features.automation.CommandScheduler
@@ -33,8 +32,6 @@ import com.ryanliu.ntushower.features.maintenance.OtaUpdater
 import com.ryanliu.ntushower.features.notice.NoticeController
 import com.ryanliu.ntushower.features.overlay.CoverOverlay
 import com.ryanliu.ntushower.features.statusline.StatusLineController
-import com.ryanliu.ntushower.features.voice.VoiceClipStore
-import com.ryanliu.ntushower.features.voice.VoicePlayer
 import com.ryanliu.ntushower.receiver.WatchdogReceiver
 import com.ryanliu.ntushower.transport.Envelope
 import com.ryanliu.ntushower.transport.GatewayClient
@@ -98,7 +95,6 @@ class AgentService : Service() {
     private lateinit var overlay: CoverOverlay
     private lateinit var notice: NoticeController
     private lateinit var statusLine: StatusLineController
-    private lateinit var voicePlayer: VoicePlayer
     private lateinit var scheduler: CommandScheduler
     private var monitor: DoorMonitor? = null
 
@@ -173,21 +169,9 @@ class AgentService : Service() {
                 notice.onReading(reading)
                 statusLine.onReading(reading)
             }
-            voicePlayer = VoicePlayer(
-                this,
-                // 单段下载 callTimeout 60s：播放命令另有总下载预算，预下载在独立后台线程，
-                // 不占 voice 命令槽。缓存放应用私有 filesDir，不进 /sdcard；旧公共缓存由
-                // store 初始化时删除。
-                VoiceClipStore(
-                    { HttpClientFactory.create(applicationContext, readTimeoutSeconds = 30, callTimeoutSeconds = 60) },
-                    File(filesDir, "voice"),
-                ),
-                deviceLog,
-            )
-            scheduler = CommandScheduler(overlay, voicePlayer, onOutcome = { outcome -> sendOutcome(outcome) })
+            scheduler = CommandScheduler(overlay, onOutcome = { outcome -> sendOutcome(outcome) })
             client = GatewayClient(this, callback)
             // 连接由上面的缓存读取完成后发起：先拿到上次的配置，再接受 hello_ack
-            worker.execute { voicePlayer.restorePendingVolume() }
             startDoorMonitor()
             startWatchdog()
             scheduleOtaCheck()
@@ -206,7 +190,6 @@ class AgentService : Service() {
     private val callback = object : GatewayClient.Callback {
         override fun onConnected(trusted: Boolean, config: JSONObject, upgrade: JSONObject?, serverTime: String) {
             this@AgentService.trusted = trusted
-            voicePlayer.setPrefetchAllowed(trusted)
             deviceLog.gateway(connected = true, detail = "trusted=$trusted")
             Log.i(TAG, "gateway connected, trusted=$trusted")
             // hello_ack 里的配置已经由 GatewayClient 写进 RuntimeConfig，这里做两件事：
@@ -239,7 +222,6 @@ class AgentService : Service() {
 
         override fun onDisconnected(reason: String) {
             trusted = false
-            voicePlayer.setPrefetchAllowed(false)
             statusLine.onDisconnected()
             deviceLog.gateway(connected = false, detail = reason)
             Log.w(TAG, "gateway disconnected: $reason")
@@ -342,8 +324,8 @@ class AgentService : Service() {
 
     /**
      * 上报设备本地事实（device.status）：平台开关机时刻、出水与占用阈值、本机时区。连上即报、变化才报
-     * （指纹比对，与 LogShipper 同一手法）——服务端的 hold 对账与语音当地时刻全按它
-     * 换算，服务端不定任何时刻。读不到（App 从未启动）不发：服务端按"计划未知"处理。
+     * （指纹比对，与 LogShipper 同一手法）——服务端的 hold 对账按其中的时区换算，
+     * 服务端不定任何时刻。读不到（App 从未启动）不发：服务端按"计划未知"处理。
      *
      * **只在连接建立时读**（含重连与服务重启后的首次连接）：平台计划一天至多变一次，
      * 不跟着 60 秒看门狗 tick 轮询——那个 tick 只做幂等拉起，读一份几乎不变的文件
@@ -603,7 +585,6 @@ class AgentService : Service() {
         if (::overlay.isInitialized) overlay.destroy()
         if (::notice.isInitialized) notice.destroy()
         if (::statusLine.isInitialized) statusLine.destroy()
-        if (::voicePlayer.isInitialized) voicePlayer.shutdown()
         closeAdbBridge("service destroyed")
         client.disconnect()
         monitor?.shutdown()

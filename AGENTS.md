@@ -143,7 +143,6 @@ AI 协作者的唯一入口。人类协作者从 [README.md](README.md) 开始�
 | 会话续期、预约续期、自动结算 | `server/app/modules/session/` |
 | 延长服务时间、MCU 布防、hold、校时 | `server/app/modules/power/` |
 | 免费名单 | `server/app/modules/freelist/` |
-| 语音规则、素材与播放 | `server/app/modules/voice/` |
 | HTTP 问题类型与命令失败原因 | `server/app/core/problems.py`、`server/app/core/reason_codes.py` |
 | 配置键的类型、范围与归属 | `server/app/modules/config/spec.py` |
 | 协议消息结构 | `protocol/schema/*.json` |

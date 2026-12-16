@@ -154,7 +154,6 @@ exclude_lines = [
 #     power → session、door（放回分配与门现态）
 #     job → power、session（看板读两域的即时状态）
 #     status_line → door（楼层汇总读门现态）
-#     voice → door（规则目标校验读门现态）
 [tool.importlinter]
 root_package = "app"
 
@@ -214,7 +213,6 @@ forbidden_modules = [
     "app.modules.ota",
     "app.modules.power",
     "app.modules.status_line",
-    "app.modules.voice",
     "app.modules.water",
 ]
 
@@ -230,7 +228,6 @@ forbidden_modules = [
     "app.modules.job",
     "app.modules.ota",
     "app.modules.status_line",
-    "app.modules.voice",
     "app.modules.water",
 ]
 
@@ -246,7 +243,6 @@ forbidden_modules = [
     "app.modules.freelist",
     "app.modules.ota",
     "app.modules.status_line",
-    "app.modules.voice",
     "app.modules.water",
 ]
 
@@ -263,24 +259,6 @@ forbidden_modules = [
     "app.modules.job",
     "app.modules.ota",
     "app.modules.session",
-    "app.modules.voice",
-    "app.modules.water",
-]
-
-[[tool.importlinter.contracts]]
-name = "voice 只许引用 door"
-type = "forbidden"
-allow_indirect_imports = true
-source_modules = ["app.modules.voice"]
-forbidden_modules = [
-    "app.modules.audit",
-    "app.modules.bridge",
-    "app.modules.power",
-    "app.modules.freelist",
-    "app.modules.job",
-    "app.modules.ota",
-    "app.modules.session",
-    "app.modules.status_line",
     "app.modules.water",
 ]
 
@@ -297,6 +275,5 @@ forbidden_modules = [
     "app.modules.ota",
     "app.modules.session",
     "app.modules.status_line",
-    "app.modules.voice",
     "app.modules.water",
 ]

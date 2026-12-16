@@ -58,8 +58,7 @@ selected > free。"有人" = `cardno ≠ 0` **或** `accno` 既非空串也非 `
 
 首次见到某个门时没有前态：占用态就开会话（`assigned_at` 由 [_assigned_at] 给出，
 能平移就是真实分配时刻，否则是观测下界），空闲态不动。**首帧不记 `door_state_event`**
-——没有"从哪来"，记一条来源不明的 `from_state` 会污染转换统计。语音的 `assigned`
-是会话生命周期事实：首帧/全貌帧/盲区帧只要有可平移的 `open_time`，仍会补发。
+——没有"从哪来"，记一条来源不明的 `from_state` 会污染转换统计。
 
 - 同一帧内重复门号取**最后一条**（见 `_clean` 的调用点）；
 - 门在后续帧里消失时**保留原状态**，不判成空闲——漏报一个门不等于那个门空了。
@@ -119,7 +118,6 @@ from app.core.clock import now_rfc3339, parse_rfc3339, seconds_between, shift_rf
 from app.core.logging import exc_info_text, log_event
 from app.core.protocol import JsonObject, as_int, text_of
 from app.modules.door import crud
-from app.modules.door.events import DoorEvent, DoorEventKind, SnapshotResult
 from app.modules.door.schemas import DoorLiveView, DoorSegmentView, DoorSessionView, DoorView
 
 # t_doorlist.status 的原始值（设备上报的 int，仅作辅助判据）
@@ -463,10 +461,8 @@ def _device_lock(device_id: str) -> threading.Lock:
         return lock
 
 
-def process_snapshot(
-    session: Session, device_id: str, payload: JsonObject, caps: DeviceCaps | None = None
-) -> SnapshotResult:
-    """处理一帧；同一设备的帧串行（理由见 [_device_lock]）。
+def process_snapshot(session: Session, device_id: str, payload: JsonObject, caps: DeviceCaps | None = None) -> int:
+    """处理一帧并返回合法门读数数量；同一设备的帧串行（理由见 [_device_lock]）。
 
     caps 是这台设备的浴室 App 参数上限（[contracts.DeviceCaps]）：组合根从 facts 换算
     传入；缺省（facts 缺报）回退 fleet 通用值。
@@ -477,7 +473,7 @@ def process_snapshot(
         return _apply_snapshot(session, device_id, payload, caps or DeviceCaps())
 
 
-def _apply_snapshot(session: Session, device_id: str, payload: JsonObject, caps: DeviceCaps) -> SnapshotResult:
+def _apply_snapshot(session: Session, device_id: str, payload: JsonObject, caps: DeviceCaps) -> int:
     """一帧的完整处理：派生状态、diff 记事件、更新现态、维护会话。
 
     帧时刻取设备锚定的采集时刻（`captured_at`）——它在库变化那一刻就定了，不受积压
@@ -510,7 +506,7 @@ def _apply_snapshot(session: Session, device_id: str, payload: JsonObject, caps:
             device_id=device_id,
             error=exc_info_text(),
         )
-        return SnapshotResult(0, ())
+        return 0
 
 
 def _derive_snapshot(
@@ -520,14 +516,11 @@ def _derive_snapshot(
     raw_doors: list[JsonObject],
     occurred_at: str,
     caps: DeviceCaps,
-) -> SnapshotResult:
+) -> int:
     """派生半场：diff 记事件、维护会话、刷新现态、发布推送。"""
     prev_live = crud.get_all_live(session, device_id)
-    # 全貌帧只刷新现态，不派生（判据与理由见 SOURCE_STARTUP）。
+    # 全貌帧只刷新现态，不派生状态迁移流水（判据与理由见 SOURCE_STARTUP）。
     snapshot_only = source == SOURCE_STARTUP
-    # 只有实时 db_watch 帧才产出播报事件；全貌帧与历史重放不补播。
-    voice_eligible = source == SOURCE_DB_WATCH
-    collected: list[DoorEvent] = []
 
     # 先收敛、再按门号去重：同一帧里重复的门号取最后一条——设备按门号整行读取，重复
     # 只可能来自拼装错误，取后者与"后来者覆盖"的直觉一致。收敛发生在派生之前，后面
@@ -545,9 +538,8 @@ def _derive_snapshot(
         old_state: str = str(old["state"]) if old is not None else ""
         card_no, cert_no = _occupant(door)
 
-        event_id: int | None = None
         if old is not None and old_state != state and not snapshot_only:
-            event_id = crud.insert_event(
+            crud.insert_event(
                 session,
                 _moment(occurred_at),
                 device_id,
@@ -560,33 +552,18 @@ def _derive_snapshot(
             )
 
         # 先派生、再落现态：后台任务要读**上一帧**的状态与时刻，而 `upsert_door_live`
-        # 会把它们覆盖掉。全貌帧同样要派生——它挡住的只是事件流水（见 SOURCE_STARTUP），
-        # 会话跟着一起跳过就会丢掉重连时正在进行的那一场。
-        door_events = _maintain_session(
+        # 会把它们覆盖掉。全貌帧同样要维护会话——它挡住的只是状态迁移流水，跳过会话
+        # 维护会丢掉重连时正在进行的那一场。
+        _maintain_session(
             session,
             device_id,
             door_no,
             state,
             door,
             occurred_at,
-            old,
-            event_id,
-            caps,
-            startup=source == SOURCE_STARTUP,
+            previous=old,
+            caps=caps,
         )
-        if voice_eligible:
-            collected.extend(door_events)
-        elif source == SOURCE_STARTUP:
-            # 全貌帧不记状态迁移，但会话生命周期（分配/释放）不依赖某一帧的迁移：
-            # open_time 可平移的 assigned、以及上一帧仍占用而本帧已空的释放，都补发。
-            # 盲区里的收尾已在 _maintain_session 里标 gap 并跳过，不会在这里漏成假事件。
-            lifecycle = {
-                DoorEventKind.ASSIGNED,
-                DoorEventKind.RELEASED_UNUSED,
-                DoorEventKind.RELEASED_AFTER_SHOWER,
-                DoorEventKind.RELEASED_WHILE_PAUSED,
-            }
-            collected.extend(event for event in door_events if event.kind in lifecycle)
 
         # 现态对外的三个时间字段是**服务端轴**的：设备那口钟的读数不落库
         # （为什么对外不能出现设备轴，见 docs/architecture.md 的「两条时间轴」）。
@@ -624,7 +601,7 @@ def _derive_snapshot(
     events.publish(
         events.DOOR_UPDATE, {"device_id": device_id, "at": occurred_at, "doors": list_doors(session, device_id)}
     )
-    return SnapshotResult(processed, tuple(collected))
+    return processed
 
 
 def _to_server_or_empty(value: object, device_id: str) -> str:
@@ -734,46 +711,6 @@ def _segments_complete(segments: list[DoorSegmentView], device_flow_s: int) -> b
     return sum(int(s["flow_s"]) for s in segments) == device_flow_s
 
 
-def _door_event(
-    kind: DoorEventKind,
-    device_id: str,
-    door_no: int,
-    cert_no: str,
-    session_id: int,
-    at: str,
-    event_key: str,
-) -> DoorEvent:
-    return DoorEvent(
-        kind=kind,
-        device_id=device_id,
-        door_no=door_no,
-        cert_no=cert_no,
-        session_id=session_id,
-        occurred_at=at,
-        event_key=event_key,
-    )
-
-
-def _transition_kind(old_state: str, state: DoorState) -> DoorEventKind | None:
-    """同一会话内的状态迁移 → 播报事件；三对之外一律不播。"""
-    if old_state == DoorState.WAITING.value and state is DoorState.BATHING:
-        return DoorEventKind.SHOWER_STARTED
-    if old_state == DoorState.PAUSED.value and state is DoorState.BATHING:
-        return DoorEventKind.RESUMED
-    if old_state == DoorState.BATHING.value and state is DoorState.PAUSED:
-        return DoorEventKind.PAUSED
-    return None
-
-
-def _release_kind(last_occupied_state: str) -> DoorEventKind:
-    """释放前最后一帧的占用状态 → 释放事件；不认识的按未开阀处理（观测下界）。"""
-    if last_occupied_state == DoorState.BATHING.value:
-        return DoorEventKind.RELEASED_AFTER_SHOWER
-    if last_occupied_state == DoorState.PAUSED.value:
-        return DoorEventKind.RELEASED_WHILE_PAUSED
-    return DoorEventKind.RELEASED_UNUSED
-
-
 def _maintain_session(
     session: Session,
     device_id: str,
@@ -782,11 +719,9 @@ def _maintain_session(
     door: JsonObject,
     at: str,
     previous: DoorLiveView | None,
-    event_id: int | None,
     caps: DeviceCaps,
-    startup: bool,
-) -> list[DoorEvent]:
-    """维护会话与段：开、推进、收尾，并产出本帧的可播报事件。
+) -> None:
+    """维护会话与段：开、推进与收尾。
 
     `assigned_at` 与它的来源由 [_assigned_at] 一起给出：优先把设备报的 `openTime` 加上
     钟偏差平移回真实分配时刻，拿不到偏差时退回本帧时刻并如实标明那只是观测下界。
@@ -794,20 +729,9 @@ def _maintain_session(
     **先看盲区**：相邻两帧隔得超过一次占用的物理上限（设备值，[contracts.DeviceCaps]）时，盲区前后
     的状态不能当成连续。前一场在我们**最后看见它的时刻**收尾，本帧若仍占着就另起一场
     ——否则库里的陈旧占用（浴室 App 停了、人早走了）会被当成"它还被占着"，那场会话永不
-    结束、起点还落在几小时前。盲区里的状态迁移不产出播报事件：中间发生过什么没有证据；
-    但新会话的 `assigned` 是生命周期事实，`open_time` 可平移时仍补发。
-
-    事件的产出边界（与 voice 的事件目录一一对应）：
-    - 新会话 / 换人 → `assigned`；换人不为旧学号产出 `released`；
-    - 同一会话的 `waiting→bathing` / `paused→bathing` / `bathing→paused`
-      → `shower_started` / `resumed` / `paused`；
-    - 本帧离开占用态且上一帧仍占着 → 按**上一帧的占用状态**产出
-      `released_unused` / `released_after_shower` / `released_while_paused`，
-      学号取**被结束的会话行**。
+    结束、起点还落在几小时前。
     """
-    out: list[DoorEvent] = []
     gap = _gap(previous, at)
-    blind = previous is None or gap > caps.session_cap_s
 
     if gap > caps.session_cap_s and previous is not None:
         stale = crud.get_open_session(session, device_id, door_no)
@@ -823,22 +747,8 @@ def _maintain_session(
         if previous is not None and str(previous["state"]) in OCCUPIED_STATES:
             open_session = crud.get_open_session(session, device_id, door_no)
             if open_session is not None:
-                session_id = int(open_session["id"])
-                session_cert = str(open_session["cert_no"])
                 _close(session, open_session, door, at, False, caps)
-                if not blind and session_cert:
-                    out.append(
-                        _door_event(
-                            _release_kind(str(previous["state"])),
-                            device_id,
-                            door_no,
-                            session_cert,
-                            session_id,
-                            at,
-                            f"session:{session_id}:{_release_kind(str(previous['state'])).value}",
-                        )
-                    )
-        return out
+        return
 
     open_session = crud.get_open_session(session, device_id, door_no)
     card_no, cert_no = _occupant(door)
@@ -847,65 +757,20 @@ def _maintain_session(
     if open_session is None:
         assigned, source = _assigned_at(door, at, device_id, previous, caps)
         session_id = crud.open_session(session, device_id, door_no, card_no, cert_no, _moment(assigned), source)
-        # assigned 是会话生命周期事实，不是一次观测到的状态迁移：新会话一建立就产出。
-        # 盲区/全貌帧里如果 open_time 能平移（source=inferred），用真实分配时刻补发；
-        # 没有 open_time 的观测下界不补——不知道是什么时候分配的，补了就是编时刻。
-        if cert_no and (source == SESSION_ASSIGNED_INFERRED or (not blind and not startup)):
-            out.append(
-                _door_event(
-                    DoorEventKind.ASSIGNED,
-                    device_id,
-                    door_no,
-                    cert_no,
-                    session_id,
-                    assigned,
-                    f"session:{session_id}:assigned",
-                )
-            )
     elif not continued:
         # 换人：先结旧账再开新账。新账的起点同样能平移（新人刚分配，`open_time` 是他
         # 写下的）。换人判据用证件号而不是卡号——这台设备无卡，实测 235270 个门帧里
         # cardno 非 0 的一个都没有，拿卡号比等于没比（那 13 次换人会全漏）。
         #
-        # 换人不为旧学号产出 `released`：门仍被占着，播「会话结束」与屏幕事实相反。
         _close(session, open_session, door, at, False, caps)
         assigned, source = _assigned_at(door, at, device_id, previous, caps)
         session_id = crud.open_session(session, device_id, door_no, card_no, cert_no, _moment(assigned), source)
-        if cert_no and (source == SESSION_ASSIGNED_INFERRED or (not blind and not startup)):
-            out.append(
-                _door_event(
-                    DoorEventKind.ASSIGNED,
-                    device_id,
-                    door_no,
-                    cert_no,
-                    session_id,
-                    assigned,
-                    f"session:{session_id}:assigned",
-                )
-            )
     else:
         session_id = int(open_session["id"])
         assigned = str(open_session["assigned_at"])
 
-    if continued and not blind and event_id and cert_no:
-        old_state = str(previous["state"]) if previous is not None else ""
-        kind = _transition_kind(old_state, state)
-        if kind is not None:
-            out.append(
-                _door_event(
-                    kind,
-                    device_id,
-                    door_no,
-                    cert_no,
-                    session_id,
-                    at,
-                    f"door_event:{event_id}:{kind.value}",
-                )
-            )
-
     _maintain_segment(session, device_id, door_no, session_id, assigned, door, at, caps)
     _advance_session(session, device_id, door_no, session_id, door, at, gap, caps)
-    return out
 
 
 def _maintain_segment(

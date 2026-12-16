@@ -13,7 +13,7 @@
 | 运行形态 | Docker Compose：`migrate` 先执行 `alembic upgrade head`，`ntu-shower` 通过健康检查后提供服务 |
 | 镜像 | ACR 单一 `main` 标签，按发布记录的 digest 固定 |
 | 配置 | `/opt/ntu-shower/.env`（由 SOPS 解密生成，600）；`compose.env` 提供 `IMAGE`（600） |
-| 数据目录 | `/opt/ntu-shower/data`（`ntu-shower.db`、`voice/`、`ota_releases/`；属主 33:33） |
+| 数据目录 | `/opt/ntu-shower/data`（`ntu-shower.db`、`ota_releases/`；属主 33:33） |
 | 发布记录 | `/opt/infra/state/ntu-shower.json`（current/previous 的 SHA、镜像 digest 与时间） |
 | 备份 | `infra` 的 `backup.timer` 每日 05:00 生成 SQLite 转储并写入 restic 仓库 |
 
@@ -152,25 +152,6 @@ alembic upgrade head && alembic check
 - 管理台以账号口令认证（`POST /api/v1/auth/login` 下发签名会话 Cookie）或 Bearer 密钥访问 API；密钥在管理台用户页签发（`ntushower_` 前缀），服务端只存哈希，明文不入库不入档
 - OTA 只保留稳定回滚点与当前版本；带缺陷的过渡版按 `DELETE /api/v1/ota/releases/{version}` 下架，发布记录与 APK 文件一起删
 
-### 语音播报前置（voice，启用时一次性）
-
-服务端不再合成语音：规则只是一串固定音频、数字变量与停顿。素材只接受 **44.1kHz
-单声道 MP3**（设备端拼流的硬性要求，服务端不转码——ffmpeg 已移出镜像，转码收敛到
-上传方）：
-
-```bash
-# 本机把任意音频转成合格素材（服务端会校验采样率/声道/时长/体积）
-ffmpeg -i in.wav -ac 1 -ar 44100 -b:a 128k out.mp3
-# 就绪状态与数字素材齐备性走接口看
-curl -sS -H "Authorization: Bearer <ntushower_密钥>" \
-  https://ntu-shower.ryanliu.cn/api/v1/voice/status
-```
-
-`digits` 列出已标记的 0–9 数字素材，含数字变量的规则要求 0–9 齐全。素材文件在
-`data/voice/assets/`，按内容哈希命名，随 `data/` 保留；历史音效源文件在
-`data/voice/effects/`。
-规则保存返回 `invalid-voice-rule` 时，先看返回的缺失素材或缺失数字，不要在页面上反复重试。
-
 ## 备份与恢复
 
 备份由 `infra` 统一管理，运行在主机层；应用仓库不包含备份配置。
@@ -291,33 +272,6 @@ POST /api/v1/devices/<id>/ui-dump
 # 设备端是否记了退出与拉起
 POST /api/v1/devices/<id>/exec  {"command": "/system/bin/logcat -d -s A11yService"}
 ```
-
-### 语音播报不响
-
-1. **规则是否匹配**：设备、学号两个维度各自具体或「全部」（`*`），具体压过通配
-   （先设备、后学号维度），同档内设备集合更小者优先、再比学号集合；「全部学号」的规则若把这个学号
-   放进了排除名单；规则停用或没有规则就不会下发。看 `/api/v1/voice/deliveries`
-   有没有对应记录。
-2. **事件是否过期**：超过 60 秒（服务端常量 `VOICE_EVENT_MAX_AGE_S`）的事件会被跳过，
-   离线积压导致过期会跳过；
-   规则保存后的预下载失败只让首次播放现场下载；设备日志看 `audio.prepared` /
-   `audio.prefetch-failed`，页面「最近推送」的 `downloaded` 表示本次播放是否走了下载。
-3. **命令是否到达设备**：审计页看 `voice.play` / `voice.prepare` 的 status 与
-   reason_code；离线是 `device.offline`，旧 APK 是 `device.unsupported_action`。
-4. **素材是否就绪**：`/api/v1/voice/status` 看 `digits`；含数字
-   变量的规则要求 0–9 齐全。
-5. **规则引用是否完整**：被规则引用的素材删不掉；若库被外部动过，事件解析会失败并在
-   服务端日志记 `voice.rule-invalid`，页面「最近推送」不会有该事件的成功记录。
-6. **设备是否真的在播**：设备 `device.log` 看 `audio.played` / `audio.play-failed` /
-   `audio.volume-restored`；音量恢复失败会保留待恢复标记，下次启动或播放前再试。
-   规则行的「推送」按钮可不等事件、立即在指定设备上真播一遍，用于现场验证。
-   `voice.clip_download_failed` 多出现在规则刚保存、预下载还没完成时——播放自身只有
-   60 秒下载预算；等后台预下载完成后重试，或减少单条规则引用的素材。
-7. **和浴室 App 的提示音重叠**：设备播放前会自动检测 `STREAM_MUSIC` 上的浴室提示音，
-   等它结束再播，不需要逐条配延迟。看设备日志 `audio.bath-wait` 的 `waited_ms`；
-   出现 `audio.bath-wait-timeout` 说明等待超过 15 秒（设备端常量
-   `VOICE_BATH_WAIT_MAX_MS`），检查浴室 App 是否卡在循环播放。网页「最近推送」的下发/完成时刻、分段与
-   `downloaded` 用于区分链路慢、现场下载还是设备播放慢。
 
 ### 调试通道（ADB 桥）
 

@@ -18,12 +18,11 @@ from app.core.config import settings
 from app.core.connections import manager
 from app.infrastructure import retention
 from app.modules.device.models import DeviceCredential, DeviceLinkEvent, DeviceLog
-from app.modules.voice.models import VoiceDelivery
 from app.persistence import api_calls
 from app.persistence.audit import CommandAudit, JobRun
 from app.persistence.models import ApiCall
 
-DECLARED_TABLES = {ApiCall, CommandAudit, JobRun, DeviceLinkEvent, VoiceDelivery}
+DECLARED_TABLES = {ApiCall, CommandAudit, JobRun, DeviceLinkEvent}
 
 
 @pytest.fixture

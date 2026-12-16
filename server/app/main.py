@@ -17,7 +17,6 @@ URL 只表达资源，不表达权限——谁能调用由 scope 守卫决定（
 - /api/v1/audit                      审计域（audit:read）
 - /api/v1/stream                     实时推送（公开，可按 device_id 过滤）
 - /gateway/device                    设备 WS 网关（设备硬编码契约，路径冻结）
-- /voice/assets/{id}.mp3             语音素材下载（设备硬编码契约，路径冻结）
 - /problems/{code}                   RFC 9457 问题类型登记表（type URI 的可解析目标）
 
 模块按领域划分（modules/<域>），URL 按资源组织：/devices/* 由 devices、
@@ -83,8 +82,6 @@ from app.modules.session import scheduler as sessions_scheduler
 from app.modules.session import service as sessions_service
 from app.modules.session.routes import router as sessions_router
 from app.modules.status_line import service as status_line_service
-from app.modules.voice.routes import admin_router as voice_admin_router
-from app.modules.voice.routes import router as voice_router
 from app.modules.water.routes import router as water_router
 from app.persistence import audit as command_audit_store
 
@@ -151,7 +148,6 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
     # 先装配日志：此后的初始化失败才有痕迹可查
     configure_logging(settings.log_level)
     Path(settings.ota_dir).mkdir(parents=True, exist_ok=True)
-    Path(settings.voice_dir).mkdir(parents=True, exist_ok=True)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -263,9 +259,7 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
     app.include_router(users_identity_router)
     app.include_router(users_admin_router)
     app.include_router(jobs_admin_router)
-    app.include_router(voice_router)
     app.include_router(water_router)
-    app.include_router(voice_admin_router)
     app.include_router(auth_router)
 
     @app.get("/healthz", tags=["meta"], summary="存活探针")

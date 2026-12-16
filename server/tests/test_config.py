@@ -286,7 +286,7 @@ def test_validate_passes_normalized_values(fresh_db: str) -> None:
 
 
 def test_validate_rejects_malformed_times(fresh_db: str) -> None:
-    """时刻形状的拒绝口径（voice 生效时段与上报校验共用同一形状）：格式不对先于一切。"""
+    """时刻形状的拒绝口径（电源计划与设备上报校验共用同一形状）：格式不对先于一切。"""
     with pytest.raises(store.InvalidConfigError, match="HH:MM"):
         store.validate({"notice_time_start": "23:60"})
     with pytest.raises(store.InvalidConfigError, match="HH:MM"):

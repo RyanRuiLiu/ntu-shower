@@ -25,7 +25,7 @@ class OtaRelease(TimestampMixin, Base):
     sha256: Mapped[str] = mapped_column(String(64))
     #: 调试发布：无视版本号推送，**但已安装确认过即不再推**。
     force: Mapped[bool] = mapped_column(Boolean, default=False)
-    #: 目标设备列表（JSON）：`["*"]` 表示全部设备，通配词汇与 voice_rules 一致。
+    #: 目标设备列表（JSON）：`["*"]` 表示全部设备。
     target: Mapped[list[str]] = mapped_column(JSON, default=list)
 
 

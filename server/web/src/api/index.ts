@@ -7,7 +7,6 @@ import type {
   DeviceConfigView,
   DeviceListItem,
   DeviceRecord,
-  DoorEventKind,
   DoorView,
   GlobalConfigUpdateResult,
   GlobalConfigView,
@@ -23,35 +22,7 @@ import type {
   UserView,
   UiKey,
   UiTouchRequest,
-  TimeWindow,
-  VoiceSegment,
-  VoiceAssetView,
-  VoiceDeliveryView,
-  VoicePreviewView,
-  VoicePushView,
-  VoiceRuleView,
-  VoiceSpecView,
-  VoiceStatusView,
 } from './types'
-
-/** 规则保存/更新的载荷：事件与时段取登记表词表，分段形状与 OpenAPI 一致。 */
-export interface VoiceRulePayload {
-  devices: string[]
-  certs: string[]
-  events: DoorEventKind[]
-  time_windows: TimeWindow[]
-  segments: VoiceSegment[]
-  volume: number
-  enabled: boolean
-  exempt_cert_nos: string[]
-}
-
-interface VoicePreviewBody {
-  segments: VoiceSegment[]
-  event: DoorEventKind
-  cert_no: string
-  door_no: number
-}
 
 type Query = Record<string, string | number | undefined>
 
@@ -350,97 +321,6 @@ export const api = {
         params: { path: { device_id: deviceId } },
         body: { config },
       }),
-    )
-  },
-
-  // ── 语音播报 ──
-  async voiceSpec(): Promise<VoiceSpecView> {
-    return unwrap(client.GET('/api/v1/voice/spec'))
-  },
-
-  async voiceStatus(): Promise<VoiceStatusView> {
-    return unwrap(client.GET('/api/v1/voice/status'))
-  },
-
-  async voiceRules(): Promise<VoiceRuleView[]> {
-    return unwrap(client.GET('/api/v1/voice/rules'))
-  },
-
-  async createVoiceRule(body: VoiceRulePayload): Promise<VoiceRuleView> {
-    return unwrap(client.POST('/api/v1/voice/rules', { body }))
-  },
-
-  async updateVoiceRule(id: number, body: VoiceRulePayload): Promise<VoiceRuleView> {
-    return unwrap(
-      client.PUT('/api/v1/voice/rules/{rule_id}', { params: { path: { rule_id: id } }, body }),
-    )
-  },
-
-  async patchVoiceRule(id: number, body: { enabled: boolean }): Promise<VoiceRuleView> {
-    return unwrap(
-      client.PATCH('/api/v1/voice/rules/{rule_id}', { params: { path: { rule_id: id } }, body }),
-    )
-  },
-
-  async deleteVoiceRule(id: number): Promise<unknown> {
-    return unwrap(
-      client.DELETE('/api/v1/voice/rules/{rule_id}', { params: { path: { rule_id: id } } }),
-    )
-  },
-
-  async voiceDeliveries(): Promise<VoiceDeliveryView[]> {
-    return unwrap(client.GET('/api/v1/voice/deliveries'))
-  },
-
-  async previewVoiceRule(body: VoicePreviewBody): Promise<VoicePreviewView> {
-    return unwrap(client.POST('/api/v1/voice/preview', { body }))
-  },
-
-  async pushVoiceRule(id: number, deviceId: string): Promise<VoicePushView> {
-    return unwrap(
-      client.POST('/api/v1/voice/rules/{rule_id}/push', {
-        params: { path: { rule_id: id } },
-        body: { device_id: deviceId },
-      }),
-    )
-  },
-
-  async voiceAssets(): Promise<VoiceAssetView[]> {
-    return unwrap(client.GET('/api/v1/voice/assets'))
-  },
-
-  async uploadVoiceAsset(body: {
-    name: string
-    file: File
-    digit: string
-    unit: string
-  }): Promise<VoiceAssetView> {
-    const form = new FormData()
-    form.set('name', body.name)
-    form.set('file', body.file)
-    form.set('digit', body.digit)
-    form.set('unit', body.unit)
-    // body 只用于按 OpenAPI 请求体校验字段；multipart 的实际内容由 bodySerializer 决定
-    return unwrap(
-      client.POST('/api/v1/voice/assets', {
-        body: { name: body.name, file: body.file.name, digit: body.digit, unit: body.unit },
-        bodySerializer: () => form,
-      }),
-    )
-  },
-
-  async renameVoiceAsset(id: string, name: string): Promise<unknown> {
-    return unwrap(
-      client.PATCH('/api/v1/voice/assets/{asset_id}', {
-        params: { path: { asset_id: id } },
-        body: { name },
-      }),
-    )
-  },
-
-  async deleteVoiceAsset(id: string): Promise<unknown> {
-    return unwrap(
-      client.DELETE('/api/v1/voice/assets/{asset_id}', { params: { path: { asset_id: id } } }),
     )
   },
 

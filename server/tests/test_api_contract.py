@@ -105,14 +105,6 @@ def test_contract_models_exist_for_every_client_facing_row(openapi_spec: dict) -
         "ApiCallRecord",
         "CommandAuditRecord",
         "CommandOutcome",
-        "VoiceAssetView",
-        "VoiceEventView",
-        "VoicePushView",
-        "VoiceSpecView",
-        "VoiceRuleView",
-        "VoicePreviewView",
-        "VoiceStatusView",
-        "VoiceDeliveryView",
     ):
         assert expected in components, f"契约模型缺失：{expected}"
 

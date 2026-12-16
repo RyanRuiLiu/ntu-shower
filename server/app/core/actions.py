@@ -2,7 +2,7 @@
 
 动作命名规则为 `<对象>.<动作>`：对象是被操作的东西（session 会话、camera 摄像头、
 water 水控板、screen 屏幕、device 设备、app 本程序、bath 浴室 APP、clock 设备钟、
-power 电源计划、freelist 免费名单、voice 语音、bridge 调试桥、ui 界面），不是代码
+power 电源计划、freelist 免费名单、bridge 调试桥、ui 界面），不是代码
 模块或用途。HTTP 路径遵循同一套词：集合用复数无动词，对单个资源施加动作用
 `<资源>/<动词>`，改档案用 PATCH 带字段。
 动作名与设备端 transport/SupportedActions.kt 由 tests/test_action_names.py 对账。
@@ -144,31 +144,6 @@ FREELIST_WRITE = "freelist.write"
 才是请求本身不成立。
 """
 
-# ── 语音播报 ──
-# 服务端按「设备 + 学号 + 事件」匹配规则，把规则分段解析成播放清单后下发。规则里只有
-# 固定音频、喷头号/学号数字与停顿，不做文本合成；设备只负责按清单顺序播放并在结束后
-# 恢复原音量，不保存规则、不判断事件。
-#
-# 独立 voice 通道：播放不占用自动化队列（分配/结算），也不占用采集队列。
-
-VOICE_PLAY = "voice.play"
-"""按顺序播放一段播放清单。
-
-params 是 segments、volume 与 download_budget_ms：segments 的元素为
-`{kind:"clip", clip_id, sha256, size_bytes, duration_ms}` 或 `{kind:"pause", ms}`。
-设备按 clip_id 推出 `/voice/assets/{clip_id}.mp3`，逐段下载校验后顺序播放；音频不随
-命令内联，设备缓存按内容哈希复用。volume 是整条播报的目标音量，结束后恢复设备原音量；
-download_budget_ms 是下载缺失素材的总预算，超时即失败返回，不无限占住语音队列。
-"""
-
-VOICE_PREPARE = "voice.prepare"
-"""把播放清单里的音频排入设备的低优先级预下载队列。
-
-params 是 `{clips: [{clip_id, sha256, size_bytes, duration_ms}, ...]}`。设备立即返回，
-实际下载在独立后台线程进行；播放开始时暂停预下载并让出带宽，结束后再继续。规则保存后
-向在线目标设备发一次，让事件到来时尽量直接命中设备缓存。
-"""
-
 # ── 调试通道 ──
 # 设备端启动 adbd，服务端在 443 上透传真实 ADB。开桥返回一次性 nonce 供设备
 # 认证端口归属；每次开桥递增世代号，旧 TCP 客户端被断开。
@@ -230,8 +205,6 @@ ALL_ACTIONS: tuple[str, ...] = (
     POWER_SCHEDULE,
     FREELIST_READ,
     FREELIST_WRITE,
-    VOICE_PLAY,
-    VOICE_PREPARE,
     BRIDGE_OPEN,
     BRIDGE_CLOSE,
     UI_DUMP,
@@ -241,8 +214,8 @@ ALL_ACTIONS: tuple[str, ...] = (
 )
 
 # ── 执行通道 ──
-# 设备端把命令分到六条互不阻塞的路径（自动化队列、采集执行器、维护执行器、
-# 终结执行器、语音播放队列、语音预下载队列、水控板执行器），
+# 设备端把命令分到四条互不阻塞的路径（自动化队列、采集执行器、维护执行器、
+# 水控板执行器），
 # 服务端按同一划分排队限流：同一通道内每台设备串行，跨通道并行。两侧划分必须
 # 一致，否则服务端会拒掉设备明明做得了的事。
 
@@ -257,14 +230,8 @@ CHANNEL_MAINTENANCE = "maintenance"
 定时开关机、读写免费名单。设备端即时执行，不进调度队列；过期判定照常——超时的
 维护命令同样不执行（clock.set、freelist.write 有真实副作用）。"""
 
-CHANNEL_VOICE = "voice"
-"""语音播放：下载/播放音频。设备端单线程串行，与自动化、采集、维护互不阻塞。"""
-
-CHANNEL_PREFETCH = "prefetch"
-"""语音素材预下载：只把素材排入设备后台队列，不播放。与播放及自动化、采集、维护互不阻塞。"""
-
 CHANNEL_WATER = "water"
-"""水控板直控：读板配置/状态与授权出水/断水。板子 TCP 是独立执行路径，与界面自动化、采集、维护、语音互不阻塞。"""
+"""水控板直控：读板配置/状态与授权出水/断水。板子 TCP 是独立执行路径，与界面自动化、采集、维护互不阻塞。"""
 
 #: 动作 → 执行通道。每个动作恰好属于一个通道。
 ACTION_CHANNELS: dict[str, str] = {
@@ -279,8 +246,6 @@ ACTION_CHANNELS: dict[str, str] = {
     WATER_OPEN: CHANNEL_WATER,
     WATER_CLOSE: CHANNEL_WATER,
     WATER_STATUS: CHANNEL_WATER,
-    VOICE_PLAY: CHANNEL_VOICE,
-    VOICE_PREPARE: CHANNEL_PREFETCH,
     DEVICE_EXEC: CHANNEL_MAINTENANCE,
     DEVICE_LOG_TAIL: CHANNEL_MAINTENANCE,
     DEVICE_REBOOT: CHANNEL_MAINTENANCE,

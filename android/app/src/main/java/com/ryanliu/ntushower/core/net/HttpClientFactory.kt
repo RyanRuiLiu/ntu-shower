@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit
  * TLS 规格与 DNS 的依据见 [SecureTls] 与 [DnsResolver] 的类注释。四个参数的分工：
  * connectTimeout 管建链；readTimeout 管两次数据之间的等待；callTimeout 管一次调用的
  * 整体上限（OkHttp 官方语义），0 = 不封顶——网关 WS 是长连接、OTA 是大文件，慢速
- * 滴漏的响应体 readTimeout 管不住，语音下载这类有界请求由调用方传值；
+ * 滴漏的响应体 readTimeout 管不住，有界请求可由调用方传值；
  * pingIntervalSeconds 管 WebSocket 的协议层判活（OkHttp 自动发 ping，等不到 pong 即
  * 断开走 onFailure），0 = 不发——请求类客户端不需要。
  */

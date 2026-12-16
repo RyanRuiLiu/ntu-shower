@@ -138,21 +138,6 @@ class CommandStatus(StrEnum):
     REJECTED = "rejected"
 
 
-class DeliveryStatus(StrEnum):
-    """一次语音投递的生命周期状态。
-
-    `PENDING` 是认领后、设备回执前的在途态；终态沿用命令结果四值（voice.play
-    的 outcome.status 原样落列，词汇不另造一套）。与 CommandStatus 的关系由
-    测试对账：四个终态值必须与 CommandStatus 完全一致。
-    """
-
-    PENDING = "pending"
-    OK = "ok"
-    FAILED = "failed"
-    TIMEOUT = "timeout"
-    REJECTED = "rejected"
-
-
 class CommandOutcome(TypedDict):
     """设备命令的终态结果。
 
@@ -262,7 +247,7 @@ class DeviceRecord(DeviceSummary):
     """设备上报的平台每日开启时刻（`HH:MM`，V8 autoOpenTime）。hold 恢复后的 MCU 布防取它。"""
 
     zone_offset_minutes: int | None
-    """设备上报的本机时区偏移（分钟，UTC+8 = 480）。语音生效时段按它换算当地时刻。"""
+    """设备上报的本机时区偏移（分钟，UTC+8 = 480），供电源计划按当地时刻换算。"""
 
     facts_at: str
     """最近一次 device.status 到达时刻（RFC 3339）。从未上报过时为空串。"""

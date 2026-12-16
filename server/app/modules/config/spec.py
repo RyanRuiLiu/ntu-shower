@@ -38,7 +38,7 @@ class ConfigKind(StrEnum):
 #: `HH:MM` 形式的一天内时刻，小时 00–23、分钟 00–59。时刻这个类型的全部知识都在下面
 #: 这两个函数里——怎么认它、怎么让它与分钟数互相换算。校验（[spec.py] 的范围）与测试
 #: （默认值在不在范围内）都要用它，写第二份的地方必然与第一份漂移。
-# `HH:MM` 的唯一出处：本模块 TIME 键与语音规则的生效时段共用同一形状。
+# `HH:MM` 的唯一出处：配置校验与设备开关机时刻上报共用同一形状。
 # 锚定形态同时服务 re.fullmatch 与 Pydantic Field(pattern=)。
 TIME_PATTERN = r"^([01]\d|2[0-3]):([0-5]\d)$"
 _TIME_RE = re.compile(TIME_PATTERN)

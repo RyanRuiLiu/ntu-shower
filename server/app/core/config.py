@@ -17,9 +17,8 @@ class Settings(BaseSettings):
     database_url: str = ""
     max_ota_bytes: int = 50 * 1024 * 1024  # OTA 上传/存储的单文件上限
     ota_dir: str = str(BASE_DIR / "ota_releases")  # APK 发布文件目录
-    voice_dir: str = str(BASE_DIR / "data/voice")  # 固定音频素材目录（assets/，随 data/ 保留）
 
-    @field_validator("db_path", "ota_dir", "voice_dir")
+    @field_validator("db_path", "ota_dir")
     @classmethod
     def anchor_paths(cls, value: str) -> str:
         """把相对环境值锚定到 server/：从其他目录启动也写同一份数据。"""

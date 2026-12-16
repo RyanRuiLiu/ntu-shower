@@ -154,8 +154,8 @@ def set_device_facts(
 def device_facts(session: Session, device_id: str) -> DeviceFacts | None:
     """上报事实（开关机计划 + 出水/占用阈值）；电源计划未上报过时 None。
 
-    唯一消费入口：hold 对账（触发与恢复都按它换算）、voice 生效时段的当地时刻、
-    段长与续期阈值的按设备取值、设备页展示。电源计划缺哪一项都按整体缺失处理
+    唯一消费入口：hold 对账（触发与恢复都按它换算）、段长与续期阈值的按设备取值、
+    设备页展示。电源计划缺哪一项都按整体缺失处理
     ——半个计划没法对账；阈值三项可空，消费方按 contracts 的默认回退。
     """
     row = _find(session, device_id)

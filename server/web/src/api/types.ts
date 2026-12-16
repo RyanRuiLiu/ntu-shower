@@ -33,23 +33,6 @@ export type GlobalConfigUpdateResult = components['schemas']['GlobalConfigUpdate
 export type DeviceConfigView = components['schemas']['DeviceConfigView']
 export type DeviceConfigUpdateResult = components['schemas']['DeviceConfigUpdateResult']
 
-/** 语音播报：事件词表、分段形状与读模型取自登记表下发。 */
-export type DoorEventKind = components['schemas']['DoorEventKind']
-export type VoiceSpecView = components['schemas']['VoiceSpecView']
-export type VoiceEventView = components['schemas']['VoiceEventView']
-export type VoiceStatusView = components['schemas']['VoiceStatusView']
-export type VoiceAssetView = components['schemas']['VoiceAssetView']
-export type VoiceRuleView = components['schemas']['VoiceRuleView']
-export type VoiceDeliveryView = components['schemas']['VoiceDeliveryView']
-export type VoicePreviewView = components['schemas']['VoicePreviewView']
-export type VoicePushView = components['schemas']['VoicePushView']
-export type TimeWindow = components['schemas']['TimeWindow']
-export type VoiceSegment =
-  | components['schemas']['AssetSegment']
-  | components['schemas']['DigitsSegment']
-  | components['schemas']['PauseSegment']
-export type ResolvedSegment = components['schemas']['ResolvedSegment']
-
 /** 用户与密钥：权限字典与读模型取自服务端，前端不另抄权限表。 */
 export type ScopeOption = components['schemas']['ScopeOption']
 export type UserCatalogView = components['schemas']['UserCatalogView']

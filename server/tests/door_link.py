@@ -14,8 +14,8 @@ from app.db.session import session_scope
 from app.modules.door import crud as repository
 
 
-def feed(device_id: str, payload: dict[str, Any]) -> object:
-    """注入一帧给 process_snapshot：短会话包住，返回其 SnapshotResult。
+def feed(device_id: str, payload: dict[str, Any]) -> int:
+    """注入一帧给 process_snapshot：短会话包住，返回合法门读数数量。
 
     设备不在册时先登记：线上帧只来自已握手在册的设备，直注入的测试补齐同一前提。
     已在册的不动——信任位等档案字段归测试自己管（有「未信任设备」的场景）。

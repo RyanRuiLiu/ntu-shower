@@ -22,24 +22,17 @@ from app.modules.door.models import (  # noqa: F401
     DoorStateEvent,
 )
 from app.modules.ota.models import OtaRelease, OtaReleaseInstall  # noqa: F401
-from app.modules.voice.models import (  # noqa: F401
-    VoiceAsset,
-    VoiceDelivery,
-    VoiceRule,
-    VoiceUnit,
-)
 from app.persistence.audit import CommandAudit, JobRun  # noqa: F401
 from app.persistence.models import ApiCall  # noqa: F401
 
 #: created_at 豁免清单（各表 docstring 声明了理由）。
-CREATED_AT_EXEMPT = {"app_settings", "voice_units", "ota_release_installs"}
+CREATED_AT_EXEMPT = {"app_settings", "ota_release_installs"}
 
 #: 业务现态表（UPSERT 行）：updated_at 必备，且仅它们有。
-UPSERT_TABLES = {"app_settings", "devices", "door_sessions", "door_states", "ota_releases", "users", "voice_rules"}
+UPSERT_TABLES = {"app_settings", "devices", "door_sessions", "door_states", "ota_releases", "users"}
 
-#: 主键形态的三处例外（db/base.py 约定的对应物）。
+#: 主键形态的例外（db/base.py 约定的对应物）。
 BUSINESS_KEY_PK = {"devices"}
-NATURAL_KEY_PK = {"voice_units"}
 COMPOSITE_PK = {"ota_release_installs"}
 
 
@@ -66,7 +59,7 @@ def test_primary_key_shapes_match_the_declared_exceptions() -> None:
     tables = _tables()
     for name, table in tables.items():
         pk = table.primary_key.columns
-        if name in BUSINESS_KEY_PK | NATURAL_KEY_PK:
+        if name in BUSINESS_KEY_PK:
             assert len(pk) == 1, f"{name}: 业务键/自然键主键应为单列"
         elif name in COMPOSITE_PK:
             assert len(pk) == 2, f"{name}: 复合主键应含两列"
@@ -74,8 +67,7 @@ def test_primary_key_shapes_match_the_declared_exceptions() -> None:
             assert len(pk) == 1, f"{name}: 代理主键应为单列"
     # 业务键主键的类型是字符串（ANDROID_ID）；代理主键一律整数
     assert tables["devices"].primary_key.columns[0].type.python_type is str
-    assert tables["voice_units"].primary_key.columns[0].type.python_type is str
     for name, table in tables.items():
-        if name not in BUSINESS_KEY_PK | NATURAL_KEY_PK | COMPOSITE_PK:
+        if name not in BUSINESS_KEY_PK | COMPOSITE_PK:
             assert len(table.primary_key.columns) == 1, name
             assert table.primary_key.columns[0].type.python_type is int, f"{name}: 代理主键应为整数"

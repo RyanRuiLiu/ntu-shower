@@ -14,9 +14,9 @@ import android.os.SystemClock
  *
  * 取 [SystemClock.elapsedRealtime] 而不是 `System.nanoTime`：后者不含深度睡眠时间
  * （Android 官方文档），而"过了多久"该把休眠算进去。设备常亮，两者眼下等价，语义上
- * 要的是前者。真机现存三处 `nanoTime`——ShellChannel 的唯一标记戳（要的是唯一性，
- * 不是时刻）、WaterBoardClient 与 VoicePcmDecoder 的阻塞读超时——分属命令通道与
- * 外设/语音域，按各自的重写批次归位；本对象仍是"过了多久"的唯一入口。
+ * 要的是前者。真机现存两处 `nanoTime`——ShellChannel 的唯一标记戳（要的是唯一性，
+ * 不是时刻）与 WaterBoardClient 的阻塞读超时——分属命令通道与外设域；本对象仍是
+ * "过了多久"的唯一入口。
  *
  * ## 与相邻两件事的分工
  *

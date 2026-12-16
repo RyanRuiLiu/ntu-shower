@@ -2,18 +2,16 @@
 
 ## 全库模型约定（models 必须遵守，tests/test_model_conventions.py 钉住）
 
-- **主键**：默认代理 `id` 主键 + `<实体>_id` 外键，同名同型同义；例外三处各有
-  注释声明理由——`devices` 业务键主键（ADR-0019）、`voice_units` 自然主键
-  （两列映射无独立生命周期）、连接表复合主键（身份即两列组合）。
+- **主键**：默认代理 `id` 主键 + `<实体>_id` 外键，同名同型同义；例外为
+  `devices` 业务键主键（ADR-0019）与连接表复合主键（身份即两列组合）。
 - **外键**：一律指向 `<表>.id`，ondelete 只允许两种——历史/业务数据 RESTRICT
   （除档保留历史）、随主键消亡的从属数据 CASCADE（凭据）；审计/日志/事实表
   无外键（事实先于档案，设备不在册也要落行）。
 - **时间列**：一律 UtcDateTime（UTC 强制，naive 拒写）；created_at 全库事实表
   必备（TimestampMixin / CreatedAtMixin）；updated_at 仅业务现态表（UPSERT 行）
   必备（TimestampMixin）——只追加的流水/事件/凭据表行不可变，没有 updated_at。
-- **豁免清单**（无 created_at，各有一条注释声明）：`voice_units`（纯映射）、
-  `ota_release_installs`（applied_at 即创建时刻）、`app_settings`（单行 UPSERT，
-  updated_at 即最新写入）。
+- **豁免清单**（无 created_at，各有一条注释声明）：`ota_release_installs`
+  （applied_at 即创建时刻）、`app_settings`（单行 UPSERT，updated_at 即最新写入）。
 - **枚举列**：一律经 enum_column（VARCHAR+CHECK，取值小写）。
 - **时长列**：一律 `*_s` 整数秒。
 - **约束命名**：必须走 NAMING_CONVENTION——Alembic 按它给索引、外键、唯一约束

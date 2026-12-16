@@ -9,7 +9,7 @@ MemoryStorage：与单进程部署一致（见 Dockerfile 的部署注释），�
 
 ## 口径
 
-- 只覆盖 `/api/v1/*` 与 `/ota/*`；网页静态资源、`/healthz`、语音素材下载与
+- 只覆盖 `/api/v1/*` 与 `/ota/*`；网页静态资源、`/healthz` 与
   WebSocket 通道不限流（长连接不计请求）。
 - 带 `Authorization` 的请求按凭据的 SHA-256 分桶（不保存凭据原文），不同调用方
   互不挤占；匿名请求按客户端地址分桶。

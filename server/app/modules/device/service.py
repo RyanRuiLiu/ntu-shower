@@ -153,7 +153,7 @@ def record_device_status(
 
 
 def device_facts(session: Session, device_id: str) -> DeviceFacts | None:
-    """上报事实的唯一消费入口：hold 对账、voice 当地时刻、阈值取值、设备页展示共用。"""
+    """上报事实的唯一消费入口：hold 对账、阈值取值与设备页展示共用。"""
     facts = crud.device_facts(session, device_id)
     if facts is None:
         return None

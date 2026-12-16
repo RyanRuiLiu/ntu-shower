@@ -7,8 +7,8 @@
 RFC 3339 profile：UTC 用 `Z` 后缀（RFC 3339 §5.6），毫秒精度足以表达本系统的时序
 分辨率（设备心跳、命令截止、帧时间）。
 
-**对外输出恒为 UTC**；[to_local] 只服务"按当地时间分桶"这一种场合——分桶要的是
-一个本地的小时数，不是又一个字符串。
+**对外输出恒为 UTC**；[to_local] 只服务按设备当地时刻判断电源计划这一种场合——
+消费方要的是本地的日期、小时与分钟，不是又一个字符串。
 """
 
 from datetime import UTC, datetime, timedelta, timezone
@@ -81,8 +81,8 @@ def shift_rfc3339(text: object, seconds: float) -> str | None:
 def to_local(value: object, offset_minutes: int) -> datetime | None:
     """把一个 UTC 时刻换算成指定偏移的当地时间；无法解析时返回 None。
 
-    与 [shift_rfc3339] 的区别是**它不回到字符串**：分桶要的是本地的小时与星期，
-    再拼一次字符串、再解析一遍纯属绕路。返回的 `datetime` 带着那个固定偏移，所以
+    与 [shift_rfc3339] 的区别是**它不回到字符串**：电源计划要的是本地的日期、小时
+    与分钟，再拼一次字符串、再解析一遍纯属绕路。返回的 `datetime` 带着固定偏移，所以
     `.hour`、`.weekday()`、`.date()` 拿到的直接就是当地时间。
 
     偏移用**固定分钟数**而不是 IANA 时区名：服务对象所在的时区不实行夏令时，用固定

@@ -41,7 +41,6 @@ services:
     environment:
       DB_PATH: /data/ntu-shower.db
       OTA_DIR: /data/ota_releases
-      VOICE_DIR: /data/voice
       # Caddy 在 web 子网内转发请求；uvicorn 只信任该来源的 X-Forwarded-For，
       # 否则审计里的客户端地址会全部变成 Caddy 容器地址。
       FORWARDED_ALLOW_IPS: 172.18.0.0/16

@@ -171,20 +171,6 @@ val frameworkBoundClasses = listOf(
     // 水控板根 shell 读取：依赖 su 读 App 私有 data.xml；纯解析/区间换算由
     // WaterTargetResolverTest 覆盖
     "**/features/water/WaterTargetReader*",
-    // 语音播报：下载/播放/后台预下载/音量守卫依赖 OkHttp 文件系统、线程、MediaPlayer/
-    // AudioManager、SharedPreferences；参数、音量计划、缓存淘汰已抽为纯逻辑并纳入覆盖
-    "**/features/voice/VoiceClipStore*",
-    "**/features/voice/VoicePlayer*",
-    // MediaCodec/MediaExtractor 解码外壳；纯拼流、静音、淡入与格式校验由
-    // VoicePcmAssemblerTest 覆盖
-    "**/features/voice/VoicePcmDecoder*",
-    "**/features/voice/VoicePrefetch*",
-    "**/features/voice/VoiceVolumeGuard*",
-    // 纯数据载体：只有编译器生成的方法；业务逻辑在 VoiceClipSpec/VoiceVolume/
-    // VoiceClipCachePolicy 中并有单测
-    "**/features/voice/VoiceResult*",
-    "**/features/voice/VoiceVolumePlan*",
-    "**/features/voice/VoiceClipFile*",
     // 自更新：安装/退避/尝试计数依赖 root shell、文件系统与设备日志，纯逻辑部分
     // （版本比对、sha 校验）随集成路径验证
     "**/features/maintenance/OtaUpdater*",

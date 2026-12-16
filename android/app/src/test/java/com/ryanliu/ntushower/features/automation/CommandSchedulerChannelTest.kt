@@ -29,8 +29,6 @@ class CommandSchedulerChannelTest {
         SupportedActions.UI_DUMP to CommandChannel.AUTOMATION,
         SupportedActions.CAMERA_CAPTURE to CommandChannel.CAPTURE,
         SupportedActions.SCREEN_CAPTURE to CommandChannel.CAPTURE,
-        SupportedActions.VOICE_PLAY to CommandChannel.VOICE,
-        SupportedActions.VOICE_PREPARE to CommandChannel.PREFETCH,
         SupportedActions.WATER_OPEN to CommandChannel.WATER,
         SupportedActions.WATER_CLOSE to CommandChannel.WATER,
         SupportedActions.WATER_STATUS to CommandChannel.WATER,

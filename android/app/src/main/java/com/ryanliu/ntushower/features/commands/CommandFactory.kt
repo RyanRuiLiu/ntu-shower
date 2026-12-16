@@ -58,10 +58,6 @@ object CommandFactory {
         SupportedActions.UI_INPUT ->
             CommandScheduler.Command.UiInput(commandId, params.optString("text"), params.optString("channel"))
 
-        SupportedActions.VOICE_PLAY -> CommandScheduler.Command.PlayVoice(commandId, params)
-
-        SupportedActions.VOICE_PREPARE -> CommandScheduler.Command.PrepareVoice(commandId, params)
-
         else -> waterCommand(action, params, commandId)
     }
 

@@ -62,7 +62,6 @@ def _reset_process_singletons() -> Iterator[None]:
     from app.modules.power import service as power_service
     from app.modules.session import scheduler as sessions_scheduler
     from app.modules.session import service as sessions_service
-    from app.modules.voice import service as voice_service
 
     def clear() -> None:
         manager._connections.clear()
@@ -87,7 +86,6 @@ def _reset_process_singletons() -> Iterator[None]:
         sessions_service.subscribe_settled(power_service.on_session_settled)
         power_service._last_warn_at.clear()
         power_service._install_reboot_at.clear()
-        voice_service._tasks.clear()
         # 执行器是进程级单例：清掉上一个用例的 worker/任务，再放行下一个用例。
         device_automation._reset()
         device_automation.start()
@@ -112,7 +110,6 @@ def _isolate_default_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     """
     monkeypatch.setattr(config_module.settings, "db_path", str(tmp_path / "undeclared.db"))
     monkeypatch.setattr(config_module.settings, "ota_dir", str(tmp_path / "undeclared-ota"))
-    monkeypatch.setattr(config_module.settings, "voice_dir", str(tmp_path / "undeclared-voice"))
 
 
 @pytest.fixture(scope="session")
@@ -195,7 +192,6 @@ def fresh_db(
         25655 + int(worker.removeprefix("gw")) * 10,
     )
     monkeypatch.setattr(config_module.settings, "ota_dir", str(tmp_path / "ota_releases"))
-    monkeypatch.setattr(config_module.settings, "voice_dir", str(tmp_path / "voice"))
     monkeypatch.setattr(config_module.settings, "assign_timeout_s", 0.3)
     monkeypatch.setattr(config_module.settings, "settle_timeout_s", 0.3)
     monkeypatch.setattr(config_module.settings, "photo_timeout_s", 0.3)

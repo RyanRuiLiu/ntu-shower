@@ -45,11 +45,9 @@ from app.modules.device import crud as devices_crud
 from app.modules.device import service as devices_service
 from app.modules.device.schemas import LINK_OFFLINE, LINK_ONLINE
 from app.modules.door import service as doors_service
-from app.modules.door.events import SnapshotResult
 from app.modules.ota import crud as ota_crud
 from app.modules.power import service as power_service
 from app.modules.session import scheduler as sessions_scheduler
-from app.modules.voice import service as voice_service
 
 router = APIRouter()
 
@@ -357,15 +355,13 @@ async def _handle_frame(
         # 回执语义：**收到 ack ⇔ 帧已受理**。派生的失败已在 service 内部止住并照常返回
         # ok：回执让设备删掉发件箱那一行，队列继续流动，失败记入 doors.snapshot-derive-failed。
         # 扣下回执救不回什么——重发同一条帧不会得到不同的结果，漏掉的边沿由下一帧补上。
-        result = await _call(ws, _process_snapshot_with_caps, device_id, payload)
+        await _call(ws, _process_snapshot_with_caps, device_id, payload)
         # 帧是后台任务的心跳：门刚被占用、刚被释放，都只能从帧看出来。调度器据此重算这台
         # 设备每个喷头的"下一个到点"，并把待补的那次分配接上——**不轮询**。
         sessions_scheduler.on_frame(device_id)
         # 电源计划：hold 施加的钟跳会清空喷头，这里按施加瞬间记下的"谁在哪个喷头"把名单
         # 内的人重分配回原喷头。它同步返回，真正的分配在后台任务里跑——帧的处理路径上不能等命令
         power_service.on_frame(device_id)
-        # 语音播报：同步建任务后立即返回；回执失败时设备会重发同一帧，event_key 去重。
-        voice_service.schedule_events(result.events)
         await ws.send_text(
             protocol.envelope(
                 DOOR_SNAPSHOT_ACK,
@@ -401,8 +397,8 @@ async def _handle_frame(
         if not trusted:
             return
         # 设备上报自己的电源计划事实：从浴室 App 参数文件读到的平台开关机时刻，
-        # 与本机时区偏移。它们是 hold 触发/恢复换算与语音当地时刻的唯一来源——
-        # 服务端不定任何时刻，全部自适应。落库即回执（无需回帧）；形状不对回错误帧
+        # 与本机时区偏移。它们是 hold 触发/恢复换算的唯一来源——服务端不定任何
+        # 时刻，全部自适应。落库即回执（无需回帧）；形状不对回错误帧
         # （与 device.log_upload 同一处置）。
         close = payload.get("auto_close_time")
         open_at = payload.get("auto_open_time")
@@ -481,7 +477,7 @@ async def _handle_frame(
 PING_INTERVAL_S = 300
 
 
-def _process_snapshot_with_caps(session: Session, device_id: str, payload: JsonObject) -> SnapshotResult:
+def _process_snapshot_with_caps(session: Session, device_id: str, payload: JsonObject) -> int:
     """门帧处理 + 该设备的浴室 App 参数上限。
 
     doors 域不读 devices 域（业务模块零引用的上行合同），caps 在组合根换算后传入：

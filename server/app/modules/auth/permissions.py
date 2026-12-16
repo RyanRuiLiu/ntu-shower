@@ -55,12 +55,6 @@ class Scope(StrEnum):
     WATER_WRITE = "water:write"
     """水控板直控开关。"""
 
-    VOICE_READ = "voice:read"
-    """语音规则、素材与播放记录的只读面。"""
-
-    VOICE_WRITE = "voice:write"
-    """语音规则与素材的增删改、试听与推送。"""
-
     JOBS_READ = "jobs:read"
     """后台任务看板。"""
 
@@ -91,8 +85,6 @@ SCOPE_LABELS: dict[str, str] = {
     Scope.BRIDGE_WRITE: "ADB 调试通道",
     Scope.WATER_READ: "水控板（读）",
     Scope.WATER_WRITE: "水控板直控",
-    Scope.VOICE_READ: "语音播报（读）",
-    Scope.VOICE_WRITE: "语音播报（管理）",
     Scope.JOBS_READ: "后台任务看板",
     Scope.USERS_WRITE: "用户与密钥管理",
     Scope.AUDIT_READ: "审计查询",

@@ -44,7 +44,7 @@ uv run uvicorn app.main:create_app --factory --reload --port 8000
 # 只调 API、不做界面：uv run uvicorn app.main:create_api_app --factory --reload --port 8000
 ```
 
-`SESSION_SECRET` 留空时服务端拒绝启动；`web/dist` 缺失时完整界面组合同样拒绝启动。本地开发只需填写 `SESSION_SECRET`，数据库、语音与 OTA 目录等键由 `config.py` 的默认值提供。
+`SESSION_SECRET` 留空时服务端拒绝启动；`web/dist` 缺失时完整界面组合同样拒绝启动。本地开发只需填写 `SESSION_SECRET`，数据库与 OTA 目录等键由 `config.py` 的默认值提供。
 
 ### 设备端
 
@@ -82,7 +82,6 @@ npm run build        # 生成 dist/，含 vue-tsc 类型检查
 | Android SDK | 与 `android/app/build.gradle.kts` 的编译版本一致 |
 | Go | 1.27；本地质量门用 `go install` 安装固定版本的 oasdiff |
 | Git | 支持 `core.autocrlf` 与 `.gitattributes` 的版本 |
-| ffmpeg | 语音素材上传与转码需要 `ffmpeg` 与 `ffprobe`，并带 `libmp3lame` |
 
 密钥、令牌、签名口令与生产配置不得写入仓库、脚本参数或文档。签名材料由密钥保管方提供。
 

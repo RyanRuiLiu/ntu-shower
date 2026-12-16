@@ -57,8 +57,7 @@ ReleaseVersionForm = Annotated[str, Form(pattern=VERSION_PATTERN)]
 def _parse_targets(raw: str) -> list[str]:
     """发布表单的 target 文本 → 目标设备列表：'all' → ['*']，逗号分隔 → 数组。
 
-    存储与通知共用这一种形状（ota_releases.target），通配词汇 `*` 与 voice_rules
-    的设备维度一致。
+    存储与通知共用这一种形状（ota_releases.target），`*` 表示全部设备。
     """
     value = raw.strip()
     if value == "all":
