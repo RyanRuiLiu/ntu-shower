@@ -96,6 +96,7 @@ def manifest(device_id: str, version_code: int, session: Session = Depends(get_d
         # 大小现取文件的：它是文件的属性，存一份副本会在手工替换后对不上
         "size": path.stat().st_size,
         "force": bool(rel["force"]),
+        "rearm_epoch": int(rel["rearm_epoch"]),
     }
 
 
@@ -114,7 +115,7 @@ def download(version: ReleaseVersion) -> FileResponse:
 @router.post(
     "/releases/{version}/rearm",
     dependencies=[Security(caller, scopes=["ota:write"])],
-    summary="清除安装确认（重新生效）",
+    summary="递增重推世代（重新生效）",
     responses=problem_responses(401, 403, 404, 422),
 )
 def rearm_release(
@@ -123,11 +124,11 @@ def rearm_release(
     caller: Caller = Depends(caller),
     session: Session = Depends(get_db),
 ) -> ReleaseRearmResult:
-    """清除安装确认：force 发布对该设备重新生效（调试重推）。仅对 force 发布有效。"""
+    """递增重推世代：force 发布重新生效，并通知设备清除该版本的本地安装尝试记录。"""
     device_id = req.device_id
     device_scope_guard(device_id, caller)
-    rearmed = service.rearm_release(session, version, device_id)
-    return {"version": version, "device_id": device_id, "rearmed": rearmed}
+    rearmed, epoch = service.rearm_release(session, version, device_id)
+    return {"version": version, "device_id": device_id, "rearmed": rearmed, "rearm_epoch": epoch}
 
 
 @router.delete(

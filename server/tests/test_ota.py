@@ -68,7 +68,7 @@ def test_force_release_semantics(fresh_db: str) -> None:
     _repo("mark_installed_upto", "dev-loop", 7)
     assert _repo("latest_for", "dev-loop", 7) is None
 
-    assert _repo("rearm", "dev-loop", "0.2.5") is True
+    assert _repo("rearm", "dev-loop", "0.2.5") == (True, 1)
     rel = _repo("latest_for", "dev-loop", 7)
     assert rel is not None
     assert rel["version"] == "0.2.5"
@@ -207,6 +207,7 @@ def test_manifest_reports_update_with_frozen_url_and_size(client: TestClient, ot
     assert body["sha256"] == "0" * 64
     assert body["size"] == len(b"apk-of-0.2.5")
     assert body["force"] is False
+    assert body["rearm_epoch"] == 0
 
 
 def test_manifest_requires_query_params(client: TestClient) -> None:
@@ -341,18 +342,22 @@ def test_delete_release_removes_row_and_file(client: TestClient, admin_headers: 
     assert client.delete("/api/v1/ota/releases/0.1.0", headers=admin_headers).json()["deleted"] is False
 
 
-def test_rearm_endpoint_clears_install_confirmation(client: TestClient, admin_headers: dict[str, str]) -> None:
-    """force 发布有安装确认时 rearm 清掉它（返回 True），没有时幂等返回 False。"""
+def test_rearm_endpoint_increments_epoch_with_or_without_confirmation(
+    client: TestClient, admin_headers: dict[str, str], ota_dir: Path
+) -> None:
+    """无论是否有安装确认，每次有效 rearm 都递增该设备的重推世代。"""
     device_link.register_device_raw("dev-rearm-1")
     _publish("0.3.1", 8, force=True)
-    _repo("mark_installed_upto", "dev-rearm-1", 8)
 
-    armed = client.post("/api/v1/ota/releases/0.3.1/rearm", headers=admin_headers, json={"device_id": "dev-rearm-1"})
-    assert armed.status_code == 200
-    assert armed.json()["rearmed"] is True
+    first = client.post("/api/v1/ota/releases/0.3.1/rearm", headers=admin_headers, json={"device_id": "dev-rearm-1"})
+    assert first.status_code == 200
+    assert first.json() == {"version": "0.3.1", "device_id": "dev-rearm-1", "rearmed": True, "rearm_epoch": 1}
+    manifest = client.get("/ota/manifest", params={"device_id": "dev-rearm-1", "version_code": 8}).json()
+    assert manifest["rearm_epoch"] == 1
 
-    again = client.post("/api/v1/ota/releases/0.3.1/rearm", headers=admin_headers, json={"device_id": "dev-rearm-1"})
-    assert again.json()["rearmed"] is False
+    second = client.post("/api/v1/ota/releases/0.3.1/rearm", headers=admin_headers, json={"device_id": "dev-rearm-1"})
+    assert second.json()["rearmed"] is True
+    assert second.json()["rearm_epoch"] == 2
 
 
 def test_rearm_rejects_non_force_release(client: TestClient, admin_headers: dict[str, str]) -> None:

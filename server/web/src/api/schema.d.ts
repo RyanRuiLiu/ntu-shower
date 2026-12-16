@@ -657,8 +657,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 清除安装确认（重新生效）
-         * @description 清除安装确认：force 发布对该设备重新生效（调试重推）。仅对 force 发布有效。
+         * 递增重推世代（重新生效）
+         * @description 递增重推世代：force 发布重新生效，并通知设备清除该版本的本地安装尝试记录。
          */
         post: operations["ota_release_rearm"];
         delete?: never;
@@ -2180,6 +2180,8 @@ export interface components {
             size?: number;
             /** Force */
             force?: boolean;
+            /** Rearm Epoch */
+            rearm_epoch?: number;
         };
         /**
          * ProblemDetail
@@ -2254,7 +2256,7 @@ export interface components {
         };
         /**
          * ReleaseRearmResult
-         * @description 清除安装确认的结果：force 发布对该设备重新生效。
+         * @description 重推结果：`rearm_epoch` 是该设备与发布版本当前的持久化世代。
          */
         ReleaseRearmResult: {
             /** Version */
@@ -2263,6 +2265,8 @@ export interface components {
             device_id: string;
             /** Rearmed */
             rearmed: boolean;
+            /** Rearm Epoch */
+            rearm_epoch: number;
         };
         /**
          * ReleaseRecord

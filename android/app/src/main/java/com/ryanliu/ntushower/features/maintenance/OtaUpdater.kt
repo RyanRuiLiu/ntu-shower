@@ -24,35 +24,48 @@ import java.security.MessageDigest
  * 1. 轮询 /ota/manifest 对比 version_code（同一版本失败退避，不压秒级循环）；
  * 2. 下载新 APK 到 /sdcard/ntu-shower/ 并做 sha256 与长度校验；
  * 3. 先停进程再 root `pm install -r` 静默安装（进程存活时替换会被 ROM 静默丢弃）；
- *    安装结论只落 `pm` 的原始输出，脚本不做任何二次验证；
- * 4. 拉起服务。"新版本是否真的在跑"的唯一确认是重启后 `link.hello` 自报的
+ *    原始输出落盘，只有整行 `Success` 才继续拉起服务；
+ * 4. 安装生效由重启后的 `link.hello` 确认。"新版本是否真的在跑"的唯一确认是
  *    `version_code`（服务端据此标记 `ota_release_install`）；真未生效时发布保持
  *    待装，按调用侧退避重装收敛。无障碍重绑由 A11yGuard 看门狗负责。
  */
 // TooManyFunctions：检查、退避、尝试计数、下载、脱手安装是同一条生命周期的五件事，
 // 拆开只会让"一次 OTA 到底经过几步"更难一屏读完
 @Suppress("TooManyFunctions")
-class OtaUpdater(context: Context, private val onProgress: (version: String, stage: String, detail: String) -> Unit) {
+class OtaUpdater(
+    private val onProgress: (version: String, stage: String, detail: String) -> Unit,
+    private val workDir: File = File(AppConfig.WORK_DIR),
+    private val launchDetached: (String) -> Boolean = RootShell::execDetached,
+    private val manifestSource: (() -> JSONObject?)? = null,
+    private val downloadApk: ((String, File, Long) -> Unit)? = null,
+    private val identity: () -> String,
+    clientFactory: () -> OkHttpClient,
+) {
+    constructor(
+        context: Context,
+        onProgress: (version: String, stage: String, detail: String) -> Unit,
+    ) : this(
+        onProgress = onProgress,
+        identity = { DeviceIdentity.deviceId(context.applicationContext) },
+        clientFactory = { HttpClientFactory.create(context.applicationContext, readTimeoutSeconds = 60) },
+    )
 
-    private val appContext = context.applicationContext
+    private val installState = OtaInstallState(workDir)
 
     /** APK 下载读超时 60 秒。客户端推迟到第一次检查再建：构造发生在主线程，不该读密钥库。 */
-    private val client: OkHttpClient by lazy {
-        HttpClientFactory.create(appContext, readTimeoutSeconds = 60)
-    }
+    private val client: OkHttpClient by lazy(clientFactory)
 
     /** OTA 的步骤落设备统一日志（device.log）：安装是脱手的，事后只有这里能查。 */
-    private val deviceLog = DeviceLog(File(AppConfig.WORK_DIR))
+    private val deviceLog = DeviceLog(workDir)
 
     /**
      * 轮询/推送共用的检查入口。
      * force 发布无视版本号（调试期反复推送同一版本）；
      * 自动化执行期间不启动，避免打断分配/结算（推送方会重试或下轮轮询覆盖）；
-     * 同一版本刚尝试过安装则按 [RETRY_BACKOFF_MS] 退避——安装是尽力而为的脱手
-     * 操作，失败无从确认（脚本不回传），靠"隔一段时间再试"收敛，避免把下载、
-     * 安装、重启的循环压到秒级。
+     * 同一版本刚尝试过安装则按 [RETRY_BACKOFF_MS] 退避——安装结果只由脱手脚本
+     * 落盘，靠"隔一段时间再试"收敛，避免把下载、安装、重启的循环压到秒级。
      *
-     * 退避状态在**磁盘上**（[attemptLock] 的 mtime），不在内存：安装脚本会杀死本
+     * 退避状态在**磁盘上**（`attemptLock` 的 mtime），不在内存：安装脚本会杀死本
      * 进程，内存里的记忆随之清零——2026-10-07 4F 实测，安装失败 + 进程重启的循环
      * 把重试压到了每 20 秒一次。跨重启的退避才能真收敛。
      */
@@ -61,14 +74,17 @@ class OtaUpdater(context: Context, private val onProgress: (version: String, sta
             Log.i(TAG, "automation in progress, ota deferred")
             return false
         }
+        var version = ""
         return try {
-            val manifest = fetchManifest() ?: return false
+            val manifest = manifestSource?.invoke() ?: fetchManifest() ?: return false
+            version = manifest.optString("version")
             if (manifest.optBoolean("up_to_date", true)) return false
             val code = manifest.optInt("version_code", 0)
             val force = manifest.optBoolean("force", false)
             val newer = code > BuildConfig.VERSION_CODE
             if (!force && !newer) return false
-            val lock = attemptLock(code)
+            installState.resetForEpoch(code, manifest.optLong("rearm_epoch", 0L))
+            val lock = installState.attemptLock(code)
             if (lock.exists() && System.currentTimeMillis() - lock.lastModified() < RETRY_BACKOFF_MS) {
                 Log.i(TAG, "same version attempted recently, backing off")
                 return false
@@ -77,7 +93,7 @@ class OtaUpdater(context: Context, private val onProgress: (version: String, sta
             // 而版本未变"会让 manifest 永远视为有新版，没有这个上限就是无限重装循环
             // （2026-10-24 全线实测：发布字节声明 0.4.39 却登记为 0.4.40，六台设备
             // pm Success 而版本不动）。上限后的处置是**等待人工**，不自动清零
-            val attempts = attemptCount(code)
+            val attempts = installState.attemptCount(code)
             if (attempts >= MAX_INSTALL_ATTEMPTS) {
                 deviceLog.error(
                     "ota.attempts-exhausted",
@@ -86,44 +102,18 @@ class OtaUpdater(context: Context, private val onProgress: (version: String, sta
                 )
                 return false
             }
-            writeAttemptCount(code, attempts + 1)
-            cleanupAttemptFiles(code)
-            // 锁先落盘再动手：安装脚本杀死本进程后，下一次启动看到它才知道"刚试过"
+            installState.cleanupAttemptFiles(code)
+            // 锁先落盘再动手：安装脚本杀死本进程后，下一次启动看到它才知道"刚试过"。
+            // 锁写成功后才计为一次尝试，避免准备阶段的磁盘失败消耗安装上限。
             lock.writeText(versionStamp(manifest))
+            installState.writeAttemptCount(code, attempts + 1)
             applyUpdate(manifest)
             true
         } catch (e: Exception) {
             Log.e(TAG, "ota check failed: ${e.message}")
             deviceLog.error("ota.check-failed", e.message ?: "")
-            onProgress("", "failed", e.message ?: "")
+            onProgress(version, "failed", e.message ?: "")
             false
-        }
-    }
-
-    /** 安装尝试锁：一个版本一个文件，mtime 即上次尝试时刻。脚本收尾时**不删**（见 installDetached），换版本时清理。 */
-    private fun attemptLock(code: Int): File = File(AppConfig.WORK_DIR, "ota-attempt-$code.lock")
-
-    private fun attemptCountFile(code: Int): File = File(AppConfig.WORK_DIR, "ota-attempts-$code")
-
-    // 文件不存在是常态（该版本从未试过）：readText 直接抛 ENOENT，整个 OTA 检查
-    // 随之中断——0.4.41 实测因此把所有设备的后续升级全部锁死
-    private fun attemptCount(code: Int): Int {
-        val file = attemptCountFile(code).takeIf { it.exists() } ?: return 0
-        return file.readText().trim().toIntOrNull() ?: 0
-    }
-
-    private fun writeAttemptCount(code: Int, count: Int) {
-        attemptCountFile(code).writeText(count.toString())
-    }
-
-    /** 换新版本时清掉旧版本的锁与计数；正在用的两个保留。 */
-    private fun cleanupAttemptFiles(currentCode: Int) {
-        val prefixes = listOf("ota-attempt-", "ota-attempts-")
-        val keep = listOf("ota-attempt-$currentCode.lock", "ota-attempts-$currentCode")
-        AppConfig.WORK_DIR.let { work ->
-            val dir = File(work)
-            dir.listFiles { file -> file.isFile && prefixes.any { file.name.startsWith(it) } && file.name !in keep }
-                ?.forEach { it.delete() }
         }
     }
 
@@ -159,9 +149,13 @@ class OtaUpdater(context: Context, private val onProgress: (version: String, sta
         val expectedSize = manifest.getLong("size")
 
         onProgress(version, "downloading", "")
-        val dir = File(AppConfig.WORK_DIR).apply { mkdirs() }
-        val target = File(dir, "update-$version.apk")
-        download(url, target, expectedSize)
+        workDir.apply { mkdirs() }
+        val target = File(workDir, "update-$version.apk")
+        if (downloadApk != null) {
+            downloadApk.invoke(url, target, expectedSize)
+        } else {
+            download(url, target, expectedSize)
+        }
 
         onProgress(version, "verifying", "")
         val actualSha256 = sha256Of(target)
@@ -185,9 +179,9 @@ class OtaUpdater(context: Context, private val onProgress: (version: String, sta
      * `pm install` 返回 Success 但替换未生效——旧版本继续跑（2026-10-02 首次实测；
      * 2026-10-07 4F 再证，force-stop 之后进程也可能仍活着，当天 0.4.32 的安装全部
      * 空转、设备陷入每 20 秒一轮的安装循环）。所以这里不用任何"停一下"的猜测：
-     * agent 把**自己的 PID** 写进脚本，`am force-stop` 之后紧跟 `kill -9 <自己>`——
-     * SIGKILL 即时生效，pm 运行那一刻进程必然已死。不依赖 ps/grep/awk（本 ROM 的
-     * toolbox 缺前两者之外的后者，且 ps 过滤会误匹配脚本自身的命令行）。
+     * agent 把**自己的 PID** 写进脚本，先执行 `kill -9 <自己>`，再执行
+     * `am force-stop`——SIGKILL 即时生效，pm 运行那一刻进程必然已死。脚本自身的
+     * PID 与 agent 不同，不会被这条 kill 终止；不使用 ps/awk 过滤进程。
      *
      * ## 安装结论只有一个来源：`pm install` 的原始输出
      *
@@ -200,32 +194,20 @@ class OtaUpdater(context: Context, private val onProgress: (version: String, sta
      * `version_code`，服务端标记安装（`ota_release_install`）——它发生在全链路
      * 终点，不存在时机问题；真未生效时发布保持待装，按调用侧退避重装收敛。
      *
-     * 末尾把 APK 与尝试锁删掉：前者是下载产物，后者的使命（跨重启退避）到 pm 收尾
-     * 为止。失败也没关系，重试本来就要重下。
+     * 末尾删除 APK 与 pm 临时输出，保留尝试锁：安装"成功而版本未变"时仍需跨重启
+     * 退避并计入尝试数。失败时不启动服务，原始输出与 `OTA_INSTALL_FAILED` 留在
+     * `ota-install.log`，由下次回连后的日志上送链路取回。
      */
     private fun installDetached(apk: File, version: String) {
-        val log = File(AppConfig.WORK_DIR, AppConfig.OTA_INSTALL_LOG_NAME).absolutePath
+        val log = File(workDir, AppConfig.OTA_INSTALL_LOG_NAME).absolutePath
+        val output = File(workDir, "pm-install-output.tmp").absolutePath
         val pkg = BuildConfig.APPLICATION_ID
         val myPid = android.os.Process.myPid()
-        // 步骤事实同步进 device.log（脱手脚本自身无法回调，这里记"已发起"）；
-        // 安装的原始输出在 ota-install.log——那是脚本唯一可写的通道，也是安装
-        // 结论的唯一落点（pm 的 Success/Failure [...] 原文，不二次推断）
+        // 这里只记录"已发起"，不把 root 进程创建成功当成安装成功。
         deviceLog.lifecycle("ota.install-started", "version=$version")
-        RootShell.execDetached(
-            "echo OTA_START > $log; " +
-                "am force-stop $pkg >> $log 2>&1; " +
-                // 自己杀自己：SIGKILL 即时生效，pm 运行时进程必然已死。kill 之后本
-                // 进程已不存在，脚本是孤儿、由 init 收养继续跑完余下的命令
-                "kill -9 $myPid >> $log 2>&1; " +
-                // 这条输出就是安装结论，原文落盘
-                "pm install -r ${apk.absolutePath} >> $log 2>&1; " +
-                "am startservice -n $pkg/com.ryanliu.ntushower.service.AgentService >> $log 2>&1; " +
-                // 尝试锁**不能在这里删**：安装"成功而版本未变"（本 ROM 在进程存活时替换
-                // 会这样，见上）时，锁在则下次尝试被退避挡住并计入尝试数，到上限即停；
-                // 锁被删则立即重试、无限循环（2026-10-24 全线实测）。锁由
-                // [cleanupAttemptFiles] 在换新版本时清理
-                "echo OTA_END >> $log; rm -f ${apk.absolutePath}",
-        )
+        if (!launchDetached(OtaInstallState.installScript(log, output, apk.absolutePath, pkg, myPid))) {
+            throw IllegalStateException("failed to launch detached install script")
+        }
     }
 
     /**
@@ -290,7 +272,7 @@ class OtaUpdater(context: Context, private val onProgress: (version: String, sta
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun deviceId(): String = DeviceIdentity.deviceId(appContext)
+    private fun deviceId(): String = identity()
 
     companion object {
         private const val TAG = "OtaUpdater"
@@ -300,5 +282,79 @@ class OtaUpdater(context: Context, private val onProgress: (version: String, sta
 
         /** 同一版本的安装尝试上限：到顶停手留痕等人工，防"Success 而版本未变"的无限循环。 */
         private const val MAX_INSTALL_ATTEMPTS = 3
+    }
+}
+
+/** 同一 version_code 的本地尝试状态与重推世代；文件格式只由 OTA 检查流程消费。 */
+internal class OtaInstallState(private val workDir: File) {
+
+    fun attemptLock(code: Int): File = File(workDir, "ota-attempt-$code.lock")
+
+    fun attemptCountFile(code: Int): File = File(workDir, "ota-attempts-$code")
+
+    fun epochFile(code: Int): File = File(workDir, "ota-rearm-epoch-$code")
+
+    fun attemptCount(code: Int): Int {
+        val file = attemptCountFile(code).takeIf { it.exists() } ?: return 0
+        return file.readText().trim().toIntOrNull() ?: 0
+    }
+
+    fun writeAttemptCount(code: Int, count: Int) {
+        attemptCountFile(code).writeText(count.toString())
+    }
+
+    fun readEpoch(code: Int): Long {
+        val file = epochFile(code).takeIf { it.isFile } ?: return 0L
+        return file.readText().trim().toLongOrNull() ?: 0L
+    }
+
+    /** 只有服务端世代严格增大时才清除该版本的计数与退避锁。 */
+    fun resetForEpoch(code: Int, serverEpoch: Long) {
+        val localEpoch = readEpoch(code)
+        if (serverEpoch <= localEpoch) return
+        val count = attemptCountFile(code)
+        val lock = attemptLock(code)
+        if (count.exists() && !count.delete()) throw IllegalStateException("cannot delete ${count.name}")
+        if (lock.exists() && !lock.delete()) throw IllegalStateException("cannot delete ${lock.name}")
+        writeEpoch(code, serverEpoch)
+    }
+
+    fun writeEpoch(code: Int, epoch: Long) {
+        epochFile(code).writeText(epoch.toString())
+    }
+
+    /** 换新版本时清掉其他版本的锁、计数与世代；当前版本的文件保留。 */
+    fun cleanupAttemptFiles(currentCode: Int) {
+        val prefixes = listOf("ota-attempt-", "ota-attempts-", "ota-rearm-epoch-")
+        val keep = setOf(
+            "ota-attempt-$currentCode.lock",
+            "ota-attempts-$currentCode",
+            "ota-rearm-epoch-$currentCode",
+        )
+        workDir.listFiles { file ->
+            file.isFile && prefixes.any { file.name.startsWith(it) } && file.name !in keep
+        }?.forEach { it.delete() }
+    }
+
+    companion object {
+        /**
+         * `pm` 在 Android 4.4 上即使安装失败也不保证非零退出码，因此必须判定其输出。
+         * `grep -qx` 只接受整行 Success；`am startservice` 仅在该分支执行。
+         */
+        fun installScript(
+            logPath: String,
+            outputPath: String,
+            apkPath: String,
+            packageName: String,
+            pid: Int,
+        ): String = "echo OTA_START > $logPath; " +
+            "kill -9 $pid >> $logPath 2>&1; " +
+            "am force-stop $packageName >> $logPath 2>&1; " +
+            "pm install -r $apkPath > $outputPath 2>&1; " +
+            "cat $outputPath >> $logPath; " +
+            "if grep -qx 'Success' $outputPath; then " +
+            "am startservice -n $packageName/com.ryanliu.ntushower.service.AgentService >> $logPath 2>&1; " +
+            "else echo OTA_INSTALL_FAILED >> $logPath; fi; " +
+            "echo OTA_END >> $logPath; rm -f $apkPath $outputPath"
     }
 }

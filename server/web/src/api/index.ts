@@ -417,7 +417,10 @@ export const api = {
     )
   },
 
-  async rearmRelease(version: string, deviceId: string): Promise<{ rearmed: boolean }> {
+  async rearmRelease(
+    version: string,
+    deviceId: string,
+  ): Promise<{ version: string; device_id: string; rearmed: boolean; rearm_epoch: number }> {
     return unwrap(
       client.POST('/api/v1/ota/releases/{version}/rearm', {
         params: { path: { version } },

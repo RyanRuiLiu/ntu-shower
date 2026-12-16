@@ -60,23 +60,22 @@ def latest_for(session: Session, device_id: str, current_version_code: int) -> J
     releases = session.scalars(
         select(OtaRelease).order_by(OtaRelease.version_code.desc(), OtaRelease.created_at.desc())
     ).all()
-    installed = set(
-        session.scalars(
-            select(OtaRelease.version)
-            .join(OtaReleaseInstall, OtaReleaseInstall.release_id == OtaRelease.id)
-            .join(Device, OtaReleaseInstall.device_id == Device.id)
-            .where(Device.id == device_id)
-        ).all()
-    )
+    installs = {
+        install.release_id: install
+        for install in session.scalars(select(OtaReleaseInstall).where(OtaReleaseInstall.device_id == device_id)).all()
+    }
+    confirmed = {release_id for release_id, install in installs.items() if install.kind != InstallKind.REARMED.value}
     for release in releases:
         if not _targets(release, device_id):
             continue
-        if release.version_code > current_version_code or (release.force and release.version not in installed):
+        if release.version_code > current_version_code or (release.force and release.id not in confirmed):
+            install = installs.get(release.id)
             return {
                 "version": release.version,
                 "version_code": int(release.version_code),
                 "sha256": release.sha256,
                 "force": bool(release.force),
+                "rearm_epoch": int(install.rearm_epoch) if install is not None else 0,
             }
     return None
 
@@ -94,7 +93,7 @@ def mark_installed_upto(session: Session, device_id: str, version_code: int) -> 
     if device is None:
         return
     existing = {
-        install.release_id
+        install.release_id: install
         for install in session.scalars(select(OtaReleaseInstall).where(OtaReleaseInstall.device_id == device.id)).all()
     }
     applied_at = utcnow()
@@ -102,10 +101,22 @@ def mark_installed_upto(session: Session, device_id: str, version_code: int) -> 
     older_force = session.scalars(
         select(OtaRelease).where(OtaRelease.version_code < version_code, OtaRelease.force.is_(True))
     ).all()
-    new = [(release, InstallKind.INSTALLED) for release in reported if release.id not in existing]
-    new += [(release, InstallKind.SUPPRESSED) for release in older_force if release.id not in existing]
-    for release, kind in new:
-        session.add(OtaReleaseInstall(release_id=release.id, device_id=device.id, applied_at=applied_at, kind=kind))
+    confirmations = [(release, InstallKind.INSTALLED) for release in reported]
+    confirmations += [(release, InstallKind.SUPPRESSED) for release in older_force]
+    for release, kind in confirmations:
+        install = existing.get(release.id)
+        if install is None:
+            session.add(
+                OtaReleaseInstall(
+                    release_id=release.id,
+                    device_id=device.id,
+                    applied_at=applied_at,
+                    kind=kind.value,
+                )
+            )
+        elif install.kind == InstallKind.REARMED.value:
+            install.kind = kind.value
+            install.applied_at = applied_at
     session.commit()
 
 
@@ -114,17 +125,21 @@ def is_installed(session: Session, device_id: str, version: str) -> bool:
         select(OtaReleaseInstall.release_id)
         .join(OtaRelease, OtaReleaseInstall.release_id == OtaRelease.id)
         .join(Device, OtaReleaseInstall.device_id == Device.id)
-        .where(OtaRelease.version == version, Device.id == device_id)
+        .where(
+            OtaRelease.version == version,
+            Device.id == device_id,
+            OtaReleaseInstall.kind != InstallKind.REARMED.value,
+        )
     ).first()
     return row is not None
 
 
-def rearm(session: Session, device_id: str, version: str) -> bool:
-    """清除安装确认，使 force 发布对该设备重新生效。"""
+def rearm(session: Session, device_id: str, version: str) -> tuple[bool, int]:
+    """递增设备与发布版本的重推世代；无确认行时创建仅保存世代的占位行。"""
     device = _device(session, device_id)
     release = session.scalars(select(OtaRelease).where(OtaRelease.version == version)).one_or_none()
     if device is None or release is None:
-        return False
+        return False, 0
     install = session.scalars(
         select(OtaReleaseInstall).where(
             OtaReleaseInstall.release_id == release.id,
@@ -132,10 +147,19 @@ def rearm(session: Session, device_id: str, version: str) -> bool:
         )
     ).one_or_none()
     if install is None:
-        return False
-    session.delete(install)
+        install = OtaReleaseInstall(
+            release_id=release.id,
+            device_id=device.id,
+            applied_at=utcnow(),
+            kind=InstallKind.REARMED.value,
+            rearm_epoch=0,
+        )
+        session.add(install)
+    install.rearm_epoch += 1
+    install.kind = InstallKind.REARMED.value
+    install.applied_at = utcnow()
     session.commit()
-    return True
+    return True, install.rearm_epoch
 
 
 def delete_release(session: Session, version: str) -> bool:
@@ -163,6 +187,7 @@ def list_installs(session: Session, device_id: str | None = None, limit: int = 1
     statement = (
         select(OtaReleaseInstall, OtaRelease.version)
         .join(OtaRelease, OtaReleaseInstall.release_id == OtaRelease.id)
+        .where(OtaReleaseInstall.kind != InstallKind.REARMED.value)
         .order_by(OtaReleaseInstall.applied_at.desc())
         .limit(limit)
     )

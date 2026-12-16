@@ -30,13 +30,13 @@ class OtaRelease(TimestampMixin, Base):
 
 
 class OtaReleaseInstall(Base):
-    """某台设备对某个版本的安装确认。
+    """某台设备对某个版本的安装确认与重推世代。
 
-    行有两种语义（`kind` 区分，词汇见 schemas.InstallKind）：`installed` 是安装
-    事实——设备以该版本上线自报；`suppressed` 是 force 发布的抑制标记——不是
-    "装过"，是"别再推"。两类行必须可区分，否则审计页把抑制标成安装。
+    `kind` 为 `installed` 时是安装事实——设备以该版本上线自报；`suppressed` 是
+    force 发布的抑制标记，不是"装过"；`rearmed` 仅承载尚无确认行的重推世代，
+    不属于安装历史。`rearm_epoch` 每次重推严格递增，供设备清除本地尝试计数。
 
-    时间豁免：`applied_at` 即创建时刻（事件行），无 created_at。
+    时间豁免：`applied_at` 即确认或重推状态的更新时刻，无 created_at。
     """
 
     __tablename__ = "ota_release_installs"
@@ -45,6 +45,7 @@ class OtaReleaseInstall(Base):
     device_id: Mapped[str] = mapped_column(ForeignKey("devices.id", ondelete="RESTRICT"), primary_key=True, index=True)
     applied_at: Mapped[datetime] = mapped_column(UtcDateTime)
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    rearm_epoch: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
 
 __all__: list[str] = ["OtaRelease", "OtaReleaseInstall"]

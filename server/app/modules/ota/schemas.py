@@ -23,6 +23,8 @@ class InstallKind(StrEnum):
 
     INSTALLED = "installed"
     SUPPRESSED = "suppressed"
+    REARMED = "rearmed"
+    """仅保存重推世代；不是安装或抑制事实，不出现在安装历史中。"""
 
 
 class OtaManifest(TypedDict, total=False):
@@ -41,6 +43,7 @@ class OtaManifest(TypedDict, total=False):
     sha256: str
     size: int
     force: bool
+    rearm_epoch: int
 
 
 class ReleasePublishResult(TypedDict):
@@ -60,11 +63,12 @@ class ReleaseRearmRequest(BaseModel):
 
 
 class ReleaseRearmResult(TypedDict):
-    """清除安装确认的结果：force 发布对该设备重新生效。"""
+    """重推结果：`rearm_epoch` 是该设备与发布版本当前的持久化世代。"""
 
     version: str
     device_id: str
     rearmed: bool
+    rearm_epoch: int
 
 
 class ReleaseRemovalResult(TypedDict):

@@ -2968,8 +2968,8 @@
     "tags": [
      "ota"
     ],
-    "summary": "清除安装确认（重新生效）",
-    "description": "清除安装确认：force 发布对该设备重新生效（调试重推）。仅对 force 发布有效。",
+    "summary": "递增重推世代（重新生效）",
+    "description": "递增重推世代：force 发布重新生效，并通知设备清除该版本的本地安装尝试记录。",
     "operationId": "ota_release_rearm",
     "security": [
      {
@@ -7366,6 +7366,10 @@
      "force": {
       "type": "boolean",
       "title": "Force"
+     },
+     "rearm_epoch": {
+      "type": "integer",
+      "title": "Rearm Epoch"
      }
     },
     "type": "object",
@@ -7497,16 +7501,21 @@
      "rearmed": {
       "type": "boolean",
       "title": "Rearmed"
+     },
+     "rearm_epoch": {
+      "type": "integer",
+      "title": "Rearm Epoch"
      }
     },
     "type": "object",
     "required": [
      "version",
      "device_id",
-     "rearmed"
+     "rearmed",
+     "rearm_epoch"
     ],
     "title": "ReleaseRearmResult",
-    "description": "清除安装确认的结果：force 发布对该设备重新生效。"
+    "description": "重推结果：`rearm_epoch` 是该设备与发布版本当前的持久化世代。"
    },
    "ReleaseRecord": {
     "properties": {

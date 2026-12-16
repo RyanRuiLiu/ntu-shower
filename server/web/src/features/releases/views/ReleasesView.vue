@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * 发布：OTA 的登记与下架。上传是 multipart，Content-Type 由浏览器按 boundary
- * 生成，不能预设。下架是紧急止损；「清除安装确认」只在强制发布的行上出现——
- * 普通发布靠版本号判定，清确认不改变任何行为。
+ * 生成，不能预设。下架是紧急止损；「重推」只在强制发布的行上出现——
+ * 普通发布靠版本号判定，递增重推世代不改变版本比较。
  */
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import type { ReleaseRecord } from '@/api/types'
@@ -107,7 +107,9 @@ async function rearm(item: ReleaseRecord) {
   try {
     const result = await api.rearmRelease(item.version, devices.deviceId)
     toast.show(
-      result.rearmed ? '已清除该设备的安装确认，该强制发布将对其重新生效' : '该设备无安装确认记录',
+      result.rearmed
+        ? `已递增该设备的重推世代至 ${result.rearm_epoch}，该强制发布将重新生效`
+        : '设备或发布版本不存在',
       result.rearmed ? 'success' : 'info',
     )
   } catch (error) {
@@ -172,7 +174,7 @@ onMounted(reload)
                         class="btn btn-ghost btn-sm"
                         @click="rearm(item)"
                       >
-                        清除安装确认
+                        重推并重置设备尝试
                       </button>
                       <button
                         type="button"

@@ -216,11 +216,11 @@ async def notify_target_devices(version: str, version_code: int, target: list[st
     return notified
 
 
-def rearm_release(session: Session, version: str, device_id: str) -> bool:
-    """清除安装确认：force 发布对该设备重新生效（调试重推）。
+def rearm_release(session: Session, version: str, device_id: str) -> tuple[bool, int]:
+    """递增重推世代：force 发布重新生效，设备据此清除本地安装尝试计数。
 
-    仅对 force 发布有意义——普通发布靠 version_code 判定"要不要推"，删它的
-    确认行不改变任何行为；给假期望不如显式拒绝。
+    仅对 force 发布有意义——普通发布靠 version_code 判定"要不要推"，重推不改变
+    版本比较；给假期望不如显式拒绝。
     """
     release = session.scalars(select(OtaRelease).where(OtaRelease.version == version)).one_or_none()
     if release is None:

@@ -98,13 +98,46 @@ def test_target_whitelist(session: Session) -> None:
     assert ota.latest_for(session, "dev-b", 604) is not None
 
 
-def test_rearm_makes_force_applicable_again(session: Session) -> None:
+def test_rearm_makes_force_applicable_and_increments_epoch(session: Session) -> None:
     _device(session)
     ota.insert_release(session, "0.6.5", 605, "a" * 64, True, ["*"])
     ota.mark_installed_upto(session, "dev-a", 605)
-    assert ota.rearm(session, "dev-a", "0.6.5") is True
-    assert ota.latest_for(session, "dev-a", 605) is not None
-    assert ota.rearm(session, "dev-a", "0.6.5") is False
+
+    assert ota.rearm(session, "dev-a", "0.6.5") == (True, 1)
+    latest = ota.latest_for(session, "dev-a", 605)
+    assert latest is not None
+    assert latest["rearm_epoch"] == 1
+
+    assert ota.rearm(session, "dev-a", "0.6.5") == (True, 2)
+    latest = ota.latest_for(session, "dev-a", 605)
+    assert latest is not None
+    assert latest["rearm_epoch"] == 2
+
+
+def test_rearm_without_confirmation_is_not_an_install_record(session: Session) -> None:
+    _device(session)
+    ota.insert_release(session, "0.6.5", 605, "a" * 64, True, ["*"])
+
+    assert ota.rearm(session, "dev-a", "0.6.5") == (True, 1)
+
+    assert ota.is_installed(session, "dev-a", "0.6.5") is False
+    assert ota.list_installs(session) == []
+    latest = ota.latest_for(session, "dev-a", 605)
+    assert latest is not None
+    assert latest["rearm_epoch"] == 1
+
+
+def test_install_confirmation_reuses_rearm_row_and_keeps_epoch(session: Session) -> None:
+    _device(session)
+    ota.insert_release(session, "0.6.5", 605, "a" * 64, True, ["*"])
+    ota.rearm(session, "dev-a", "0.6.5")
+    ota.rearm(session, "dev-a", "0.6.5")
+
+    ota.mark_installed_upto(session, "dev-a", 605)
+
+    assert ota.is_installed(session, "dev-a", "0.6.5") is True
+    assert [(row["version"], row["kind"]) for row in ota.list_installs(session)] == [("0.6.5", "installed")]
+    assert ota.latest_for(session, "dev-a", 605) is None
 
 
 def test_delete_release(session: Session) -> None:
@@ -118,5 +151,5 @@ def test_missing_device_is_a_noop(session: Session) -> None:
     ota.insert_release(session, "0.6.5", 605, "a" * 64, True, ["*"])
     ota.mark_installed_upto(session, "missing", 605)
     assert ota.is_installed(session, "missing", "0.6.5") is False
-    assert ota.rearm(session, "missing", "0.6.5") is False
+    assert ota.rearm(session, "missing", "0.6.5") == (False, 0)
     assert ota.latest_for(session, "missing", 604) is not None
