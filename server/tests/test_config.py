@@ -25,7 +25,7 @@ def test_defaults_come_from_spec_registry(fresh_db: str) -> None:
         assert overrides == {}
         effective = store.global_effective(session)
         assert effective["home_timeout_ms"] == 15000
-        assert effective["status_line_enabled"] is True
+        assert effective["automation_trace_enabled"] is False
 
 
 def test_put_global_stores_only_differences(fresh_db: str) -> None:
@@ -262,7 +262,7 @@ def test_validate_rejects_invalid_values(fresh_db: str) -> None:
     with pytest.raises(store.InvalidConfigError, match="需要整数"):
         store.validate({"home_timeout_ms": True})
     with pytest.raises(store.InvalidConfigError, match="需要布尔值"):
-        store.validate({"status_line_background": "yes"})
+        store.validate({"bath_db_archive_enabled": "yes"})
     with pytest.raises(store.InvalidConfigError, match="需要布尔值"):
         store.validate({"automation_trace_enabled": 42})
     with pytest.raises(store.InvalidConfigError, match="需要映射"):
@@ -275,7 +275,7 @@ def test_validate_passes_normalized_values(fresh_db: str) -> None:
     checked = store.validate(
         {
             "home_timeout_ms": 45000,
-            "status_line_background": False,
+            "bath_db_archive_enabled": False,
             "automation_trace_enabled": True,
             "renew_wait_students": {"2021001": "pw"},
         }
@@ -283,41 +283,14 @@ def test_validate_passes_normalized_values(fresh_db: str) -> None:
 
     assert checked == {
         "home_timeout_ms": 45000,
-        "status_line_background": False,
+        "bath_db_archive_enabled": False,
         "automation_trace_enabled": True,
         "renew_wait_students": {"2021001": "pw"},
     }
 
 
-def test_validate_rejects_malformed_times(fresh_db: str) -> None:
-    """时刻形状的拒绝口径（电源计划与设备上报校验共用同一形状）：格式不对先于一切。"""
-    with pytest.raises(store.InvalidConfigError, match="HH:MM"):
-        store.validate({"status_line_time_start": "23:60"})
-    with pytest.raises(store.InvalidConfigError, match="HH:MM"):
-        store.validate({"status_line_time_start": "2349"})
-    with pytest.raises(store.InvalidConfigError, match="需要时刻文本"):
-        store.validate({"status_line_time_start": 2349})
-
-
-def test_validate_accepts_and_rejects_weekdays(fresh_db: str) -> None:
-    """星期键：规范化、空集合、越界与非数字都在入口拒绝。"""
-    assert store.validate({"status_line_weekdays": " 3, 1, 3 "}) == {"status_line_weekdays": "1,3"}
-    assert store.validate({"status_line_weekdays": "1,2,3,4,5,6,7"}) == {"status_line_weekdays": "1,2,3,4,5,6,7"}
-
-    with pytest.raises(store.InvalidConfigError, match="需要星期文本"):
-        store.validate({"status_line_weekdays": 123})
-    with pytest.raises(store.InvalidConfigError, match="至少选择一天"):
-        store.validate({"status_line_weekdays": ""})
-    with pytest.raises(store.InvalidConfigError, match="1–7"):
-        store.validate({"status_line_weekdays": "1,8"})
-    with pytest.raises(store.InvalidConfigError, match="1–7"):
-        store.validate({"status_line_weekdays": "1,,2"})
-    with pytest.raises(store.InvalidConfigError, match="1–7"):
-        store.validate({"status_line_weekdays": "mon"})
-
-
 def test_device_defaults_are_registered(fresh_db: str) -> None:
-    """设备侧自动化、数据库与状态行默认值随登记表生效。"""
+    """设备侧自动化、数据库与采集默认值随登记表生效。"""
     with session_scope() as session:
         effective = store.global_effective(session)
 
@@ -326,13 +299,6 @@ def test_device_defaults_are_registered(fresh_db: str) -> None:
         assert effective["bath_db_archive_enabled"] is True
         assert effective["command_dedup_max_count"] == 1024
         assert effective["bath_response_timeout_ms"] == 10000
-        assert effective["status_line_time_enabled"] is False
-        assert effective["status_line_time_start"] == "22:00"
-        assert effective["status_line_time_end"] == "23:00"
-        assert effective["status_line_weekdays"] == "1,2,3,4,5,6,7"
-        assert effective["status_line_occupancy_enabled"] is False
-        assert effective["status_line_occupancy_min"] == 0
-        assert effective["status_line_occupancy_max"] == 48
 
 
 def test_defaults_returns_independent_maps(fresh_db: str) -> None:
@@ -429,7 +395,7 @@ def test_global_config_roundtrip(client: TestClient, admin_headers: dict[str, st
 
     global_cfg = client.get("/api/v1/config", headers=admin_headers).json()
     assert global_cfg["config"]["home_timeout_ms"] == 45000
-    assert global_cfg["config"]["status_line_time_end"] == "23:00"  # 未覆盖的键仍是默认值
+    assert global_cfg["config"]["bath_db_archive_enabled"] is True  # 未覆盖的键仍是默认值
 
 
 def test_global_update_rejects_invalid_values(client: TestClient, admin_headers: dict[str, str]) -> None:

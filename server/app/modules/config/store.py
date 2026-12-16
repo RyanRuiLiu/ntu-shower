@@ -22,9 +22,6 @@ from app.modules.config.spec import (
     ConfigKind,
     ConfigScope,
     defaults,
-    format_weekdays,
-    parse_time,
-    parse_weekdays,
 )
 
 #: 全局覆盖的写锁。`put_global_overrides` 是**覆盖式**写入——收整份配置、剔掉等于默认值
@@ -89,28 +86,6 @@ def _check_value(
         if not isinstance(value, bool):
             _reject(f"{key} 需要布尔值，收到 {type(value).__name__}")
         return value
-
-    if kind is ConfigKind.TEXT:
-        if not isinstance(value, str):
-            _reject(f"{key} 需要文本，收到 {type(value).__name__}")
-        return value
-
-    if kind is ConfigKind.TIME:
-        if not isinstance(value, str):
-            _reject(f"{key} 需要时刻文本，收到 {type(value).__name__}")
-        # 先按格式收下：`23:99` 不能被当成整数收走，报错要说清是格式不对。
-        minutes = parse_time(value)
-        if minutes is None:
-            _reject(f"{key} 需要 HH:MM 形式的时刻，收到 {value!r}")
-        return value
-
-    if kind is ConfigKind.WEEKDAYS:
-        if not isinstance(value, str):
-            _reject(f"{key} 需要星期文本，收到 {type(value).__name__}")
-        days = parse_weekdays(value)
-        if days is None:
-            _reject(f"{key} 至少选择一天，取值必须是 1–7，逗号分隔（收到 {value!r}）")
-        return format_weekdays(days)
 
     if not isinstance(value, dict):
         _reject(f"{key} 需要映射，收到 {type(value).__name__}")

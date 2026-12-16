@@ -24,7 +24,6 @@ LINK_PING = "link.ping"
 LINK_PONG = "link.pong"
 OTA_PROGRESS = "ota.progress"
 OTA_UPDATE_AVAILABLE = "ota.update_available"
-STATUS_LINE_UPDATE = "status_line.update"
 
 ALL: frozenset[str] = frozenset(
     [
@@ -45,6 +44,5 @@ ALL: frozenset[str] = frozenset(
         "link.pong",
         "ota.progress",
         "ota.update_available",
-        "status_line.update",
     ]
 )

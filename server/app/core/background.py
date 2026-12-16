@@ -9,9 +9,9 @@
 它们不是间隔循环，在各自入口用 `session_scope()` 开会话。
 
 会话边界归任务自己（一任务一轮一事务），本模块不再注入会话。原因：把事件循环
-线程上建好的 ORM Session 交给线程池（status_line 在线程里读库）不受 ORM 支持——
-同一会话被两条线程并发使用，SQLite 直接 access violation，测试并行时的
-worker 崩溃就是它。会话在哪个线程里生，就在哪个线程里关。
+线程上建好的 ORM Session 交给线程池不受 ORM 支持——同一会话被两条线程并发使用，
+SQLite 直接 access violation，测试并行时的 worker 崩溃就是它。会话在哪个线程里生，
+就在哪个线程里关。
 """
 
 from __future__ import annotations

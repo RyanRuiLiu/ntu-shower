@@ -36,7 +36,7 @@ import com.ryanliu.ntushower.core.threading.MainThread
  * `WindowManager.addView` 内部会创建 Handler，必须由带 Looper 的线程调用；流程跑在
  * 后台线程，故经主线程 Handler 投递并用 CountDownLatch 同步。
  */
-class CoverOverlay(context: Context, private val onVisibilityChanged: (Boolean) -> Unit = {}) {
+class CoverOverlay(context: Context) {
 
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val view: LinearLayout = LinearLayout(context).apply {
@@ -44,11 +44,6 @@ class CoverOverlay(context: Context, private val onVisibilityChanged: (Boolean) 
         gravity = Gravity.CENTER_VERTICAL
         setBackgroundResource(R.drawable.fm_hint)
     }
-
-    /** 遮罩是否已请求或已显示；状态行据此决定是否让出位置。 */
-    val isShowingOrPending: Boolean get() = requested || showing
-
-    @Volatile private var requested = false
 
     @Volatile private var showing = false
 
@@ -60,34 +55,27 @@ class CoverOverlay(context: Context, private val onVisibilityChanged: (Boolean) 
      * 当成灵异事件查。
      */
     fun show() {
-        requested = true
         val completed = MainThread.runAndWait {
             if (!showing) addInternal()
         }
         if (!completed) {
             Log.w(TAG, "overlay show timed out, screen left uncovered")
         }
-        // add 失败或超时：遮罩并没有真的盖住屏幕，不能让提示被一个不存在的遮罩压住
-        if (!showing) requested = false
-        MainThread.post { onVisibilityChanged(isShowingOrPending) }
     }
 
-    /** 服务销毁时撤掉窗口，不触发依赖组件回调。 */
+    /** 服务销毁时撤掉窗口。 */
     fun destroy() {
-        requested = false
         if (showing) MainThread.runAndWait { removeInternal() }
     }
 
     /** 撤掉遮盖层。没在显示时是空操作。 */
     fun hide() {
-        requested = false
         val completed = MainThread.runAndWait {
             if (showing) removeInternal()
         }
         if (!completed) {
             Log.w(TAG, "overlay hide timed out")
         }
-        MainThread.post { onVisibilityChanged(isShowingOrPending) }
     }
 
     private fun addInternal() {

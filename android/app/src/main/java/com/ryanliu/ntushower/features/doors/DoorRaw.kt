@@ -5,14 +5,6 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-/**
- * 一次 t_doorlist 读数：`doors` 是解析出的行，`complete` 表示是否所有非空行都解析成功。
- *
- * 空表、退出码失败、任一行坏掉都给 `complete = false`。发件箱仍按 `doors` 如实上报；
- * 状态行用 `complete` 判断占用数是否可以作为判定依据。
- */
-data class DoorReading(val doors: List<DoorRaw>, val complete: Boolean)
-
 /** t_doorlist 原始行：设备端零派生，字段与数据库列一一对应。 */
 data class DoorRaw(
     val doorNo: Int,
@@ -88,20 +80,6 @@ data class DoorRaw(
         /** sqlite3 -separator '|' 输出解析：doorNo|cardno|certno|accno|openTime|inTime|closeTime|bathTime|status */
         fun parseRows(output: String): List<DoorRaw> =
             output.lines().filter { it.isNotBlank() }.mapNotNull { parseRow(it) }
-
-        /**
-         * 解析一次读取并标出完整性。
-         *
-         * 没有任何非空行、退出码非 0、任一行解析失败都给 `complete = false`。
-         * 空表在设备上说明这次读不可用（t_doorlist 恒有喷头行），不能当成 0 个占用。
-         */
-        fun parseReading(output: String, exitCode: Int): DoorReading {
-            if (exitCode != 0) return DoorReading(emptyList(), complete = false)
-            val lines = output.lines().filter { it.isNotBlank() }
-            if (lines.isEmpty()) return DoorReading(emptyList(), complete = false)
-            val doors = parseRows(output)
-            return DoorReading(doors, complete = doors.size == lines.size)
-        }
 
         fun parseRow(line: String): DoorRaw? {
             return try {

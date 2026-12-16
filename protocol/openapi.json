@@ -5617,10 +5617,7 @@
     "enum": [
      "int",
      "bool",
-     "text",
-     "text_map",
-     "time",
-     "weekdays"
+     "text_map"
     ],
     "title": "ConfigKind",
     "description": "取值类型。\n\n`StrEnum`（3.11+）：成员即字符串值，登记表下发与校验都按取值消费。"

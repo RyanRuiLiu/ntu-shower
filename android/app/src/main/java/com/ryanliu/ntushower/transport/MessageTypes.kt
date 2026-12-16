@@ -38,9 +38,6 @@ object MessageTypes {
     const val OTA_PROGRESS = "ota.progress"
     const val OTA_UPDATE_AVAILABLE = "ota.update_available"
 
-    // ── status_line ──
-    const val STATUS_LINE_UPDATE = "status_line.update"
-
     /** 全部消息类型。 */
     val ALL: Set<String> = setOf(
         BRIDGE_CLOSE,
@@ -60,6 +57,5 @@ object MessageTypes {
         LINK_PONG,
         OTA_PROGRESS,
         OTA_UPDATE_AVAILABLE,
-        STATUS_LINE_UPDATE,
     )
 }

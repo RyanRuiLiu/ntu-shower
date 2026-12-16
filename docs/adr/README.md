@@ -12,7 +12,7 @@
 | [ADR-0007](0007-device.md) | 设备端 | Accepted |
 | [ADR-0009](0009-remote-config.md) | 远程配置 | Accepted |
 | [ADR-0010](0010-screen-hint.md) | 屏幕提示的控制边界 | Deprecated（2026-12-17 下线） |
-| [ADR-0011](0011-floor-status.md) | 楼层状态行的控制边界 | Accepted |
+| [ADR-0011](0011-floor-status.md) | 楼层状态行的控制边界 | Deprecated（2026-12-17 下线） |
 | [ADR-0012](0012-voice.md) | 语音播报的控制边界与时间口径 | Deprecated（2026-12-17 下线） |
 | [ADR-0013](0013-ota.md) | OTA 与版本 | Accepted |
 | [ADR-0014](0014-observability.md) | 可观测性 | Accepted |

@@ -148,29 +148,12 @@ val frameworkBoundClasses = listOf(
     "**/features/automation/PageElement*",
     "**/features/automation/CommandScheduler*",
     "**/features/automation/CoverOverlay*",
-    // 楼层状态行：窗口与主线程状态机依赖 WindowManager / Handler；内容规则在
-    // StatusLine 里并由 StatusLineTest 覆盖
-    "**/features/statusline/StatusLineController*",
-    "**/features/statusline/StatusLineOverlay*",
-    // 状态行的数据载体与常量：只有编译器生成的方法；内容规则见 StatusLineTest
-    "**/features/statusline/FloorStatus*",
-    "**/features/statusline/StatusPart*",
-    "**/features/statusline/StatusLineSettings*",
-    "**/features/statusline/StatusTone*",
-    "**/features/statusline/StatusLineReason*",
-    // 状态行使用的浮层窗口：窗口 token 与几何依赖真实 WindowManager
-    "**/features/overlay/OverlayWindow*",
-    // 浮层展示器：Handler、窗口 token 与重试都依赖主线程和真实系统服务
-    "**/features/overlay/OverlayPresenter*",
-    // 条件时钟：服务端锚点外壳；本地换算与分钟对齐由 ConditionRuleTest 覆盖
-    "**/features/conditions/ConditionClock*",
     // 水控板根 shell 读取：依赖 su 读 App 私有 data.xml；纯解析/区间换算由
     // WaterTargetResolverTest 覆盖
     "**/features/water/WaterTargetReader*",
     // 自更新：安装/退避/尝试计数依赖 root shell、文件系统与设备日志，纯逻辑部分
     // （版本比对、sha 校验）随集成路径验证
     "**/features/maintenance/OtaUpdater*",
-    "**/features/conditions/LocalMoment*",
     // 界面操作原语（自 service/ 迁入）：ShellUiChannel 依赖真实 su 进程与系统 Resources，
     // A11yUiChannel / UiTreeCodec 依赖无障碍节点树与窗口管理器
     "**/features/automation/A11yUiChannel*",
@@ -185,8 +168,6 @@ val frameworkBoundClasses = listOf(
     "**/features/doors/DoorMonitor*",
     "**/features/doors/DoorSnapshotReader*",
     "**/features/doors/DoorSnapshotSender*",
-    // 一次读数的载体；占用判据与完整性计算在 DoorRaw 里并有单测
-    "**/features/doors/DoorReading*",
     // 应用私有库：两个类拿的都是 android.database 的 SQLiteDatabase 与 Cursor，JVM 里只有桩。
     // 它们做的事就是建表与两条 SQL，没有可以独立验证的算法——抽一层"行与 JSON 的转换"出来
     // 只会为了被测而存在。

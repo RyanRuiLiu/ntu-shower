@@ -15,10 +15,6 @@ from app.modules.config.spec import (
     DEVICE_KEYS,
     GROUPS,
     SPECS_BY_KEY,
-    TIME,
-    WEEKDAYS,
-    parse_time,
-    parse_weekdays,
 )
 
 ANDROID_RUNTIME_CONFIG = (
@@ -115,36 +111,9 @@ def test_integer_specs_declare_bounds() -> None:
 
 
 def test_defaults_are_within_declared_bounds() -> None:
-    """默认值必须落在自己声明的范围内。
-
-    时刻键的默认值是 `HH:MM` 文本，而范围用自 0 点起的分钟数表达，所以先经 [parse_time]
-    换算——与校验用的是同一个函数，不在测试里另写一份。
-    """
+    """整数默认值必须落在自己声明的范围内。"""
     for spec in SPECS_BY_KEY.values():
         if spec.minimum is None:
             continue
-        default: object = spec.default
-        if spec.kind is TIME:
-            assert isinstance(spec.default, str), f"{spec.key} 的默认值应当是 HH:MM 文本"
-            default = parse_time(spec.default)
-        assert isinstance(default, int), f"{spec.key} 的默认值不是合法时刻：{spec.default!r}"
-        assert spec.minimum <= default <= (spec.maximum or default), f"{spec.key} 的默认值不在范围内"
-
-
-def test_weekday_default_is_canonical() -> None:
-    """星期键的默认值必须是规范形式，且能被解析成七天。"""
-    spec = SPECS_BY_KEY["status_line_weekdays"]
-
-    assert spec.kind is WEEKDAYS
-    assert isinstance(spec.default, str)
-    assert parse_weekdays(spec.default) == (1, 2, 3, 4, 5, 6, 7)
-    assert spec.default == "1,2,3,4,5,6,7"
-
-
-def test_parse_weekdays_normalizes_and_rejects() -> None:
-    """去重、升序、去空白；空项、越界、非数字一律不给值。"""
-    assert parse_weekdays(" 3, 1, 3 ") == (1, 3)
-    assert parse_weekdays("1,2,3,4,5,6,7") == (1, 2, 3, 4, 5, 6, 7)
-
-    for bad in ("", " ", "0", "8", "1,8", "1,,2", "1,a", "mon"):
-        assert parse_weekdays(bad) is None, bad
+        assert isinstance(spec.default, int), f"{spec.key} 的默认值不是整数：{spec.default!r}"
+        assert spec.minimum <= spec.default <= (spec.maximum or spec.default), f"{spec.key} 的默认值不在范围内"

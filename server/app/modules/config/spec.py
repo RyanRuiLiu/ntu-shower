@@ -8,7 +8,6 @@ scope=DEVICE 的键下发给设备，设备端 RuntimeConfig 是它的消费者�
 """
 
 import re
-from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -21,15 +20,8 @@ class ConfigKind(StrEnum):
 
     INT = "int"
     BOOL = "bool"
-    TEXT = "text"
     TEXT_MAP = "text_map"
     """字符串到字符串的映射，目前只有三份后台任务名单一例（学号=密码）。"""
-
-    TIME = "time"
-    """一天里的一个时刻，`HH:MM`。下限与上限用自 0 点起的分钟数表达。"""
-
-    WEEKDAYS = "weekdays"
-    """星期集合，值形如 `1,2,3,4,5`，1=周一……7=周日。空集合不合法。"""
 
 
 # `HH:MM` 的唯一出处：配置校验与设备开关机时刻上报共用同一形状。
@@ -46,30 +38,6 @@ def parse_time(value: str) -> int | None:
     return int(matched.group(1)) * 60 + int(matched.group(2))
 
 
-_WEEKDAY_PATTERN = re.compile(r"[1-7]")
-
-
-def parse_weekdays(value: str) -> tuple[int, ...] | None:
-    """`1,2,5` → `(1,2,5)`；空串、空项、越界或非数字给 None。
-
-    去重并升序：`3,1,3` 与 `1,3` 是同一个集合，存进配置的永远是规范形式。
-    """
-    parts = [part.strip() for part in value.split(",")]
-    if not parts or any(not part for part in parts):
-        return None
-    days: set[int] = set()
-    for part in parts:
-        if _WEEKDAY_PATTERN.fullmatch(part) is None:
-            return None
-        days.add(int(part))
-    return tuple(sorted(days))
-
-
-def format_weekdays(days: Iterable[int]) -> str:
-    """星期集合 → 规范形式 `1,2,3`。"""
-    return ",".join(str(day) for day in sorted(set(days)))
-
-
 class ConfigScope(StrEnum):
     """归属：键由哪一端消费。"""
 
@@ -84,8 +52,7 @@ class ConfigScope(StrEnum):
 class ConfigSpec:
     """一个配置键的完整规格。
 
-    `minimum` / `maximum` 只对 `ConfigKind.INT` 与 `ConfigKind.TIME` 有意义——后者用自
-    0 点起的分钟数表达；其余类型为 None。
+    `minimum` / `maximum` 只对 `ConfigKind.INT` 有意义，其余类型为 None。
     `group` 是界面分组（配置页按它分卡片），取值见 [GROUPS]；分组又归属
     `SECTIONS` 之一（基础能力 / 拓展功能）。
     """
@@ -115,7 +82,7 @@ class GroupSpec:
 #: 服务端那一边在服务器上运行——不下发设备、也不按设备区分；设备那一边会推到设备、
 #: 支持单台覆盖。两者的边界就是 [ConfigScope]：**一组里的键必须同属一个 scope**，
 #: 由 `tests/test_config_spec.py` 强制，不允许一组混两种。
-#: 服务端在前：后台任务是这个软件存在的目的，设备侧的九块是支撑它长期跑着的地基。
+#: 服务端在前：后台任务是这个软件存在的目的，设备侧的配置是支撑它长期跑着的地基。
 SECTIONS: tuple[tuple[str, str], ...] = (
     ("server", "后台任务"),
     ("device", "设备下发"),
@@ -131,8 +98,6 @@ GROUPS: tuple[GroupSpec, ...] = (
     GroupSpec("power", "延长服务时间", "server"),
     GroupSpec("server_clock", "自动校时", "server"),
     # ── 设备下发：会推到设备，支持单台覆盖 ──
-    GroupSpec("status_line", "楼层状态行", "device"),
-    GroupSpec("status_line_condition", "状态行条件", "device"),
     GroupSpec("automation", "自动化流程", "device"),
     GroupSpec("bath_db", "浴室 App 数据库", "device"),
 )
@@ -142,10 +107,7 @@ DEVICE = ConfigScope.DEVICE
 SERVER = ConfigScope.SERVER
 INT = ConfigKind.INT
 BOOL = ConfigKind.BOOL
-TEXT = ConfigKind.TEXT
 TEXT_MAP = ConfigKind.TEXT_MAP
-TIME = ConfigKind.TIME
-WEEKDAYS = ConfigKind.WEEKDAYS
 
 #: 跨模块引用的配置键名。以字符串字面量散落在消费方迟早漂移（登记表改名一处、
 #: 消费方三处），跨模块引用一律取这里的常量。
@@ -154,181 +116,9 @@ HOLD_STUDENTS_KEY = "hold_students"
 TIME_SYNC_ENABLED_KEY = "time_sync_enabled"
 
 
-def _condition_specs(prefix: str, group: str, subject: str) -> list[ConfigSpec]:
-    """楼层状态行的显示条件键：时间窗与占用区间。"""
-    return [
-        ConfigSpec(
-            f"{prefix}_time_enabled",
-            BOOL,
-            DEVICE,
-            False,
-            "启用时间条件",
-            "开启后，只有设备当前的服务端时间落在下面的星期与时段内才显示"
-            f"{subject}。服务端时间尚无锚点时（刚启动且未连上服务端）不显示；设备离线但已有"
-            "锚点时，仍按单调钟继续走时。时间按设备系统时区换算，与浴室 App 的日历一致",
-            group=group,
-        ),
-        ConfigSpec(
-            f"{prefix}_time_start",
-            TIME,
-            DEVICE,
-            "22:00",
-            f"{subject}时段开始",
-            "每天的开始时刻，含这一刻。开始晚于结束时视为跨午夜（如 23:30–00:30）；开始等于"
-            "结束表示全天。延长服务期间设备表盘可能被拨快跨日，而本条件按真实的服务端时间"
-            "判断，两者会不一致",
-            group=group,
-        ),
-        ConfigSpec(
-            f"{prefix}_time_end",
-            TIME,
-            DEVICE,
-            "23:00",
-            f"{subject}时段结束",
-            "每天的结束时刻，不含这一刻。与开始时刻相同表示全天",
-            group=group,
-        ),
-        ConfigSpec(
-            f"{prefix}_weekdays",
-            WEEKDAYS,
-            DEVICE,
-            "1,2,3,4,5,6,7",
-            f"{subject}生效星期",
-            "只在选中的星期生效。1=周一……7=周日。跨午夜的时段按开始那一天归属：例如周五 "
-            "23:30–00:30 会覆盖周六 00:00–00:30，即使周六未勾选",
-            group=group,
-        ),
-        ConfigSpec(
-            f"{prefix}_occupancy_enabled",
-            BOOL,
-            DEVICE,
-            False,
-            "启用占用条件",
-            "开启后，只有当前占用的喷头数落在下面的区间内才显示"
-            f"{subject}。占用指等待开阀、淋浴中、已暂停三种状态；维修中与已禁用不算。"
-            "读不到完整的喷头读数时不显示",
-            group=group,
-        ),
-        ConfigSpec(
-            f"{prefix}_occupancy_min",
-            INT,
-            DEVICE,
-            0,
-            "占用喷头数下限",
-            f"包含下限。与上限相同可以精确匹配一个数字；下限大于上限时{subject}不会显示",
-            minimum=0,
-            maximum=48,
-            unit="个",
-            group=group,
-        ),
-        ConfigSpec(
-            f"{prefix}_occupancy_max",
-            INT,
-            DEVICE,
-            48,
-            "占用喷头数上限",
-            "包含上限。最大 48 与协议里的喷头号上限一致；0 表示只在没有喷头被占用时显示",
-            minimum=0,
-            maximum=48,
-            unit="个",
-            group=group,
-        ),
-    ]
-
-
 #: 全部配置键的规格。新增配置键时只改这里——服务端校验、客户端渲染、文档
 #: 生成都从它派生。
 CONFIG_SPECS: tuple[ConfigSpec, ...] = (
-    # ── 楼层状态行 ──
-    # 内容（各楼层空闲喷头数）由服务端汇总后推送；这里只管"本设备怎么显示它"。
-    ConfigSpec(
-        "status_line_enabled",
-        BOOL,
-        DEVICE,
-        True,
-        "显示楼层状态行",
-        "在屏幕顶部单独显示一行各楼层的空闲喷头数，例如「各楼层空闲 1F 3 · 2F 7 · 3F 0」。关闭时不创建状态行窗口",
-        group="status_line",
-    ),
-    ConfigSpec(
-        "status_line_text_size_sp",
-        INT,
-        DEVICE,
-        28,
-        "状态行字号",
-        "单位为 sp，跟随系统字体缩放。默认 13sp 是辅助信息的大小——它常驻屏幕上，比操作遮罩和提示小，不抢注意力",
-        minimum=10,
-        maximum=200,
-        unit="sp",
-        group="status_line",
-    ),
-    ConfigSpec(
-        "status_line_text_color",
-        TEXT,
-        DEVICE,
-        "#00cc66",
-        "状态行文字颜色",
-        "十六进制颜色，如 #ffffff；也可写 #AARRGGBB 带透明度。它用于标题与分隔符；"
-        "「按状态」配色时各楼层自己的数字另有颜色。格式无法识别时显示白色，并在设备日志留痕",
-        group="status_line",
-    ),
-    ConfigSpec(
-        "status_line_available_color",
-        TEXT,
-        DEVICE,
-        "#00cc66",
-        "空闲楼层颜色",
-        "「按状态」配色下，空闲喷头数大于 0 的楼层文字颜色。十六进制颜色，如 #6bc600；"
-        "也可写 #AARRGGBB 带透明度。默认取浴室 App 资源里的 `title_color` #6bc600；"
-        "格式无法识别时显示白色，并在设备日志留痕",
-        group="status_line",
-    ),
-    ConfigSpec(
-        "status_line_unavailable_color",
-        TEXT,
-        DEVICE,
-        "#999999",
-        "不可用楼层颜色",
-        "「按状态」配色下，0 个空闲、离线或无数据的楼层文字颜色。默认取浴室 App 资源里的"
-        "`zitihui` #999999；与空闲绿保持足够的明度差，不靠色相区分也能看出有没有空位。"
-        "格式无法识别时显示白色，并在设备日志留痕",
-        group="status_line",
-    ),
-    ConfigSpec(
-        "status_line_background",
-        BOOL,
-        DEVICE,
-        False,
-        "显示状态行背景",
-        "在文字后面加一层背景色，避免浅色浴室界面上文字看不清；关闭后只留文字",
-        group="status_line",
-    ),
-    ConfigSpec(
-        "status_line_background_color",
-        TEXT,
-        DEVICE,
-        "#110066cc",
-        "状态行背景颜色",
-        "开启背景时使用的颜色，十六进制，可写 #AARRGGBB 带透明度。默认取浴室 App 资源里的"
-        "`background_blue` #0066cc 加八成不透明度，让状态行融进浴室界面而不是一块黑底。"
-        "格式无法识别时不显示背景，并在设备日志留痕",
-        group="status_line",
-    ),
-    ConfigSpec(
-        "status_line_y_dp",
-        INT,
-        DEVICE,
-        0,
-        "状态行上边距",
-        "状态行上边缘距屏幕顶部的距离，单位为 dp。默认贴着顶部；"
-        "屏幕固定 1366×768，填到超过屏幕高度的值会让文字落到屏幕外",
-        minimum=0,
-        maximum=2000,
-        unit="dp",
-        group="status_line",
-    ),
-    # ── 状态行条件 ──
-    *_condition_specs("status_line", "status_line_condition", "状态行"),
     ConfigSpec(
         "automation_trace_enabled",
         BOOL,

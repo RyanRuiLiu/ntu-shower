@@ -68,15 +68,6 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "device.command_result": {"payload": {"status": "ok", "reason_code": "", "data": {}}},
     "config.update": {"payload": {"revision": 1, "config": {"home_timeout_ms": 30}}},
     "config.update_ack": {"payload": {"revision": 1}},
-    "status_line.update": {
-        "payload": {
-            "floors": [
-                {"device_id": "a1b2c3d4e5f60708", "name": "1F", "online": True, "free": 3},
-                {"device_id": "2c94310a536777d6", "name": "2F", "online": True, "free": 0},
-                {"device_id": "3c94310a536777d6", "name": "3F", "online": False, "free": None},
-            ]
-        }
-    },
     "ota.update_available": {
         "payload": {
             "version": "0.2.4",

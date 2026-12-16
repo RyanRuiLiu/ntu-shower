@@ -81,7 +81,6 @@ from app.modules.power.routes import router as power_router
 from app.modules.session import scheduler as sessions_scheduler
 from app.modules.session import service as sessions_service
 from app.modules.session.routes import router as sessions_router
-from app.modules.status_line import service as status_line_service
 from app.modules.water.routes import router as water_router
 from app.persistence import audit as command_audit_store
 
@@ -161,7 +160,6 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
         background.interval(
             "sessions-reconcile", sessions_scheduler.RECONCILE_INTERVAL_S, sessions_scheduler.reconcile_once
         )
-        background.interval("status-line", status_line_service.PUSH_INTERVAL_S, status_line_service.tick)
         background.interval("audit-prune", retention.PRUNE_INTERVAL_S, retention.prune_once)
         # 库维护：设备夜间关机后的静默窗口里归还滚动删除留下的空闲页（VACUUM）
         background.interval("maintenance", retention.VACUUM_INTERVAL_S, retention.maybe_vacuum)

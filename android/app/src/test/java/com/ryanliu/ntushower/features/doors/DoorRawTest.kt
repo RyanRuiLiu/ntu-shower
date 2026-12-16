@@ -223,27 +223,6 @@ class DoorRawTest {
         assertTrue(DoorRaw.parseRow("1|0|c|a||||0|2")!!.isOccupied())
     }
 
-    // ── parseReading ──
-
-    @Test
-    fun parseReading_completeWhenEveryLineParses() {
-        val reading = DoorRaw.parseReading("\n$validLine\n", 0)
-
-        assertTrue(reading.complete)
-        assertEquals(1, reading.doors.size)
-    }
-
-    @Test
-    fun parseReading_incompleteOnFailureEmptyOrBadLine() {
-        assertEquals(false, DoorRaw.parseReading(validLine, 1).complete)
-        assertEquals(false, DoorRaw.parseReading("", 0).complete)
-        assertEquals(false, DoorRaw.parseReading("\n\n", 0).complete)
-
-        val partial = DoorRaw.parseReading("$validLine\nbad line\n", 0)
-        assertEquals(false, partial.complete)
-        assertEquals(1, partial.doors.size)
-    }
-
     @Test
     fun parseRow_nullOnBadDoorNoOrStatus() {
         // 两个编号字段是行解析的硬前提：doorNo 或 status 非数字，整行作废——

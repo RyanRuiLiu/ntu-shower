@@ -54,7 +54,6 @@
 | jobs | 后台任务看板：四份名单的开关与规模、延长中的设备、调度器计划（admin） |
 | freelist | 浴室 App 读取的免费名单，admin 维护 |
 | water | 水控板直控（开阀/关阀/读状态），admin |
-| status_line | 楼层状态行的汇总与推送 |
 | power | 电源计划：hold（今晚延长服务）、MCU 一次布防、时钟校正，按设备上报的计划对账 |
 
 **这张表列的是分工，不是路径清单**：路径会随功能增删而变，而它们已经写在代码里（各模块的
@@ -93,7 +92,7 @@
 com.ryanliu.ntushower
 ├── core/       配置、身份、内置 DNS、TLS、HTTP 工厂、root shell、性能日志、无障碍运行时、时钟、日志
 ├── transport/  协议编解码（MessageCodec 单一来源）、网关客户端（连接/认证/心跳/重连）
-├── features/   doors 采集上报 / automation A11y 自动化 / bridge 调试通道 / capture 截屏与拍照 / commands 命令映射与幂等缓存 / conditions 条件判定 / maintenance 自更新与无障碍启用 / overlay 共用浮层窗口 / statusline 楼层状态行 / water 水控板直控
+├── features/   doors 采集上报 / automation A11y 自动化 / bridge 调试通道 / capture 截屏与拍照 / commands 命令映射与幂等缓存 / maintenance 自更新与无障碍启用 / water 水控板直控
 ├── service/    AgentService 主服务 / A11yService 无障碍实体
 ├── receiver/   覆盖安装自启（MY_PACKAGE_REPLACED）与开机广播（标准 ROM 路径）
 └── NtuShowerApplication   崩溃捕获

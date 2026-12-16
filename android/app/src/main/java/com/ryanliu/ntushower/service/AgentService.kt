@@ -30,7 +30,6 @@ import com.ryanliu.ntushower.features.maintenance.BathAppFacts
 import com.ryanliu.ntushower.features.maintenance.BathDbArchiver
 import com.ryanliu.ntushower.features.maintenance.LogShipper
 import com.ryanliu.ntushower.features.maintenance.OtaUpdater
-import com.ryanliu.ntushower.features.statusline.StatusLineController
 import com.ryanliu.ntushower.receiver.WatchdogReceiver
 import com.ryanliu.ntushower.transport.Envelope
 import com.ryanliu.ntushower.transport.GatewayClient
@@ -92,7 +91,6 @@ class AgentService : Service() {
     private lateinit var client: GatewayClient
     private lateinit var sender: DoorSnapshotSender
     private lateinit var overlay: CoverOverlay
-    private lateinit var statusLine: StatusLineController
     private lateinit var scheduler: CommandScheduler
     private var monitor: DoorMonitor? = null
 
@@ -154,16 +152,8 @@ class AgentService : Service() {
                     client.connect()
                 }
             }
-            // 先造遮盖层，再造就绪时读取遮盖状态的控制器，最后造读数发送器：
-            // 遮盖层回调引用稍后初始化的 statusLine，遮罩只在自动化流程中显示，
-            // 构造期不会回调。
-            overlay = CoverOverlay(this) { visible ->
-                statusLine.onCoverVisibilityChanged(visible)
-            }
-            statusLine = StatusLineController(this, deviceLog) { overlay.isShowingOrPending }
-            sender = DoorSnapshotSender(this) { reading ->
-                statusLine.onReading(reading)
-            }
+            overlay = CoverOverlay(this)
+            sender = DoorSnapshotSender(this)
             scheduler = CommandScheduler(overlay, onOutcome = { outcome -> sendOutcome(outcome) })
             client = GatewayClient(this, callback)
             // 连接由上面的缓存读取完成后发起：先拿到上次的配置，再接受 hello_ack
@@ -217,7 +207,6 @@ class AgentService : Service() {
 
         override fun onDisconnected(reason: String) {
             trusted = false
-            statusLine.onDisconnected()
             deviceLog.gateway(connected = false, detail = reason)
             Log.w(TAG, "gateway disconnected: $reason")
         }
@@ -231,8 +220,6 @@ class AgentService : Service() {
                 MessageTypes.DEVICE_COMMAND -> dispatchCommand(envelope)
 
                 MessageTypes.CONFIG_UPDATE -> applyConfig(envelope)
-
-                MessageTypes.STATUS_LINE_UPDATE -> statusLine.onStatus(envelope.payload)
 
                 // 调试桥也要离开主线程：openAdbBridge 里的 setprop / stop adbd / start adbd
                 // 是同步 shell 调用，closeAdbBridge 的关闭回调里还藏着一条——两条都会把
@@ -351,12 +338,6 @@ class AgentService : Service() {
         // 输出上限要在命令下发之前同步到通道上，之后设就晚了：读超了的部分已经在内存里
         RootShell.command.maxOutputBytes = DEVICE_EXEC_MAX_OUTPUT_BYTES
         recentOutcomes.setCapacity(COMMAND_DEDUP_MAX_COUNT)
-        statusLine.onConfigChanged()
-        // hasReading 表示收到过完整读数：读失败不算，每次看门狗 tick 都会再补一次，
-        // 直到读成为止。浴室数据库在没人洗浴时长期安静，事件驱动的采集补不上这次失败。
-        if (statusLine.needsOccupancy() && !statusLine.hasReading()) {
-            worker.execute { sender.readAndNotify() }
-        }
     }
 
     private fun applyConfig(envelope: Envelope) {
@@ -501,8 +482,6 @@ class AgentService : Service() {
                 // onConnected 里的 flush 按序补传——断网不丢数据。此前的实现把
                 // "记录"错误地绑在 `trusted` 上，断网期间的变化在入队前就被丢弃，
                 // 恢复后 seq 看似连续实则缺了整段（2026-11-03 TLS 故障暴露）。
-                // 状态行的本地占用事实不受影响：captureAndEnqueue 内部已通过
-                // onDoorsRead 把读数投递给 statusLine。
                 sender.captureAndEnqueue(client, DoorSnapshotSender.SOURCE_DB_WATCH)
             }
         }.also { it.startWatching() }
@@ -574,7 +553,6 @@ class AgentService : Service() {
         terminatingExecutor.shutdownNow()
         if (::scheduler.isInitialized) scheduler.shutdown()
         if (::overlay.isInitialized) overlay.destroy()
-        if (::statusLine.isInitialized) statusLine.destroy()
         closeAdbBridge("service destroyed")
         client.disconnect()
         monitor?.shutdown()

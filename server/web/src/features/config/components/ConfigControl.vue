@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { ConfigSpecView, ConfigValue } from '@/api/types'
-import { WEEKDAY_LABELS } from '@/shared/weekdays'
 
 /**
- * 配置控件：形态由登记表的 kind 决定（bool/int/text/time/weekdays/text_map），
+ * 配置控件：形态由登记表的 kind 决定（bool/int/text_map），
  * 键名、取值范围、默认值都来自登记表，这里不持有任何键表。
  *
  * text_map 的编辑草稿是组件内的原始文本：解析成功才向父级发值，格式错误
@@ -24,28 +23,9 @@ const emit = defineEmits<{
   reset: []
 }>()
 
-/** 星期的唯一取值表：ISO 1=周一……7=周日。 */
-const WEEKDAY_OPTIONS = WEEKDAY_LABELS.map((label, index) => ({ value: String(index + 1), label }))
-
 const controlId = computed(() => `cfg-${props.spec.key}`)
 
 const checked = computed(() => props.value === true)
-
-const weekdays = computed(
-  () =>
-    new Set(
-      String(props.value ?? '')
-        .split(',')
-        .filter(Boolean),
-    ),
-)
-
-function toggleWeekday(day: string, on: boolean) {
-  const next = new Set(weekdays.value)
-  if (on) next.add(day)
-  else next.delete(day)
-  emit('update', [...next].sort().join(','))
-}
 
 function onNumber(event: Event) {
   const raw = (event.target as HTMLInputElement).value
@@ -132,39 +112,6 @@ function onMapInput(event: Event) {
       :value="typeof value === 'number' ? value : undefined"
       @input="onNumber"
     />
-    <input
-      v-else-if="spec.kind === 'time'"
-      :id="controlId"
-      type="time"
-      step="60"
-      :value="String(value ?? '')"
-      @input="emit('update', ($event.target as HTMLInputElement).value)"
-    />
-    <input
-      v-else-if="spec.kind === 'text'"
-      :id="controlId"
-      type="text"
-      spellcheck="false"
-      :value="String(value ?? '')"
-      @input="emit('update', ($event.target as HTMLInputElement).value)"
-    />
-    <div
-      v-else-if="spec.kind === 'weekdays'"
-      :id="controlId"
-      class="weekday-group"
-      role="group"
-      :aria-label="spec.title"
-    >
-      <label v-for="option in WEEKDAY_OPTIONS" :key="option.value" class="weekday-option">
-        <input
-          type="checkbox"
-          :value="option.value"
-          :checked="weekdays.has(option.value)"
-          @change="toggleWeekday(option.value, ($event.target as HTMLInputElement).checked)"
-        />
-        {{ option.label }}
-      </label>
-    </div>
     <textarea
       v-else-if="spec.kind === 'text_map'"
       :id="controlId"
@@ -236,32 +183,5 @@ function onMapInput(event: Event) {
 .cfg-desc {
   color: var(--muted);
   font-size: var(--fs-micro);
-}
-
-.weekday-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-}
-
-.weekday-option {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: 2px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  color: var(--dim);
-  font-size: var(--fs-small);
-  cursor: pointer;
-}
-
-.weekday-option:hover {
-  color: var(--text);
-}
-
-.weekday-option input {
-  width: 13px;
-  height: 13px;
 }
 </style>

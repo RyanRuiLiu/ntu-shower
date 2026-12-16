@@ -7,7 +7,7 @@ import org.json.JSONObject
  *
  * ## 取值下限
  *
- * 服务端按 `spec.CONFIG_SPECS` 做业务范围校验（例如字号 10~200 sp），设备端
+ * 服务端按 `spec.CONFIG_SPECS` 做业务范围校验（例如超时与计数上下限），设备端
  * **不重复该业务范围**——两处各写一份必然漂移。这里只拦截失控取值：0 或负数的时长
  * 会让 `postDelayed` 立即触发（心跳/重连风暴），所以一律抬到至少 1。
  *
@@ -24,61 +24,11 @@ object RuntimeConfig {
     /**
      * 时长与计数的下限：0 会让定时任务立即重复触发。
      *
-     * 只对"间隔/超时/窗口/计数"这类键使用。占用上下限的 0 是有意义的取值
-     * （精确匹配 0 个占用），不经这里，只挡负数。
+     * 只对"间隔/超时/窗口/计数"这类键使用。
      */
     private const val MIN_POSITIVE = 1L
 
     private fun atLeastOne(value: Long): Long = value.coerceAtLeast(MIN_POSITIVE)
-
-    private fun atLeastOne(value: Int): Int = value.coerceAtLeast(MIN_POSITIVE.toInt())
-
-    // ── 楼层状态行 ──
-    // 内容由服务端汇总后经 status_line.update 推送；这里只保存显示样式、位置与条件。
-    @Volatile var statusLineEnabled = ConfigDefaults.STATUS_LINE_ENABLED
-        private set
-
-    @Volatile var statusLineTextSizeSp = ConfigDefaults.STATUS_LINE_TEXT_SIZE_SP.toInt()
-        private set
-
-    @Volatile var statusLineTextColor = ConfigDefaults.STATUS_LINE_TEXT_COLOR
-        private set
-
-    @Volatile var statusLineAvailableColor = ConfigDefaults.STATUS_LINE_AVAILABLE_COLOR
-        private set
-
-    @Volatile var statusLineUnavailableColor = ConfigDefaults.STATUS_LINE_UNAVAILABLE_COLOR
-        private set
-
-    @Volatile var statusLineBackground = ConfigDefaults.STATUS_LINE_BACKGROUND
-        private set
-
-    @Volatile var statusLineBackgroundColor = ConfigDefaults.STATUS_LINE_BACKGROUND_COLOR
-        private set
-
-    @Volatile var statusLineYDp = ConfigDefaults.STATUS_LINE_Y_DP.toInt()
-        private set
-
-    @Volatile var statusLineTimeEnabled = ConfigDefaults.STATUS_LINE_TIME_ENABLED
-        private set
-
-    @Volatile var statusLineTimeStart = ConfigDefaults.STATUS_LINE_TIME_START
-        private set
-
-    @Volatile var statusLineTimeEnd = ConfigDefaults.STATUS_LINE_TIME_END
-        private set
-
-    @Volatile var statusLineWeekdays = ConfigDefaults.STATUS_LINE_WEEKDAYS
-        private set
-
-    @Volatile var statusLineOccupancyEnabled = ConfigDefaults.STATUS_LINE_OCCUPANCY_ENABLED
-        private set
-
-    @Volatile var statusLineOccupancyMin = ConfigDefaults.STATUS_LINE_OCCUPANCY_MIN.toInt()
-        private set
-
-    @Volatile var statusLineOccupancyMax = ConfigDefaults.STATUS_LINE_OCCUPANCY_MAX.toInt()
-        private set
 
     /**
      * 是否记录自动化流程的分段耗时。
@@ -140,36 +90,6 @@ object RuntimeConfig {
      * 每个时长与计数取值都经 atLeastOne 取下限：见类注释的"取值下限"。
      */
     private val appliers: Map<String, (JSONObject, String) -> Unit> = mapOf(
-        "status_line_enabled" to
-            { c, key -> statusLineEnabled = c.optBoolean(key, statusLineEnabled) },
-        "status_line_text_size_sp" to
-            { c, key -> statusLineTextSizeSp = atLeastOne(c.optInt(key, statusLineTextSizeSp)) },
-        "status_line_text_color" to
-            { c, key -> statusLineTextColor = c.optString(key, statusLineTextColor) },
-        "status_line_available_color" to
-            { c, key -> statusLineAvailableColor = c.optString(key, statusLineAvailableColor) },
-        "status_line_unavailable_color" to
-            { c, key -> statusLineUnavailableColor = c.optString(key, statusLineUnavailableColor) },
-        "status_line_background" to
-            { c, key -> statusLineBackground = c.optBoolean(key, statusLineBackground) },
-        "status_line_background_color" to
-            { c, key -> statusLineBackgroundColor = c.optString(key, statusLineBackgroundColor) },
-        "status_line_y_dp" to
-            { c, key -> statusLineYDp = c.optInt(key, statusLineYDp).coerceAtLeast(0) },
-        "status_line_time_enabled" to
-            { c, key -> statusLineTimeEnabled = c.optBoolean(key, statusLineTimeEnabled) },
-        "status_line_time_start" to
-            { c, key -> statusLineTimeStart = c.optString(key, statusLineTimeStart) },
-        "status_line_time_end" to
-            { c, key -> statusLineTimeEnd = c.optString(key, statusLineTimeEnd) },
-        "status_line_weekdays" to
-            { c, key -> statusLineWeekdays = c.optString(key, statusLineWeekdays) },
-        "status_line_occupancy_enabled" to
-            { c, key -> statusLineOccupancyEnabled = c.optBoolean(key, statusLineOccupancyEnabled) },
-        "status_line_occupancy_min" to
-            { c, key -> statusLineOccupancyMin = c.optInt(key, statusLineOccupancyMin).coerceAtLeast(0) },
-        "status_line_occupancy_max" to
-            { c, key -> statusLineOccupancyMax = c.optInt(key, statusLineOccupancyMax).coerceAtLeast(0) },
         "automation_trace_enabled" to
             { c, key -> automationTraceEnabled = c.optBoolean(key, automationTraceEnabled) },
         "command_dedup_max_count" to

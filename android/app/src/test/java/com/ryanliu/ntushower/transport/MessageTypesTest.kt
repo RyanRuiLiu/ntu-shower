@@ -34,7 +34,6 @@ class MessageTypesTest {
                 "door.snapshot", "door.snapshot_ack",
                 "device.command", "device.command_result",
                 "config.update", "config.update_ack",
-                "status_line.update",
                 "bridge.open", "bridge.close",
                 "ota.update_available", "ota.progress",
                 "device.log_upload", "device.status",

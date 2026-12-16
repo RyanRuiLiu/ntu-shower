@@ -19,49 +19,25 @@ class RuntimeConfigTest {
     fun apply_unknownKeysAreIgnored() {
         // resetDefaults 后为默认值；未知键不影响任何配置项
         RuntimeConfig.apply(JSONObject("{\"future_key\": 1}"))
-        assertEquals(28, RuntimeConfig.statusLineTextSizeSp)
+        assertEquals(15000L, RuntimeConfig.homeBudgetMs)
     }
 
     @Test
     fun apply_coversEveryConfigKey() {
         val config = JSONObject(
-            "{\"status_line_enabled\": false, " +
-                "\"status_line_text_size_sp\": 18, \"status_line_text_color\": \"#223344\", " +
-                "\"status_line_available_color\": \"#445566\", " +
-                "\"status_line_unavailable_color\": \"#556677\", " +
-                "\"status_line_background\": false, \"status_line_background_color\": \"#778899\", " +
-                "\"status_line_y_dp\": 24, \"status_line_time_enabled\": true, " +
-                "\"status_line_time_start\": \"20:30\", \"status_line_time_end\": \"21:30\", " +
-                "\"status_line_weekdays\": \"1,3\", \"status_line_occupancy_enabled\": true, " +
-                "\"status_line_occupancy_min\": 2, \"status_line_occupancy_max\": 9, " +
-                "\"automation_trace_enabled\": true, \"bath_db_archive_enabled\": false, " +
+            "{\"automation_trace_enabled\": true, \"bath_db_archive_enabled\": false, " +
                 "\"power_off_at\": \"23:50\", \"power_on_at\": \"10:00\"}",
         )
         RuntimeConfig.apply(config)
 
-        assertEquals(false, RuntimeConfig.statusLineEnabled)
-        assertEquals(18, RuntimeConfig.statusLineTextSizeSp)
-        assertEquals("#223344", RuntimeConfig.statusLineTextColor)
-        assertEquals("#445566", RuntimeConfig.statusLineAvailableColor)
-        assertEquals("#556677", RuntimeConfig.statusLineUnavailableColor)
-        assertEquals(false, RuntimeConfig.statusLineBackground)
-        assertEquals("#778899", RuntimeConfig.statusLineBackgroundColor)
-        assertEquals(24, RuntimeConfig.statusLineYDp)
-        assertEquals(true, RuntimeConfig.statusLineTimeEnabled)
-        assertEquals("20:30", RuntimeConfig.statusLineTimeStart)
-        assertEquals("21:30", RuntimeConfig.statusLineTimeEnd)
-        assertEquals("1,3", RuntimeConfig.statusLineWeekdays)
-        assertEquals(true, RuntimeConfig.statusLineOccupancyEnabled)
-        assertEquals(2, RuntimeConfig.statusLineOccupancyMin)
-        assertEquals(9, RuntimeConfig.statusLineOccupancyMax)
         assertEquals(true, RuntimeConfig.automationTraceEnabled)
         assertEquals(false, RuntimeConfig.bathDbArchiveEnabled)
     }
 
     @Test
     fun resetToDefaults_readsEveryFieldFromConfigDefaults() {
-        // 复位是测试之间隔离的基础，而它必须读同一个来源。抽四种类型各验一个：
-        // 哪一处写死成字面量，都会在这里露出来。
+        // 复位是测试之间隔离的基础，而它必须读同一个来源。污染一个布尔字段后验证
+        // 它回到生成的默认值，防止复位路径另写一份字面量。
         RuntimeConfig.apply(JSONObject("{\"automation_trace_enabled\": true}"))
         RuntimeConfig.resetToDefaults()
 
@@ -72,62 +48,7 @@ class RuntimeConfigTest {
     fun supportedKeys_hasExpectedCount() {
         // 真正的键集合对账在服务端（server/tests/test_config_spec.py，按名字比对）。
         // 这里只守住数量：设备端键凭空变少或变多都该是有意的改动。
-        assertEquals(21, RuntimeConfig.supportedKeys.size)
-    }
-
-    @Test
-    fun apply_readsStatusLineKeys() {
-        RuntimeConfig.apply(
-            JSONObject()
-                .put("status_line_enabled", false)
-                .put("status_line_text_size_sp", 18)
-                .put("status_line_text_color", "#223344")
-                .put("status_line_available_color", "#112233")
-                .put("status_line_unavailable_color", "#445566")
-                .put("status_line_background", false)
-                .put("status_line_background_color", "#778899")
-                .put("status_line_y_dp", 24)
-                .put("status_line_time_enabled", true)
-                .put("status_line_time_start", "21:30")
-                .put("status_line_time_end", "22:30")
-                .put("status_line_weekdays", "1,3,5")
-                .put("status_line_occupancy_enabled", true)
-                .put("status_line_occupancy_min", 2)
-                .put("status_line_occupancy_max", 9),
-        )
-
-        assertEquals(false, RuntimeConfig.statusLineEnabled)
-        assertEquals(18, RuntimeConfig.statusLineTextSizeSp)
-        assertEquals("#223344", RuntimeConfig.statusLineTextColor)
-        assertEquals("#112233", RuntimeConfig.statusLineAvailableColor)
-        assertEquals("#445566", RuntimeConfig.statusLineUnavailableColor)
-        assertEquals(false, RuntimeConfig.statusLineBackground)
-        assertEquals("#778899", RuntimeConfig.statusLineBackgroundColor)
-        assertEquals(24, RuntimeConfig.statusLineYDp)
-        assertEquals(true, RuntimeConfig.statusLineTimeEnabled)
-        assertEquals("21:30", RuntimeConfig.statusLineTimeStart)
-        assertEquals("22:30", RuntimeConfig.statusLineTimeEnd)
-        assertEquals("1,3,5", RuntimeConfig.statusLineWeekdays)
-        assertEquals(true, RuntimeConfig.statusLineOccupancyEnabled)
-        assertEquals(2, RuntimeConfig.statusLineOccupancyMin)
-        assertEquals(9, RuntimeConfig.statusLineOccupancyMax)
-    }
-
-    @Test
-    fun apply_clampsStatusLineGeometry() {
-        // 字号 0 会让整行看不见；y 的 0 合法，负数则没有意义。
-        RuntimeConfig.apply(
-            JSONObject()
-                .put("status_line_text_size_sp", 0)
-                .put("status_line_y_dp", -8)
-                .put("status_line_occupancy_min", -2)
-                .put("status_line_occupancy_max", -1),
-        )
-
-        assertEquals(1, RuntimeConfig.statusLineTextSizeSp)
-        assertEquals(0, RuntimeConfig.statusLineYDp)
-        assertEquals(0, RuntimeConfig.statusLineOccupancyMin)
-        assertEquals(0, RuntimeConfig.statusLineOccupancyMax)
+        assertEquals(6, RuntimeConfig.supportedKeys.size)
     }
 
     @Test
@@ -145,7 +66,7 @@ class RuntimeConfigTest {
                 RuntimeConfig.apply(JSONObject().put(key, value))
             }
         }
-        assertEquals(21, RuntimeConfig.supportedKeys.size)
+        assertEquals(6, RuntimeConfig.supportedKeys.size)
     }
 
     @Test

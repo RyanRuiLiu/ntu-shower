@@ -1381,7 +1381,7 @@ export interface components {
          *     `StrEnum`（3.11+）：成员即字符串值，登记表下发与校验都按取值消费。
          * @enum {string}
          */
-        ConfigKind: "int" | "bool" | "text" | "text_map" | "time" | "weekdays";
+        ConfigKind: "int" | "bool" | "text_map";
         /**
          * ConfigPushNotice
          * @description 一次配置推送在单个设备上的结果。

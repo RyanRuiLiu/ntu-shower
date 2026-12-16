@@ -62,6 +62,5 @@ class GeneratedContractTest {
         // 这些值直接进 RuntimeConfig 的初值。任何一个为空都会让设备在**拿到下发的配置
         // 之前**处于「配置缺失」状态——那段时间很短，但正好覆盖进程刚起来的那一瞬。
         assertTrue(ConfigDefaults.BATH_DB_ARCHIVE_ENABLED)
-        assertTrue(ConfigDefaults.STATUS_LINE_TEXT_SIZE_SP > 0)
     }
 }

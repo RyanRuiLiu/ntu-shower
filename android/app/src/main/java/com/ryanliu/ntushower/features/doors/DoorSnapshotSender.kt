@@ -25,7 +25,7 @@ import java.util.UUID
  * 浴室 App 的写库节奏一致：它洗浴期间根本不写，只在迁移时落 SQL（见
  * `ntu-bathapp-reverse/notes/2026-06-21-doorlist-schema.md`）。实测 100 天的平均上报量是每 4 分钟一份。
  */
-class DoorSnapshotSender(context: Context, private val onDoorsRead: (DoorReading) -> Unit = {}) {
+class DoorSnapshotSender(context: Context) {
 
     /** 发件箱里最旧的一条待确认帧。 */
     private data class OutboxRow(val id: Long, val snapshotId: String, val payload: String)
@@ -71,11 +71,7 @@ class DoorSnapshotSender(context: Context, private val onDoorsRead: (DoorReading
         // 再取会把读的耗时算进去（真机实测几百毫秒），而这是个恒定偏晚的系统偏差。
         val capturedAt = ServerClock.nowRfc3339()
         val deviceClock = Clock.wallClockRfc3339()
-        val reading = DoorSnapshotReader.readAll()
-        // 先通知读数观察者，再判内容指纹：状态行的占用条件依赖“这次读到了什么”，
-        // 与“这一帧是否值得上报”是两件事。
-        onDoorsRead(reading)
-        val doors = reading.doors
+        val doors = DoorSnapshotReader.readAll()
         val hash = doors.map { it.fingerprint() }.hashCode()
         if (hash == lastHash) return
         lastHash = hash
@@ -150,19 +146,6 @@ class DoorSnapshotSender(context: Context, private val onDoorsRead: (DoorReading
      */
     fun forgetLastState() {
         lastHash = null
-    }
-
-    /**
-     * 只读一次并通知读数观察者；不更新指纹、不写发件箱。
-     *
-     * 供状态行在**尚未收到过完整读数**时补读一次（看门狗路径，见
-     * AgentService.syncConfigDependents）：占用是本地事实，不应因为还没采集到
-     * 完整读数就变成未知。喷头状态变化本身的采集入队一律走 [captureAndEnqueue]，
-     * 与是否 `trusted` 无关——本方法不再承担"未连接时判断占用"的职责。
-     * 与 [captureAndEnqueue] 共用调用方的工作线程，天然串行。
-     */
-    fun readAndNotify() {
-        onDoorsRead(DoorSnapshotReader.readAll())
     }
 
     /**

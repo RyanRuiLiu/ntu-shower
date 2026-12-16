@@ -26,7 +26,7 @@ import org.json.JSONObject
  *
  * 链路行为（对应 protocol/schema/）：
  * - 连接成功后首帧发 link.hello；
- * - hello_ack 带回配置（提示与状态行的样式等）与 trusted 标志；[HANDSHAKE_TIMEOUT_MS]
+ * - hello_ack 带回设备配置与 trusted 标志；[HANDSHAKE_TIMEOUT_MS]
  *   内等不到就断掉重连；
  * - 判活与锚点分工唯一：**服务端**的 app 层 `link.ping`（300s，唯一职责是给
  *   [ServerClock] 立时间锚点，不承担判活）由本端回 `link.pong` 应答；判活由两端
