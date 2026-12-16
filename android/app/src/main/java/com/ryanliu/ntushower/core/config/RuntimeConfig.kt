@@ -5,15 +5,6 @@ import org.json.JSONObject
 /**
  * 运行时配置：服务端 hello_ack / config.update 下发，进程内全局生效。
  *
- * ## 取值下限
- *
- * 服务端按 `spec.CONFIG_SPECS` 做业务范围校验（例如超时与计数上下限），设备端
- * **不重复该业务范围**——两处各写一份必然漂移。这里只拦截失控取值：0 或负数的时长
- * 会让 `postDelayed` 立即触发（心跳/重连风暴），所以一律抬到至少 1。
- *
- * 每个键在这里各自钳到自己的合法区间：配置可能经手工干预进来，设备作为独立进程
- * 按自己的规则取值，不依赖上游已经做过什么。
- *
  * ## 默认值
  *
  * 默认值沿用旧项目真机验证过的取值；未下发的键保持默认。
@@ -22,40 +13,12 @@ import org.json.JSONObject
 object RuntimeConfig {
 
     /**
-     * 时长与计数的下限：0 会让定时任务立即重复触发。
-     *
-     * 只对"间隔/超时/窗口/计数"这类键使用。
-     */
-    private const val MIN_POSITIVE = 1L
-
-    private fun atLeastOne(value: Long): Long = value.coerceAtLeast(MIN_POSITIVE)
-
-    /**
      * 是否记录自动化流程的分段耗时。
      *
      * 默认关：每次记录都要开一次文件，持续开启是无谓的开销，而它的用途本就是
      * "要量的时候量一轮"。见 [com.ryanliu.ntushower.features.automation.AutomationTrace]。
      */
     @Volatile var automationTraceEnabled = ConfigDefaults.AUTOMATION_TRACE_ENABLED
-        private set
-
-    /**
-     * 命令去重窗口：记住多少条已执行命令的结果。
-     *
-     * 默认值来自 [ConfigDefaults]（上游是服务端登记表），那边刻意给得比够用大得多——窗口越小
-     * 越可能把重复发来的命令当成新命令再执行一次，而分配与结算是真的再操作一次硬件。
-     * 见 [com.ryanliu.ntushower.features.commands.CommandResultCache]。
-     */
-    @Volatile var commandDedupMaxCount = ConfigDefaults.COMMAND_DEDUP_MAX_COUNT
-        private set
-
-    @Volatile var serverResponseTimeoutMs = ConfigDefaults.BATH_RESPONSE_TIMEOUT_MS
-        private set
-
-    @Volatile var idVerifyWaitMs = ConfigDefaults.CERT_VERIFY_WAIT_MS
-        private set
-
-    @Volatile var homeBudgetMs = ConfigDefaults.HOME_TIMEOUT_MS
         private set
 
     // ── 浴室 App 数据库 ──
@@ -86,20 +49,10 @@ object RuntimeConfig {
      * **键名只出现在这一处**：lambda 的第二个参数就是 map 的那个键，取值时用它，不再
      * 手抄一遍。抄两遍的时候敲错一个字母不报错——那一项从此永远读默认值，而
      * `test_config_spec.py` 只查 map 的键，查不出来。
-     *
-     * 每个时长与计数取值都经 atLeastOne 取下限：见类注释的"取值下限"。
      */
     private val appliers: Map<String, (JSONObject, String) -> Unit> = mapOf(
         "automation_trace_enabled" to
             { c, key -> automationTraceEnabled = c.optBoolean(key, automationTraceEnabled) },
-        "command_dedup_max_count" to
-            { c, key -> commandDedupMaxCount = atLeastOne(c.optLong(key, commandDedupMaxCount)) },
-        "bath_response_timeout_ms" to
-            { c, key -> serverResponseTimeoutMs = atLeastOne(c.optLong(key, serverResponseTimeoutMs)) },
-        "cert_verify_wait_ms" to
-            { c, key -> idVerifyWaitMs = atLeastOne(c.optLong(key, idVerifyWaitMs)) },
-        "home_timeout_ms" to
-            { c, key -> homeBudgetMs = atLeastOne(c.optLong(key, homeBudgetMs)) },
         "bath_db_archive_enabled" to
             { c, key -> bathDbArchiveEnabled = c.optBoolean(key, bathDbArchiveEnabled) },
     )

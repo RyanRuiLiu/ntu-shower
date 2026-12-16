@@ -19,7 +19,8 @@ class RuntimeConfigTest {
     fun apply_unknownKeysAreIgnored() {
         // resetDefaults 后为默认值；未知键不影响任何配置项
         RuntimeConfig.apply(JSONObject("{\"future_key\": 1}"))
-        assertEquals(15000L, RuntimeConfig.homeBudgetMs)
+        assertEquals(ConfigDefaults.AUTOMATION_TRACE_ENABLED, RuntimeConfig.automationTraceEnabled)
+        assertEquals(ConfigDefaults.BATH_DB_ARCHIVE_ENABLED, RuntimeConfig.bathDbArchiveEnabled)
     }
 
     @Test
@@ -48,7 +49,7 @@ class RuntimeConfigTest {
     fun supportedKeys_hasExpectedCount() {
         // 真正的键集合对账在服务端（server/tests/test_config_spec.py，按名字比对）。
         // 这里只守住数量：设备端键凭空变少或变多都该是有意的改动。
-        assertEquals(6, RuntimeConfig.supportedKeys.size)
+        assertEquals(2, RuntimeConfig.supportedKeys.size)
     }
 
     @Test
@@ -66,34 +67,6 @@ class RuntimeConfigTest {
                 RuntimeConfig.apply(JSONObject().put(key, value))
             }
         }
-        assertEquals(6, RuntimeConfig.supportedKeys.size)
-    }
-
-    @Test
-    fun apply_coversAutomationTimingKeys() {
-        // 四个自动化时序键：下发生效、下限收口到 1（0 毫秒的超时/窗口不是合法值）。
-        // 逐键断言映射没有错位——键名与属性的对应是纯手写的，错位只有显式断言能抓
-        RuntimeConfig.apply(
-            JSONObject(
-                "{\"command_dedup_max_count\": 512, \"bath_response_timeout_ms\": 8000, " +
-                    "\"cert_verify_wait_ms\": 3000, \"home_timeout_ms\": 12000}",
-            ),
-        )
-
-        assertEquals(512L, RuntimeConfig.commandDedupMaxCount)
-        assertEquals(8000L, RuntimeConfig.serverResponseTimeoutMs)
-        assertEquals(3000L, RuntimeConfig.idVerifyWaitMs)
-        assertEquals(12000L, RuntimeConfig.homeBudgetMs)
-
-        RuntimeConfig.apply(
-            JSONObject(
-                "{\"command_dedup_max_count\": 0, \"bath_response_timeout_ms\": -5, " +
-                    "\"cert_verify_wait_ms\": 0, \"home_timeout_ms\": -1}",
-            ),
-        )
-        assertEquals(1L, RuntimeConfig.commandDedupMaxCount)
-        assertEquals(1L, RuntimeConfig.serverResponseTimeoutMs)
-        assertEquals(1L, RuntimeConfig.idVerifyWaitMs)
-        assertEquals(1L, RuntimeConfig.homeBudgetMs)
+        assertEquals(2, RuntimeConfig.supportedKeys.size)
     }
 }

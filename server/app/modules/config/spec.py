@@ -105,7 +105,6 @@ GROUPS: tuple[GroupSpec, ...] = (
 
 DEVICE = ConfigScope.DEVICE
 SERVER = ConfigScope.SERVER
-INT = ConfigKind.INT
 BOOL = ConfigKind.BOOL
 TEXT_MAP = ConfigKind.TEXT_MAP
 
@@ -128,63 +127,6 @@ CONFIG_SPECS: tuple[ConfigSpec, ...] = (
         "把分配/结算流程的分段耗时写进 /sdcard/ntu-shower/automation.log，"
         "用 device.exec 可以直接 cat 取回。默认关：每次记录都要开一次文件，长期开着是"
         "无谓的开销，而它的用途本来就是「要量的时候量一轮」",
-        group="automation",
-    ),
-    # ── 命令去重 ──
-    ConfigSpec(
-        "command_dedup_max_count",
-        INT,
-        DEVICE,
-        1024,
-        "命令去重窗口",
-        "设备记住最近多少条命令的结果，用来认出「同一条命令发来了两次」。"
-        "分配和结算是真的会操作硬件的，重复执行就是重复扣钱，所以宁可多记不能少记。"
-        "默认 1024 条（约 200KB 内存）远超所需",
-        minimum=16,
-        maximum=65536,
-        unit="条",
-        group="automation",
-    ),
-    ConfigSpec(
-        "bath_response_timeout_ms",
-        INT,
-        DEVICE,
-        10000,
-        "等待服务端响应",
-        "自动化流程中等待浴室服务器回应的最长时间",
-        minimum=1000,
-        maximum=60000,
-        unit="毫秒",
-        group="automation",
-    ),
-    ConfigSpec(
-        "cert_verify_wait_ms",
-        INT,
-        DEVICE,
-        5000,
-        "等待身份校验",
-        "自动化流程提交学号密码后，等待浴室 App 弹出校验结果的时长。调大只会在"
-        "「校验确实失败」的场景多等（流程有明确的结果判定，不会盲目等满）；调小会让"
-        "慢网络下的正常校验被误判为超时。5 秒是真机多次实测的余量",
-        minimum=500,
-        maximum=30000,
-        unit="毫秒",
-        group="automation",
-    ),
-    ConfigSpec(
-        "home_timeout_ms",
-        INT,
-        DEVICE,
-        15000,
-        "回首页预算",
-        "自动化流程每一步之间都要先回到浴室 App 首页，这是单次返回的时间预算。"
-        "正常返回在 1 秒内完成；预算给到 15 秒是留给两种情形的余量：设备卡顿，以及"
-        "**浴室 App 刚被重启过**——那时它还在冷启动，而流程的第一步就是回首页，"
-        "10 秒会在浴室 App 完成冷启动之前判定流程卡死。超预算会中止并判失败，调小会误杀"
-        "正在缓慢恢复的界面",
-        minimum=1000,
-        maximum=60000,
-        unit="毫秒",
         group="automation",
     ),
     # ── 浴室 App 数据库 ──

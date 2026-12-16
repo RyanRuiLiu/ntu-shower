@@ -277,7 +277,7 @@ def test_trust_flow_and_device_listing(client: TestClient, admin_headers: dict[s
         ws.send_text(frames.hello_frame(device_id))
         ack = frames.recv_until(ws, "link.hello_ack")
         assert ack["payload"]["trusted"] is False
-        assert ack["payload"]["config"]["home_timeout_ms"] == 15000
+        assert ack["payload"]["config"]["bath_db_archive_enabled"] is True
         # 只给设备端消费的键——服务端自己的键不占设备的解析路径。这条与 `config.update`
         # 那条路必须一致，否则设备连上与连上之后看到的键集不同。
         assert "renew_wait_students" not in ack["payload"]["config"]

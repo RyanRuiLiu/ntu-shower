@@ -12,7 +12,7 @@ from app.core import config as config_module
 from app.db.session import session_scope
 from app.modules.config import crud as config_store_persistence
 from app.modules.config import store
-from app.modules.config.spec import CONFIG_SPECS
+from app.modules.config.spec import CONFIG_SPECS, ConfigKind
 
 # ── 存储层：默认值、覆盖、只存差异 ──
 
@@ -24,7 +24,7 @@ def test_defaults_come_from_spec_registry(fresh_db: str) -> None:
         assert revision == 1
         assert overrides == {}
         effective = store.global_effective(session)
-        assert effective["home_timeout_ms"] == 15000
+        assert effective["bath_db_archive_enabled"] is True
         assert effective["automation_trace_enabled"] is False
 
 
@@ -32,12 +32,12 @@ def test_put_global_stores_only_differences(fresh_db: str) -> None:
     """提交整个表单也只留下真正的差异：默认值保持可演进。"""
     with session_scope() as session:
         revision, overrides = store.put_global_overrides(
-            session, {"home_timeout_ms": 12000, "bath_db_archive_enabled": True}
+            session, {"automation_trace_enabled": True, "bath_db_archive_enabled": True}
         )
 
         assert revision == 2
         # bath_db_archive_enabled 等于默认值，被剔除——只留真正的差异
-        assert overrides == {"home_timeout_ms": 12000}
+        assert overrides == {"automation_trace_enabled": True}
 
 
 def test_update_global_keeps_the_keys_it_did_not_touch(fresh_db: str) -> None:
@@ -163,12 +163,12 @@ def test_device_overrides_drop_server_keys(fresh_db: str) -> None:
     with session_scope() as session:
         # 走持久化层直接落库，绕过 store 的写入口校验——它本来就该拒掉服务端键
         config_store_persistence.put_device(
-            session, "dev-A", 7, {"home_timeout_ms": 15000, "auto_settle_enabled": False}
+            session, "dev-A", 7, {"bath_db_archive_enabled": False, "auto_settle_enabled": False}
         )
 
         _revision, overrides = store.get_device_overrides(session, "dev-A")
 
-        assert overrides == {"home_timeout_ms": 15000}
+        assert overrides == {"bath_db_archive_enabled": False}
         assert (
             store.effective(session, "dev-A")["auto_settle_enabled"]
             == store.global_effective(session)["auto_settle_enabled"]
@@ -180,33 +180,33 @@ def test_default_change_reaches_devices_with_overrides(fresh_db: str) -> None:
     device_link.register_device_raw("dev-A")
     device_link.register_device_raw("dev-B")
     with session_scope() as session:
-        store.put_device_overrides(session, "dev-A", {"bath_response_timeout_ms": 15000})
-        store.put_global_overrides(session, {"home_timeout_ms": 18000})
+        store.put_device_overrides(session, "dev-A", {"automation_trace_enabled": True})
+        store.put_global_overrides(session, {"bath_db_archive_enabled": False})
 
-        assert store.effective(session, "dev-A")["home_timeout_ms"] == 18000
-        assert store.effective(session, "dev-B")["home_timeout_ms"] == 18000
-        assert store.effective(session, "dev-A")["bath_response_timeout_ms"] == 15000
+        assert store.effective(session, "dev-A")["bath_db_archive_enabled"] is False
+        assert store.effective(session, "dev-B")["bath_db_archive_enabled"] is False
+        assert store.effective(session, "dev-A")["automation_trace_enabled"] is True
 
 
-def test_device_override_wins_over_global(fresh_db: str) -> None:
+def test_device_override_wins_over_global_default(fresh_db: str) -> None:
     device_link.register_device_raw("dev-1")
     with session_scope() as session:
-        store.put_global_overrides(session, {"home_timeout_ms": 15000})
-        store.put_device_overrides(session, "dev-1", {"home_timeout_ms": 20000})
+        store.put_global_overrides(session, {"automation_trace_enabled": False})
+        store.put_device_overrides(session, "dev-1", {"automation_trace_enabled": True})
 
-        assert store.effective(session, "dev-1")["home_timeout_ms"] == 20000
-        assert store.effective(session, "dev-other")["home_timeout_ms"] == 15000
+        assert store.effective(session, "dev-1")["automation_trace_enabled"] is True
+        assert store.effective(session, "dev-other")["automation_trace_enabled"] is False
 
 
 def test_device_override_leaves_other_keys_following_global(fresh_db: str) -> None:
     device_link.register_device_raw("dev-1")
     with session_scope() as session:
-        store.put_global_overrides(session, {"command_dedup_max_count": 512})
-        store.put_device_overrides(session, "dev-1", {"home_timeout_ms": 20000})
+        store.put_global_overrides(session, {"bath_db_archive_enabled": False})
+        store.put_device_overrides(session, "dev-1", {"automation_trace_enabled": True})
 
         effective = store.effective(session, "dev-1")
-        assert effective["home_timeout_ms"] == 20000
-        assert effective["command_dedup_max_count"] == 512
+        assert effective["automation_trace_enabled"] is True
+        assert effective["bath_db_archive_enabled"] is False
 
 
 def test_device_effective_excludes_server_only_keys(fresh_db: str) -> None:
@@ -216,7 +216,7 @@ def test_device_effective_excludes_server_only_keys(fresh_db: str) -> None:
 
         assert "renew_wait_enabled" not in device_view
         assert "time_sync_enabled" not in device_view
-        assert "home_timeout_ms" in device_view
+        assert "bath_db_archive_enabled" in device_view
 
 
 def test_unknown_keys_in_stored_overrides_are_ignored(fresh_db: str) -> None:
@@ -230,20 +230,20 @@ def test_unknown_keys_in_stored_overrides_are_ignored(fresh_db: str) -> None:
     "表变了、库没变"。
     """
     with session_scope() as session:
-        store.put_global_overrides(session, {"home_timeout_ms": 45000})
-        config_store_persistence.put_global(session, 1, {"home_timeout_ms": 45000, "gone_key": 1})
+        store.put_global_overrides(session, {"automation_trace_enabled": True})
+        config_store_persistence.put_global(session, 1, {"automation_trace_enabled": True, "gone_key": 1})
 
         effective = store.global_effective(session)
-        assert effective["home_timeout_ms"] == 45000
+        assert effective["automation_trace_enabled"] is True
         assert "gone_key" not in effective
-        assert store.device_effective(session, "dev-1")["home_timeout_ms"] == 45000
+        assert store.device_effective(session, "dev-1")["automation_trace_enabled"] is True
 
 
 def test_put_device_override_bumps_revision(fresh_db: str) -> None:
     device_link.register_device_raw("dev-1")
     with session_scope() as session:
-        rev1, _ = store.put_device_overrides(session, "dev-1", {"home_timeout_ms": 20000})
-        rev2, _ = store.put_device_overrides(session, "dev-1", {"home_timeout_ms": 21000})
+        rev1, _ = store.put_device_overrides(session, "dev-1", {"automation_trace_enabled": True})
+        rev2, _ = store.put_device_overrides(session, "dev-1", {"automation_trace_enabled": False})
 
         assert rev2 > rev1
 
@@ -256,11 +256,11 @@ def test_validate_rejects_invalid_values(fresh_db: str) -> None:
     with pytest.raises(store.InvalidConfigError, match="未知配置键"):
         store.validate({"bogus_key": 1})
     with pytest.raises(store.InvalidConfigError, match="不得小于"):
-        store.validate({"home_timeout_ms": 999})
+        store._check_value("example", ConfigKind.INT, 1000, 60000, 999)
     with pytest.raises(store.InvalidConfigError, match="不得大于"):
-        store.validate({"home_timeout_ms": 60001})
+        store._check_value("example", ConfigKind.INT, 1000, 60000, 60001)
     with pytest.raises(store.InvalidConfigError, match="需要整数"):
-        store.validate({"home_timeout_ms": True})
+        store._check_value("example", ConfigKind.INT, 1000, 60000, True)
     with pytest.raises(store.InvalidConfigError, match="需要布尔值"):
         store.validate({"bath_db_archive_enabled": "yes"})
     with pytest.raises(store.InvalidConfigError, match="需要布尔值"):
@@ -272,9 +272,9 @@ def test_validate_rejects_invalid_values(fresh_db: str) -> None:
 
 
 def test_validate_passes_normalized_values(fresh_db: str) -> None:
+    assert store._check_value("example", ConfigKind.INT, 1000, 60000, 45000) == 45000
     checked = store.validate(
         {
-            "home_timeout_ms": 45000,
             "bath_db_archive_enabled": False,
             "automation_trace_enabled": True,
             "renew_wait_students": {"2021001": "pw"},
@@ -282,7 +282,6 @@ def test_validate_passes_normalized_values(fresh_db: str) -> None:
     )
 
     assert checked == {
-        "home_timeout_ms": 45000,
         "bath_db_archive_enabled": False,
         "automation_trace_enabled": True,
         "renew_wait_students": {"2021001": "pw"},
@@ -295,10 +294,9 @@ def test_device_defaults_are_registered(fresh_db: str) -> None:
         effective = store.global_effective(session)
 
         assert effective["automation_trace_enabled"] is False
-        assert effective["home_timeout_ms"] == 15000
         assert effective["bath_db_archive_enabled"] is True
-        assert effective["command_dedup_max_count"] == 1024
-        assert effective["bath_response_timeout_ms"] == 10000
+        assert effective["time_sync_enabled"] is False
+        assert effective["renew_wait_enabled"] is False
 
 
 def test_defaults_returns_independent_maps(fresh_db: str) -> None:
@@ -333,13 +331,11 @@ def test_config_spec_rendering_contract(client: TestClient, admin_headers: dict[
     assert groups["automation"]["section"] == "device"
     assert groups["renew_wait"]["section"] == "server"
     assert groups["power"]["section"] == "server"
-    timeout = next(item for item in spec["specs"] if item["key"] == "home_timeout_ms")
-    assert timeout["kind"] == "int"
-    assert timeout["scope"] == "device"
-    assert timeout["minimum"] == 1000
-    assert timeout["maximum"] == 60000
-    assert timeout["unit"] == "毫秒"
-    assert timeout["group"] == "automation"
+    archive = next(item for item in spec["specs"] if item["key"] == "bath_db_archive_enabled")
+    assert archive["kind"] == "bool"
+    assert archive["scope"] == "device"
+    assert archive["default"] is True
+    assert archive["group"] == "bath_db"
 
 
 def test_device_override_rejects_server_only_keys(
@@ -370,11 +366,11 @@ def test_device_override_rejects_server_only_keys(
         accepted = client.put(
             f"/api/v1/devices/{device_id}/config",
             headers=admin_headers,
-            json={"config": {"home_timeout_ms": 20000}},
+            json={"config": {"automation_trace_enabled": True}},
         )
         assert accepted.status_code == 200
         override = client.get(f"/api/v1/devices/{device_id}/config", headers=admin_headers).json()
-        assert override["overrides"] == {"home_timeout_ms": 20000}
+        assert override["overrides"] == {"automation_trace_enabled": True}
 
 
 def test_config_surface_requires_admin(client: TestClient, ops_headers: dict[str, str]) -> None:
@@ -389,12 +385,12 @@ def test_global_config_roundtrip(client: TestClient, admin_headers: dict[str, st
     assert r.status_code == 200
     assert r.json()["revision"] == 1
 
-    updated = client.put("/api/v1/config", headers=admin_headers, json={"config": {"home_timeout_ms": 45000}})
+    updated = client.put("/api/v1/config", headers=admin_headers, json={"config": {"automation_trace_enabled": True}})
     assert updated.status_code == 200
     assert updated.json()["revision"] == 2
 
     global_cfg = client.get("/api/v1/config", headers=admin_headers).json()
-    assert global_cfg["config"]["home_timeout_ms"] == 45000
+    assert global_cfg["config"]["automation_trace_enabled"] is True
     assert global_cfg["config"]["bath_db_archive_enabled"] is True  # 未覆盖的键仍是默认值
 
 
@@ -403,8 +399,10 @@ def test_global_update_rejects_invalid_values(client: TestClient, admin_headers:
     assert unknown.status_code == 422
     assert unknown.json()["type"].endswith("/problems/invalid-config")
 
-    out_of_range = client.put("/api/v1/config", headers=admin_headers, json={"config": {"home_timeout_ms": 999}})
-    assert out_of_range.status_code == 422
+    wrong_type = client.put(
+        "/api/v1/config", headers=admin_headers, json={"config": {"automation_trace_enabled": "yes"}}
+    )
+    assert wrong_type.status_code == 422
 
 
 def test_global_update_returns_noticed_devices(
@@ -415,16 +413,16 @@ def test_global_update_returns_noticed_devices(
     """PUT /config 返回 notified 数组：每个在线设备一条推送回执，没有在线设备则为空。"""
     monkeypatch.setattr(config_module.settings, "config_ack_timeout_s", 0.2)
 
-    empty = client.put("/api/v1/config", headers=admin_headers, json={"config": {"home_timeout_ms": 44000}})
+    empty = client.put("/api/v1/config", headers=admin_headers, json={"config": {"automation_trace_enabled": True}})
     assert empty.status_code == 200
     assert empty.json()["notified"] == []
 
     from app.core.connections import manager
 
     monkeypatch.setattr(manager, "_connections", {"dev-cfg-anon": device_link.FakeGatewayWS()})
-    notified = client.put("/api/v1/config", headers=admin_headers, json={"config": {"home_timeout_ms": 45000}}).json()[
-        "notified"
-    ]
+    notified = client.put(
+        "/api/v1/config", headers=admin_headers, json={"config": {"bath_db_archive_enabled": False}}
+    ).json()["notified"]
     assert notified == [{"device_id": "dev-cfg-anon", "notified": True, "applied": False, "reason": "ack timeout"}]
 
 
@@ -443,7 +441,7 @@ def test_device_config_ack_round_trip(
             outcome["r"] = client.put(
                 "/api/v1/devices/dev-cfg-ack/config",
                 headers=admin_headers,
-                json={"config": {"home_timeout_ms": 20000}},
+                json={"config": {"automation_trace_enabled": True}},
             )
 
         thread = threading.Thread(target=call)
@@ -461,7 +459,7 @@ def test_device_config_ack_round_trip(
     assert outcome["r"].status_code == 200
     assert body["notified"] is True
     assert body["applied"] is True
-    assert body["config"]["home_timeout_ms"] == 20000
+    assert body["config"]["automation_trace_enabled"] is True
 
 
 def test_device_config_lifecycle_without_ack(
@@ -476,7 +474,7 @@ def test_device_config_lifecycle_without_ack(
         r = client.put(
             "/api/v1/devices/dev-cfg-1/config",
             headers=admin_headers,
-            json={"config": {"home_timeout_ms": 20000}},
+            json={"config": {"automation_trace_enabled": True}},
         )
         body = r.json()
         assert {k: body[k] for k in ("device_id", "revision", "notified", "applied", "reason")} == {
@@ -488,8 +486,8 @@ def test_device_config_lifecycle_without_ack(
         }
 
         override = client.get("/api/v1/devices/dev-cfg-1/config", headers=admin_headers).json()
-        assert override["overrides"] == {"home_timeout_ms": 20000}
-        assert override["config"]["home_timeout_ms"] == 20000
+        assert override["overrides"] == {"automation_trace_enabled": True}
+        assert override["config"]["automation_trace_enabled"] is True
 
 
 def test_device_config_rejected_when_offline(client: TestClient, admin_headers: dict[str, str], fresh_db: str) -> None:

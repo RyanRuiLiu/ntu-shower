@@ -39,7 +39,6 @@ from app.modules.config.spec import (
     BOOL,
     CONFIG_SPECS,
     DEVICE,
-    INT,
     ConfigKind,
     ConfigSpec,
 )
@@ -136,7 +135,7 @@ def _kotlin_config_defaults() -> str:
     `asJson()` 供 `RuntimeConfig.resetToDefaults` 复位用。**它必须生成**：手写一份
     拼装就是第三个可能与登记表漂移的地方（`ConfigCache` 的类注释警告过同一件事）。
     """
-    kotlin_type = {INT: "Long", BOOL: "Boolean"}
+    kotlin_type = {ConfigKind.INT: "Long", BOOL: "Boolean"}
     device_specs = [spec for spec in CONFIG_SPECS if spec.scope is DEVICE]
 
     lines = [
@@ -174,7 +173,7 @@ def _kotlin_config_defaults() -> str:
 
 
 def _constant_of_key(key: str) -> str:
-    """配置键 → Kotlin 常量名。`home_timeout_ms` → `HOME_TIMEOUT_MS`。"""
+    """配置键 → Kotlin 常量名。`automation_trace_enabled` → `AUTOMATION_TRACE_ENABLED`。"""
     return key.upper()
 
 
@@ -187,7 +186,7 @@ def _kotlin_literal(spec: ConfigSpec, kotlin_type: dict[ConfigKind, str]) -> str
         raise AssertionError(message)
     if spec.kind is BOOL:
         return "true" if spec.default else "false"
-    if spec.kind is INT:
+    if spec.kind is ConfigKind.INT:
         return f"{spec.default}L"
     # 文本：转义反斜杠与引号，避免默认值里的字符破坏生成结果
     text = str(spec.default).replace("\\", "\\\\").replace('"', '\\"')

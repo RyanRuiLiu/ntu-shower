@@ -52,10 +52,10 @@ def test_device_override_roundtrip(session: Session) -> None:
         seen_at=NOW,
     )
     assert config.get_device(session, "dev-a") is None
-    config.put_device(session, "dev-a", 1, {"home_timeout_ms": 12000})
-    assert config.get_device(session, "dev-a") == (1, {"home_timeout_ms": 12000})
-    config.put_device(session, "dev-a", 2, {"home_timeout_ms": 15000})
-    assert config.get_device(session, "dev-a") == (2, {"home_timeout_ms": 15000})
+    config.put_device(session, "dev-a", 1, {"automation_trace_enabled": True})
+    assert config.get_device(session, "dev-a") == (1, {"automation_trace_enabled": True})
+    config.put_device(session, "dev-a", 2, {"automation_trace_enabled": False})
+    assert config.get_device(session, "dev-a") == (2, {"automation_trace_enabled": False})
 
 
 def test_missing_device_config_write_is_a_no_op(session: Session) -> None:
