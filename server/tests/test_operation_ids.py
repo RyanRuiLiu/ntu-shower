@@ -2,7 +2,11 @@
 
 import re
 
-from app.core.operation_ids import OPERATION_IDS
+import pytest
+from fastapi import FastAPI
+from fastapi.routing import APIRoute
+
+from app.core.operation_ids import OPERATION_IDS, operation_id_for
 
 _PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 
@@ -29,3 +33,40 @@ def test_every_operation_has_a_unique_snake_case_id(openapi_spec: dict) -> None:
 
 def test_operation_id_table_matches_the_contract(openapi_spec: dict) -> None:
     assert set(OPERATION_IDS) == _operations(openapi_spec), "operationId 登记表与实际路由不一致"
+
+
+def test_head_requests_share_the_registered_get_operation_id() -> None:
+    app = FastAPI()
+
+    @app.api_route("/healthz", methods=["GET", "HEAD"])
+    def health() -> dict[str, bool]:
+        return {"ok": True}
+
+    route = next(route for route in app.routes if isinstance(route, APIRoute))
+    assert "HEAD" in route.methods
+    assert operation_id_for(route) == OPERATION_IDS[("/healthz", "GET")]
+
+
+def test_head_method_is_skipped_even_when_registered(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(OPERATION_IDS, ("/healthz", "HEAD"), "health_head")
+    app = FastAPI()
+
+    @app.api_route("/healthz", methods=["HEAD"])
+    def health() -> None:
+        return None
+
+    route = next(route for route in app.routes if isinstance(route, APIRoute))
+    with pytest.raises(RuntimeError, match="operationId 未登记"):
+        operation_id_for(route)
+
+
+def test_unregistered_route_fails_at_assembly() -> None:
+    app = FastAPI()
+
+    @app.get("/not-registered")
+    def endpoint() -> None:
+        return None
+
+    route = next(route for route in app.routes if isinstance(route, APIRoute))
+    with pytest.raises(RuntimeError, match="operationId 未登记"):
+        operation_id_for(route)

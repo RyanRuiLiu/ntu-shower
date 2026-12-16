@@ -39,6 +39,14 @@ class DoorRawTest {
     }
 
     @Test
+    fun parseRows_skipsMalformedRowsAndKeepsValidRows() {
+        val rows = DoorRaw.parseRows("bad line\n$validLine")
+
+        assertEquals(1, rows.size)
+        assertEquals(1, rows[0].doorNo)
+    }
+
+    @Test
     fun parseRow_rejectsTooFewColumns() {
         // 列数不足说明 sqlite3 输出被截断或表结构不符
         assertNull(DoorRaw.parseRow("1|0|99990052"))

@@ -1,6 +1,7 @@
 package com.ryanliu.ntushower.features.maintenance
 
 import com.ryanliu.ntushower.core.config.AppConfig
+import com.ryanliu.ntushower.core.shell.ShellChannel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -27,7 +28,13 @@ class BathAppFactsTest {
         </map>
     """.trimIndent()
 
-    private fun read(text: String?): BathAppFacts? = BathAppFacts.read(readFile = { text })
+    private fun read(text: String?): BathAppFacts? = BathAppFacts.read { _ ->
+        if (text == null) {
+            ShellChannel.Result("", exitCode = 1)
+        } else {
+            ShellChannel.Result(text, exitCode = 0)
+        }
+    }
 
     @Test
     fun read_parses_the_app_shared_preferences() {
@@ -48,12 +55,39 @@ class BathAppFactsTest {
     }
 
     @Test
+    fun read_returns_null_when_shell_execution_fails() {
+        assertNull(
+            BathAppFacts.read {
+                ShellChannel.Result(xml, exitCode = 1)
+            },
+        )
+        assertNull(
+            BathAppFacts.read {
+                ShellChannel.Result(xml, exitCode = 0, timedOut = true)
+            },
+        )
+        assertNull(
+            BathAppFacts.read {
+                throw IllegalStateException("shell broken")
+            },
+        )
+    }
+
+    @Test
     fun read_returns_null_when_a_required_key_is_absent() {
         assertNull(read("""<map><string name="autoopentime">10:55</string></map>"""))
         assertNull(read("""<map><string name="autoclosetime">23:58</string></map>"""))
         assertNull(read("""<map><int name="maxbatchtime" value="20" /></map>"""))
         assertNull(read("""<map><int name="maxinspacetime" value="5" /></map>"""))
         assertNull(read("""<map><int name="maxbatchspacetime" value="5" /></map>"""))
+    }
+
+    @Test
+    fun read_returns_null_when_each_threshold_is_absent() {
+        for (key in listOf("maxbatchtime", "maxinspacetime", "maxbatchspacetime")) {
+            val withoutKey = xml.replace(Regex("""\s*<int name="$key"[^>]*/>"""), "")
+            assertNull(key, read(withoutKey))
+        }
     }
 
     @Test

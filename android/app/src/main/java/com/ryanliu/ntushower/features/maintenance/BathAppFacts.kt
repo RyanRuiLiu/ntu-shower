@@ -2,6 +2,7 @@ package com.ryanliu.ntushower.features.maintenance
 
 import com.ryanliu.ntushower.core.config.AppConfig
 import com.ryanliu.ntushower.core.shell.RootShell
+import com.ryanliu.ntushower.core.shell.ShellChannel
 import java.util.TimeZone
 
 /**
@@ -9,8 +10,8 @@ import java.util.TimeZone
  * 时刻、出水与占用阈值，与本机时区偏移。两组语义住同一个文件（浴室 App 的
  * `data.xml`），一次 root 读取全部解析。
  *
- * - **电源计划**（autoCloseTime/autoOpenTime/时区）：服务端的 hold 对账、MCU 常规重布
- *   与语音的当地时刻按它换算——时刻由设备侧自报，服务端不定任何时刻。来源是
+ * - **电源计划**（autoCloseTime/autoOpenTime/时区）：服务端的 hold 对账与 MCU 常规重布
+ *   按它换算——时刻由设备侧自报，服务端不定任何时刻。来源是
  *   `<string name="autoopentime">10:55</string>` 与 `autoclosetime`。这与 App 启动时
  *   装载、`WelcomeActivity:716` 交给 smdt 布防的是同一份值；`/sdcard/datalook/log/`
  *   下的 `Params_*.txt` 只是下载日志的副本，还会被 `logExpiredDate` 清掉，不作为来源。
@@ -61,12 +62,12 @@ data class BathAppFacts(
         private val MAX_BATCH_SPACE = Regex("""<int name="maxbatchspacetime" value="(\d+)"\s*/>""")
 
         /** 读 App 的 `data.xml` 并解析全部键。
-         *  [readFile] 是注入的 root 读取函数：生产绑定 RootShell，测试注入纯函数。 */
+         *  [exec] 是注入的 root shell 执行器：生产绑定控制通道，测试返回受控结果。 */
         fun read(
             paramsFile: String = AppConfig.BATH_PREFS_PATH,
-            readFile: (String) -> String? = ::rootRead,
+            exec: (String) -> ShellChannel.Result = RootShell.control::exec,
         ): BathAppFacts? {
-            val text = readFile(paramsFile) ?: return null
+            val text = rootRead(paramsFile, exec) ?: return null
             val close = AUTO_CLOSE.find(text)?.groupValues?.get(1) ?: return null
             val open = AUTO_OPEN.find(text)?.groupValues?.get(1) ?: return null
             val batch = MAX_BATCH.find(text)?.groupValues?.get(1)?.toInt() ?: return null
@@ -91,9 +92,9 @@ data class BathAppFacts(
          */
         internal fun readCommand(path: String): String = "cat '" + path.replace("'", "'\\''") + "'"
 
-        /** 经 root shell 读文件全文；shell 不可用或读失败给 null。 */
-        private fun rootRead(path: String): String? = try {
-            val result = RootShell.control.exec(readCommand(path))
+        /** 经 root shell 读文件全文；shell 不可用、超时或抛异常给 null。 */
+        private fun rootRead(path: String, exec: (String) -> ShellChannel.Result): String? = try {
+            val result = exec(readCommand(path))
             result.output.takeIf { result.exitCode == 0 && !result.timedOut }
         } catch (_: Exception) {
             null

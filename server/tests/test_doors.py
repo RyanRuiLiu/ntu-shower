@@ -6,9 +6,10 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 from tests import device_link, door_link, frames
 
-from app.contracts import DoorState
+from app.contracts import DeviceCaps, DoorState
 from app.core import device_clock
 from app.core.clock import rfc3339_after
 from app.modules.door import service
@@ -76,6 +77,21 @@ def _snapshot(
 def test_derive_state_covers_all_states(raw: dict[str, Any], expected: DoorState) -> None:
     """派生优先级 repair > disabled > 占用三分支 > selected > free；acc_no 单独也算占用。"""
     assert service.derive_state(_door(1, **raw)) == expected
+
+
+def test_boolean_is_not_a_valid_door_number() -> None:
+    assert service._as_door_no(True) is None
+
+
+def test_unknown_persisted_state_is_not_assignable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(service.crud, "get_door_live", lambda *_args: {"state": "future_state"})
+
+    assert service.can_assign(Session(), "dev-unknown-state", 1) == (False, "future_state")
+
+
+def test_derived_segment_never_marks_device_flow_complete() -> None:
+    assert service._segments_complete([{"source": "derived", "flow_s": 10}], 10) is False
+    assert service._segments_complete([{"source": "measured", "flow_s": 10}], 10) is True
 
 
 def test_snapshot_updates_live_state_and_records_events(fresh_db: str) -> None:
@@ -155,6 +171,41 @@ def test_clock_jump_mid_segment_falls_back_to_the_observed_span(fresh_db: str) -
     assert segments[0]["source"] == "observed"
     assert segments[0]["flow_s"] == 90  # 观测差：opened_at 12:00:30 → t2 12:02:00
     assert segments[0]["closed_raw"] == jumped_close  # 设备原话照存，时刻上的跳变有迹可查
+
+
+def _capture_closed_segment(monkeypatch: pytest.MonkeyPatch) -> list[tuple[object, ...]]:
+    calls: list[tuple[object, ...]] = []
+
+    def record(*args: object) -> None:
+        calls.append(args)
+
+    monkeypatch.setattr(service.crud, "close_segment", record)
+    return calls
+
+
+def test_zero_device_span_falls_back_to_observed_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = _capture_closed_segment(monkeypatch)
+    segment = {
+        "id": 1,
+        "opened_raw": "2026-09-30T12:00:30.000Z",
+        "opened_at": "2026-09-30T12:00:30.000Z",
+    }
+    door = {"close_time": "2026-09-30T12:00:30Z"}
+
+    service._close_segment(Session(), segment, door, "2026-09-30T12:01:00.000Z", DeviceCaps())
+
+    assert calls[0][3] == 30
+    assert calls[0][4] == "observed"
+
+
+def test_observed_span_over_the_cap_is_truncated(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = _capture_closed_segment(monkeypatch)
+    segment = {"id": 1, "opened_raw": "", "opened_at": "2026-09-30T12:00:00.000Z"}
+
+    service._close_segment(Session(), segment, {}, "2026-09-30T12:30:00.000Z", DeviceCaps())
+
+    assert calls[0][3] == 1200
+    assert calls[0][4] == "capped"
 
 
 def test_live_time_fields_are_on_the_server_axis(fresh_db: str) -> None:

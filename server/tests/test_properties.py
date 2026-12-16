@@ -133,3 +133,26 @@ def test_shift_moves_the_moment_by_exactly_seconds(moment: datetime, seconds: in
     shifted = clock.shift_rfc3339(text, seconds)
     expected = clock.format_rfc3339(moment.astimezone(UTC) + timedelta(seconds=seconds))
     assert shifted == expected
+
+
+def test_rfc3339_rejects_non_string_empty_and_lowercase_z() -> None:
+    """解析只接受本系统产出的 UTC 大写 Z 规范形；其余输入返回 None。"""
+    assert clock.parse_rfc3339(None) is None
+    assert clock.parse_rfc3339(123) is None
+    assert clock.parse_rfc3339("") is None
+    assert clock.parse_rfc3339("2026-09-30T12:00:00z") is None
+    assert clock.parse_rfc3339("2026-09-30T12:00:00.000Z") is not None
+
+
+def test_seconds_between_returns_zero_for_unparsable_moments() -> None:
+    assert clock.seconds_between("not-a-time", "2026-09-30T12:00:00.000Z") == 0
+    assert clock.seconds_between("2026-09-30T12:00:00.000Z", None) == 0
+
+
+def test_to_local_applies_the_fixed_offset_without_changing_the_instant() -> None:
+    local = clock.to_local("2026-09-30T12:00:00.000Z", 480)
+
+    assert local is not None
+    assert (local.year, local.hour, local.minute) == (2026, 20, 0)
+    assert local.utcoffset() == timedelta(hours=8)
+    assert clock.to_local("not-a-time", 480) is None

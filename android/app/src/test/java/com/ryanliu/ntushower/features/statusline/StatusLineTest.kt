@@ -75,6 +75,16 @@ class StatusLineTest {
     }
 
     @Test
+    fun `parse skips non-object floor entries`() {
+        val payload = JSONObject("""{"floors": ["bad", 7, {"name": "1F", "free": 2}]}""")
+
+        val floors = StatusLine.parse(payload)
+
+        assertEquals(1, floors.size)
+        assertEquals("1F", floors[0].name)
+    }
+
+    @Test
     fun `parse without floors gives an empty list`() {
         assertTrue(StatusLine.parse(JSONObject("{}")).isEmpty())
         assertTrue(StatusLine.parse(JSONObject("""{"floors": "bad"}""")).isEmpty())

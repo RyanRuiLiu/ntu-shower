@@ -94,6 +94,16 @@ def test_hold_lifecycle_round_trip(fresh_db: str) -> None:
         assert devices_store.get_hold(session, DEVICE) is None
 
 
+def test_hold_markers_for_unknown_device_are_no_ops(fresh_db: str) -> None:
+    with session_scope() as session:
+        devices_store.mark_hold_armed(session, "ghost", utcnow())
+        devices_store.mark_hold_applied(session, "ghost", 60, [], utcnow())
+        devices_store.mark_assignment(session, "ghost", 0, done=True)
+        devices_store.mark_assignment_attempted(session, "ghost", 0, utcnow().isoformat())
+        devices_store.cancel_assignment(session, "ghost", 0)
+        devices_store.clear_hold(session, "ghost")
+
+
 def test_start_hold_is_idempotent(fresh_db: str) -> None:
     _register(fresh_db)
     with session_scope() as session:
