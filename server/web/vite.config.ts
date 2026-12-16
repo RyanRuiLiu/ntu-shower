@@ -24,8 +24,6 @@ export default defineConfig({
       '/api': proxyEntry(),
       '/ota': proxyEntry(),
       '/gateway': proxyEntry(),
-      // 语音素材的播放与预下载走这条前缀（服务端静态直出，不经 /api）
-      '/voice': proxyEntry(),
     },
   },
   build: {

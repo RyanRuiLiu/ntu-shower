@@ -8,7 +8,6 @@ import InspectorView from '@/features/inspector/views/InspectorView.vue'
 import OverviewView from '@/features/overview/views/OverviewView.vue'
 import ReleasesView from '@/features/releases/views/ReleasesView.vue'
 import UsersView from '@/features/users/views/UsersView.vue'
-import VoiceView from '@/features/voice/views/VoiceView.vue'
 import { useDevicesStore } from '@/stores/devices'
 import { useDoorsStore } from '@/stores/doors'
 import { useSessionStore } from '@/stores/session'
@@ -21,11 +20,6 @@ const mocks = vi.hoisted(() => ({
   jobsStatus: vi.fn(),
   configSpec: vi.fn(),
   globalConfig: vi.fn(),
-  voiceSpec: vi.fn(),
-  voiceStatus: vi.fn(),
-  voiceAssets: vi.fn(),
-  voiceRules: vi.fn(),
-  voiceDeliveries: vi.fn(),
   users: vi.fn(),
   releases: vi.fn(),
   auditCalls: vi.fn(),
@@ -143,19 +137,6 @@ beforeEach(() => {
     ],
   })
   mocks.globalConfig.mockResolvedValue({ revision: 1, config: { assign_timeout_s: 60 } })
-  mocks.voiceSpec.mockResolvedValue({
-    events: [],
-    max_time_windows: 3,
-    max_segments: 4,
-    volume: { default: 5 },
-    digits: [],
-    units: [],
-    sample_cert_no: '',
-  })
-  mocks.voiceStatus.mockResolvedValue({ digits: [], units: [] })
-  mocks.voiceAssets.mockResolvedValue([])
-  mocks.voiceRules.mockResolvedValue([])
-  mocks.voiceDeliveries.mockResolvedValue([])
   mocks.users.mockResolvedValue({ scopes: [], users: [] })
   mocks.releases.mockResolvedValue([])
   mocks.auditCalls.mockResolvedValue([])
@@ -203,12 +184,6 @@ describe('视图冒烟测试', () => {
     expect(view.text()).toContain('失败 · boom')
     const save = view.findAll('button').find((item) => item.text().includes('保存'))
     expect(save?.attributes('disabled')).toBeDefined()
-  })
-
-  it('语音页显示素材与规则区', async () => {
-    const view = await render(VoiceView)
-    expect(view.text()).toContain('音频素材')
-    expect(view.text()).toContain('语音规则')
   })
 
   it('用户页显示空名单', async () => {
