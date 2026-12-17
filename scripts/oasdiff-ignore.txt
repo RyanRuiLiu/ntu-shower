@@ -1,4 +1,0 @@
-# 仅接受 FastAPI 0.168 为上传文件规格补充 format: binary 的变化，不接受其他路径或其他类型的错误。
-# 每行保留 method、path 与 oasdiff 的变更描述；新增条目须与该批依赖升级一一对应。
-# 当比较基线已包含本格式补充后，清空本清单并移除 check_openapi_breaking.sh 的 --err-ignore 参数。
-POST /api/v1/ota/releases the `file` request property `format` changed from `none` to `binary`
