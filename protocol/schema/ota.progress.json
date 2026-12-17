@@ -33,6 +33,13 @@
             },
             "detail": {
               "type": "string"
+            },
+            "outcome": {
+              "enum": [
+                "new_version_running",
+                "old_version_restored",
+                "service_start_failed"
+              ]
             }
           }
         }

@@ -193,9 +193,17 @@ def test_ota_progress_is_received_not_rejected(
 
     seen: list[dict[str, str]] = []
 
-    def capture(_level: str, key: str, _message: str, **kwargs: str) -> None:
+    def capture(level: str, key: str, _message: str, **kwargs: str) -> None:
         if key == "ota.progress-reported":
-            seen.append({name: str(kwargs[name]) for name in ("device_id", "version", "stage")})
+            seen.append(
+                {
+                    "device_id": str(kwargs["device_id"]),
+                    "version": str(kwargs["version"]),
+                    "stage": str(kwargs["stage"]),
+                    "outcome": str(kwargs["outcome"]),
+                    "level": level,
+                }
+            )
 
     monkeypatch.setattr(gateway_routes, "log_event", capture)
     with device_link.trusted_online(client, "dev-ota-progress", admin_headers) as ws:
@@ -204,10 +212,48 @@ def test_ota_progress_is_received_not_rejected(
         assert power_service._install_reboot_at == {}
         ws.send_text(frames.frame("ota.progress", {"version": "0.6.6", "stage": "installing"}))
         _settle(ws)
+        ws.send_text(
+            frames.frame(
+                "ota.progress",
+                {
+                    "version": "0.6.6",
+                    "stage": "failed",
+                    "outcome": "old_version_restored",
+                    "detail": "pm failed; service running",
+                },
+            )
+        )
+        _settle(ws)
+        ws.send_text(
+            frames.frame(
+                "ota.progress",
+                {
+                    "version": "0.6.6",
+                    "stage": "failed",
+                    "outcome": "service_start_failed",
+                    "detail": "am startservice failed",
+                },
+            )
+        )
+        _settle(ws)
 
     assert seen == [
-        {"device_id": "dev-ota-progress", "version": "0.6.6", "stage": "downloading"},
-        {"device_id": "dev-ota-progress", "version": "0.6.6", "stage": "installing"},
+        {"device_id": "dev-ota-progress", "version": "0.6.6", "stage": "downloading", "outcome": "", "level": "INFO"},
+        {"device_id": "dev-ota-progress", "version": "0.6.6", "stage": "installing", "outcome": "", "level": "INFO"},
+        {
+            "device_id": "dev-ota-progress",
+            "version": "0.6.6",
+            "stage": "failed",
+            "outcome": "old_version_restored",
+            "level": "WARNING",
+        },
+        {
+            "device_id": "dev-ota-progress",
+            "version": "0.6.6",
+            "stage": "failed",
+            "outcome": "service_start_failed",
+            "level": "ERROR",
+        },
     ]
     assert "dev-ota-progress" in power_service._install_reboot_at
 

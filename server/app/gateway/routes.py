@@ -457,13 +457,21 @@ async def _handle_frame(
         # 记录对方的错误。
         if text_of(payload, "stage") == "installing":
             power_service.note_install_started(device_id)
+        outcome = text_of(payload, "outcome")
+        if outcome == "service_start_failed":
+            level = "ERROR"
+        elif outcome == "old_version_restored":
+            level = "WARNING"
+        else:
+            level = "INFO"
         log_event(
-            "INFO",
+            level,
             "ota.progress-reported",
             "设备自更新进度",
             device_id=device_id,
             version=text_of(payload, "version"),
             stage=text_of(payload, "stage"),
+            outcome=outcome,
             detail=text_of(payload, "detail"),
         )
     else:

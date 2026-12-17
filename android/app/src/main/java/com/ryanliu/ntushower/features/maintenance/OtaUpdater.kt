@@ -24,7 +24,7 @@ import java.security.MessageDigest
  * 1. 轮询 /ota/manifest 对比 version_code（同一版本失败退避，不压秒级循环）；
  * 2. 下载新 APK 到 /sdcard/ntu-shower/ 并做 sha256 与长度校验；
  * 3. 先停进程再 root `pm install -r` 静默安装（进程存活时替换会被 ROM 静默丢弃）；
- *    原始输出落盘，只有整行 `Success` 才继续拉起服务；
+ *    原始输出落盘，以整行 `Success` 判定安装成败；无论成败都尝试恢复服务；
  * 4. 安装生效由重启后的 `link.hello` 确认。"新版本是否真的在跑"的唯一确认是
  *    `version_code`（服务端据此标记 `ota_release_install`）；真未生效时发布保持
  *    待装，按调用侧退避重装收敛。无障碍重绑由 A11yGuard 看门狗负责。
@@ -33,7 +33,7 @@ import java.security.MessageDigest
 // 拆开只会让"一次 OTA 到底经过几步"更难一屏读完
 @Suppress("TooManyFunctions")
 class OtaUpdater(
-    private val onProgress: (version: String, stage: String, detail: String) -> Unit,
+    private val onProgress: (version: String, stage: String, detail: String, outcome: String) -> Unit,
     private val workDir: File = File(AppConfig.WORK_DIR),
     private val launchDetached: (String) -> Boolean = RootShell::execDetached,
     private val manifestSource: (() -> JSONObject?)? = null,
@@ -43,7 +43,7 @@ class OtaUpdater(
 ) {
     constructor(
         context: Context,
-        onProgress: (version: String, stage: String, detail: String) -> Unit,
+        onProgress: (version: String, stage: String, detail: String, outcome: String) -> Unit,
     ) : this(
         onProgress = onProgress,
         identity = { DeviceIdentity.deviceId(context.applicationContext) },
@@ -51,6 +51,7 @@ class OtaUpdater(
     )
 
     private val installState = OtaInstallState(workDir)
+    private val outcomeStore = OtaInstallOutcomeStore(workDir)
 
     /** APK 下载读超时 60 秒。客户端推迟到第一次检查再建：构造发生在主线程，不该读密钥库。 */
     private val client: OkHttpClient by lazy(clientFactory)
@@ -105,14 +106,14 @@ class OtaUpdater(
             installState.cleanupAttemptFiles(code)
             // 锁先落盘再动手：安装脚本杀死本进程后，下一次启动看到它才知道"刚试过"。
             // 锁写成功后才计为一次尝试，避免准备阶段的磁盘失败消耗安装上限。
-            lock.writeText(versionStamp(manifest))
+            lock.writeText(versionStamp(manifest) + "\n")
             installState.writeAttemptCount(code, attempts + 1)
             applyUpdate(manifest)
             true
         } catch (e: Exception) {
             Log.e(TAG, "ota check failed: ${e.message}")
             deviceLog.error("ota.check-failed", e.message ?: "")
-            onProgress(version, "failed", e.message ?: "")
+            onProgress(version, "failed", e.message ?: "", "")
             false
         }
     }
@@ -148,7 +149,7 @@ class OtaUpdater(
         val expectedSha256 = manifest.getString("sha256")
         val expectedSize = manifest.getLong("size")
 
-        onProgress(version, "downloading", "")
+        onProgress(version, "downloading", "", "")
         workDir.apply { mkdirs() }
         val target = File(workDir, "update-$version.apk")
         if (downloadApk != null) {
@@ -157,15 +158,15 @@ class OtaUpdater(
             download(url, target, expectedSize)
         }
 
-        onProgress(version, "verifying", "")
+        onProgress(version, "verifying", "", "")
         val actualSha256 = sha256Of(target)
         if (!actualSha256.equals(expectedSha256, ignoreCase = true)) {
             target.delete()
             throw IllegalStateException("sha256 mismatch: $actualSha256")
         }
 
-        onProgress(version, "installing", "")
-        installDetached(target, version)
+        onProgress(version, "installing", "", "")
+        installDetached(target, version, manifest.getInt("version_code"))
     }
 
     /**
@@ -194,19 +195,56 @@ class OtaUpdater(
      * `version_code`，服务端标记安装（`ota_release_install`）——它发生在全链路
      * 终点，不存在时机问题；真未生效时发布保持待装，按调用侧退避重装收敛。
      *
-     * 末尾删除 APK 与 pm 临时输出，保留尝试锁：安装"成功而版本未变"时仍需跨重启
-     * 退避并计入尝试数。失败时不启动服务，原始输出与 `OTA_INSTALL_FAILED` 留在
-     * `ota-install.log`，由下次回连后的日志上送链路取回。
+     * 末尾删除 APK 与临时输出，保留尝试锁：安装"成功而版本未变"时仍需跨重启
+     * 退避并计入尝试数。pm 失败仍执行一次服务拉起，原始输出与 `OTA_INSTALL_FAILED`
+     * 留在 `ota-install.log`；pm 与 am 的结论同时写入尝试锁，供重启后的进程补报。
      */
-    private fun installDetached(apk: File, version: String) {
+    private fun installDetached(apk: File, version: String, versionCode: Int) {
         val log = File(workDir, AppConfig.OTA_INSTALL_LOG_NAME).absolutePath
         val output = File(workDir, "pm-install-output.tmp").absolutePath
+        val serviceOutput = File(workDir, "am-start-output.tmp").absolutePath
+        val statePath = installState.attemptLock(versionCode).absolutePath
         val pkg = BuildConfig.APPLICATION_ID
         val myPid = android.os.Process.myPid()
         // 这里只记录"已发起"，不把 root 进程创建成功当成安装成功。
         deviceLog.lifecycle("ota.install-started", "version=$version")
-        if (!launchDetached(OtaInstallState.installScript(log, output, apk.absolutePath, pkg, myPid))) {
+        val script = OtaInstallState.installScript(
+            log,
+            output,
+            serviceOutput,
+            statePath,
+            apk.absolutePath,
+            pkg,
+            myPid,
+        )
+        if (!launchDetached(script)) {
             throw IllegalStateException("failed to launch detached install script")
+        }
+    }
+
+    /** 服务重启或回连后补报上一轮安装结论；只处理已完成且尚未上报的锁。 */
+    fun reportPendingOutcomes(canSendProgress: Boolean) {
+        for (code in outcomeStore.pendingAttemptCodes()) {
+            val outcome = outcomeStore.completedOutcome(code, BuildConfig.VERSION_CODE) ?: continue
+            val pmResult = outcomeStore.lockValue(code, "pm_result")
+            val serviceResult = outcomeStore.lockValue(code, "service_result")
+            val detail = "pm_result=$pmResult service_result=$serviceResult " +
+                "target_version_code=$code running_version_code=${BuildConfig.VERSION_CODE}"
+            if (!outcomeStore.outcomeLogged(code)) {
+                when (outcome) {
+                    OtaInstallOutcome.NEW_VERSION_RUNNING -> deviceLog.lifecycle("ota.install-confirmed", detail)
+
+                    OtaInstallOutcome.OLD_VERSION_RESTORED ->
+                        deviceLog.warn("ota.install-failed-old-version-restored", detail)
+
+                    OtaInstallOutcome.SERVICE_START_FAILED -> deviceLog.error("ota.service-start-failed", detail)
+                }
+                outcomeStore.markOutcomeLogged(code)
+            }
+            if (canSendProgress) {
+                onProgress("", outcome.stage, detail, outcome.wireValue)
+                outcomeStore.markOutcomeReported(code)
+            }
         }
     }
 
@@ -285,6 +323,12 @@ class OtaUpdater(
     }
 }
 
+internal enum class OtaInstallOutcome(val wireValue: String, val stage: String) {
+    NEW_VERSION_RUNNING("new_version_running", "done"),
+    OLD_VERSION_RESTORED("old_version_restored", "failed"),
+    SERVICE_START_FAILED("service_start_failed", "failed"),
+}
+
 /** 同一 version_code 的本地尝试状态与重推世代；文件格式只由 OTA 检查流程消费。 */
 internal class OtaInstallState(private val workDir: File) {
 
@@ -339,11 +383,14 @@ internal class OtaInstallState(private val workDir: File) {
     companion object {
         /**
          * `pm` 在 Android 4.4 上即使安装失败也不保证非零退出码，因此必须判定其输出。
-         * `grep -qx` 只接受整行 Success；`am startservice` 仅在该分支执行。
+         * 无论安装成败都尝试一次恢复服务；启动命令本身不重试。结论追加到尝试锁，
+         * 由重启后的 AgentService 读取并上报。
          */
         fun installScript(
             logPath: String,
             outputPath: String,
+            serviceOutputPath: String,
+            statePath: String,
             apkPath: String,
             packageName: String,
             pid: Int,
@@ -353,8 +400,60 @@ internal class OtaInstallState(private val workDir: File) {
             "pm install -r $apkPath > $outputPath 2>&1; " +
             "cat $outputPath >> $logPath; " +
             "if grep -qx 'Success' $outputPath; then " +
-            "am startservice -n $packageName/com.ryanliu.ntushower.service.AgentService >> $logPath 2>&1; " +
-            "else echo OTA_INSTALL_FAILED >> $logPath; fi; " +
-            "echo OTA_END >> $logPath; rm -f $apkPath $outputPath"
+            "echo pm_result=success >> $statePath; " +
+            "else echo pm_result=failed >> $statePath; echo OTA_INSTALL_FAILED >> $logPath; fi; " +
+            "am startservice -n $packageName/com.ryanliu.ntushower.service.AgentService " +
+            "> $serviceOutputPath 2>&1; serviceRc=${'$'}?; " +
+            "cat $serviceOutputPath >> $logPath; " +
+            "if [ ${'$'}serviceRc -eq 0 ] && ! grep -q '^Error:' $serviceOutputPath; then " +
+            "echo service_result=started >> $statePath; " +
+            "else echo service_result=failed >> $statePath; fi; " +
+            "echo install_complete=1 >> $statePath; " +
+            "echo OTA_END >> $logPath; rm -f $apkPath $outputPath $serviceOutputPath"
     }
+}
+
+/** 读取并标记脱手脚本写入尝试锁的一次性安装结论。 */
+internal class OtaInstallOutcomeStore(private val workDir: File) {
+
+    private fun lockFile(code: Int) = File(workDir, "ota-attempt-$code.lock")
+
+    private fun values(code: Int): Map<String, String> = lockFile(code).takeIf { it.isFile }?.readLines()
+        ?.mapNotNull { line ->
+            val separator = line.indexOf('=')
+            if (separator <= 0) null else line.substring(0, separator) to line.substring(separator + 1)
+        }
+        ?.toMap().orEmpty()
+
+    fun lockValue(code: Int, key: String): String = values(code)[key].orEmpty()
+
+    /** 脚本已完成且尚未通过进度信道上报时返回结论。 */
+    fun completedOutcome(code: Int, runningVersionCode: Int): OtaInstallOutcome? {
+        val values = values(code)
+        if (values["install_complete"] != "1" || values["outcome_reported"] == "1") return null
+        if (values["pm_result"] == "success" && runningVersionCode == code) {
+            return OtaInstallOutcome.NEW_VERSION_RUNNING
+        }
+        return if (values["service_result"] == "failed") {
+            OtaInstallOutcome.SERVICE_START_FAILED
+        } else {
+            OtaInstallOutcome.OLD_VERSION_RESTORED
+        }
+    }
+
+    fun outcomeLogged(code: Int): Boolean = lockValue(code, "outcome_logged") == "1"
+
+    fun markOutcomeLogged(code: Int) {
+        lockFile(code).appendText("outcome_logged=1\n")
+    }
+
+    fun markOutcomeReported(code: Int) {
+        lockFile(code).appendText("outcome_reported=1\n")
+    }
+
+    fun pendingAttemptCodes(): List<Int> = workDir.listFiles { file ->
+        file.isFile && file.name.startsWith("ota-attempt-") && file.name.endsWith(".lock")
+    }?.mapNotNull { file ->
+        file.name.removePrefix("ota-attempt-").removeSuffix(".lock").toIntOrNull()
+    }.orEmpty()
 }

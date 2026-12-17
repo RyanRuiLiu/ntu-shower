@@ -184,6 +184,7 @@ class AgentService : Service() {
             if (trusted) {
                 // 日志上送（见 LogShipper）：离线期间的故障现场随回连自动到服务端
                 worker.execute { LogShipper.ship(client) }
+                worker.execute { otaUpdater?.reportPendingOutcomes(client.isReady()) }
                 worker.execute { reportFactsIfChanged() }
                 worker.execute {
                     // 服务端的喷头现态可能已经被清空重建（开发期"删了重建"是常规操作），
@@ -406,16 +407,19 @@ class AgentService : Service() {
         if (otaUpdater == null) {
             otaUpdater = OtaUpdater(
                 this,
-                onProgress = { version, stage, detail ->
-                    Log.i(TAG, "ota $version $stage $detail")
+                onProgress = { version, stage, detail, outcome ->
+                    Log.i(TAG, "ota $version $stage $outcome $detail")
                     if (client.isReady()) {
                         val payload = JSONObject().put("version", version)
                             .put("stage", stage).put("detail", detail)
+                        if (outcome.isNotEmpty()) payload.put("outcome", outcome)
                         client.send(MessageTypes.OTA_PROGRESS, payload)
                     }
                 },
             )
         }
+        // 先于首次 OTA 检查处理旧锁：后续版本清理会删除其他版本的结论状态。
+        worker.execute { otaUpdater?.reportPendingOutcomes(client.isReady()) }
         // 首次检查在服务启动后 30 秒（覆盖安装后尽快对齐版本），之后按 OTA_CHECK_INTERVAL_S 周期
         otaCheckFuture = otaScheduler.scheduleWithFixedDelay(
             { worker.execute { otaUpdater?.checkAndInstall() } },

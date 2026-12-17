@@ -4,6 +4,7 @@ import com.ryanliu.ntushower.BuildConfig
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -115,7 +116,7 @@ class OtaInstallStateTest {
         val sha256 = digest.joinToString("") { "%02x".format(it) }
         val progress = mutableListOf<String>()
         val updater = OtaUpdater(
-            onProgress = { _, stage, _ -> progress.add(stage) },
+            onProgress = { _, stage, _, _ -> progress.add(stage) },
             workDir = folder.root,
             launchDetached = { false },
             manifestSource = {
@@ -138,14 +139,109 @@ class OtaInstallStateTest {
 
         assertFalse(started)
         assertEquals("failed", progress.last())
-        assertEquals(1, OtaInstallState(folder.root).attemptCount(BuildConfig.VERSION_CODE))
+        val state = OtaInstallState(folder.root)
+        assertEquals(1, state.attemptCount(BuildConfig.VERSION_CODE))
+        assertTrue("脚本追加的第一个键必须独立成行", state.attemptLock(BuildConfig.VERSION_CODE).readText().endsWith("\n"))
     }
 
     @Test
-    fun `install script gates service start on exact pm success output`() {
+    fun `completed installation classifies new version takeover old recovery and service failure`() {
+        val state = OtaInstallState(folder.root)
+        val outcomes = OtaInstallOutcomeStore(folder.root)
+        val lock = state.attemptLock(140)
+        lock.writeText(
+            "version=1.2.4\npm_result=failed\nservice_result=started\ninstall_complete=1\n",
+        )
+
+        val recovery = outcomes.completedOutcome(140, runningVersionCode = 139)
+        assertEquals(OtaInstallOutcome.OLD_VERSION_RESTORED, recovery)
+        assertEquals(OtaInstallOutcome.OLD_VERSION_RESTORED, outcomes.completedOutcome(140, 140))
+
+        lock.writeText("version=1.2.4\npm_result=success\nservice_result=started\ninstall_complete=1\n")
+        val takeover = outcomes.completedOutcome(140, runningVersionCode = 140)
+        assertEquals(OtaInstallOutcome.NEW_VERSION_RUNNING, takeover)
+
+        lock.writeText("version=1.2.4\npm_result=failed\nservice_result=failed\ninstall_complete=1\n")
+        val failed = outcomes.completedOutcome(140, runningVersionCode = 139)
+        assertEquals(OtaInstallOutcome.SERVICE_START_FAILED, failed)
+    }
+
+    @Test
+    fun `incomplete or already reported lock has no outcome`() {
+        val state = OtaInstallState(folder.root)
+        val outcomes = OtaInstallOutcomeStore(folder.root)
+        val lock = state.attemptLock(140)
+        lock.writeText("pm_result=failed\nservice_result=failed\n")
+        assertEquals(null, outcomes.completedOutcome(140, runningVersionCode = 139))
+
+        lock.appendText("install_complete=1\noutcome_reported=1\n")
+        assertEquals(null, outcomes.completedOutcome(140, runningVersionCode = 139))
+    }
+
+    @Test
+    fun `reported outcome is marked without deleting backoff lock`() {
+        val state = OtaInstallState(folder.root)
+        val outcomes = OtaInstallOutcomeStore(folder.root)
+        val lock = state.attemptLock(140)
+        lock.writeText("pm_result=failed\nservice_result=started\ninstall_complete=1\n")
+
+        outcomes.markOutcomeReported(140)
+
+        assertTrue(lock.readText().contains("outcome_reported=1"))
+        assertTrue(lock.exists())
+    }
+
+    @Test
+    fun `pending outcome stays unsent until progress channel is ready`() {
+        val reportedOutcomes = mutableListOf<String>()
+        val outcomeStore = OtaInstallOutcomeStore(folder.root)
+        val updater = OtaUpdater(
+            onProgress = { _, _, _, outcome -> reportedOutcomes.add(outcome) },
+            workDir = folder.root,
+            identity = { "dev-test" },
+            clientFactory = { throw AssertionError("HTTP client must not be initialized") },
+        )
+        val state = OtaInstallState(folder.root)
+        val targetCode = BuildConfig.VERSION_CODE + 1
+        state.attemptLock(targetCode).writeText(
+            "pm_result=failed\nservice_result=started\ninstall_complete=1\n",
+        )
+
+        updater.reportPendingOutcomes(canSendProgress = false)
+        assertTrue(reportedOutcomes.isEmpty())
+        assertNotNull(outcomeStore.completedOutcome(targetCode, BuildConfig.VERSION_CODE))
+
+        updater.reportPendingOutcomes(canSendProgress = true)
+        assertEquals(listOf("old_version_restored"), reportedOutcomes)
+        assertEquals(null, outcomeStore.completedOutcome(targetCode, BuildConfig.VERSION_CODE))
+    }
+
+    @Test
+    fun `failed service start is reported as failed outcome`() {
+        val reports = mutableListOf<Pair<String, String>>()
+        val updater = OtaUpdater(
+            onProgress = { _, stage, _, outcome -> reports.add(stage to outcome) },
+            workDir = folder.root,
+            identity = { "dev-test" },
+            clientFactory = { throw AssertionError("HTTP client must not be initialized") },
+        )
+        val targetCode = BuildConfig.VERSION_CODE + 1
+        OtaInstallState(folder.root).attemptLock(targetCode).writeText(
+            "pm_result=failed\nservice_result=failed\ninstall_complete=1\n",
+        )
+
+        updater.reportPendingOutcomes(canSendProgress = true)
+
+        assertEquals(listOf("failed" to "service_start_failed"), reports)
+    }
+
+    @Test
+    fun `install script always starts service and records pm and recovery results`() {
         val script = OtaInstallState.installScript(
             logPath = "/sdcard/ntu-shower/ota-install.log",
             outputPath = "/sdcard/ntu-shower/pm-output.tmp",
+            serviceOutputPath = "/sdcard/ntu-shower/am-output.tmp",
+            statePath = "/sdcard/ntu-shower/ota-attempt-139.lock",
             apkPath = "/sdcard/ntu-shower/update-1.2.3.apk",
             packageName = "com.example",
             pid = 123,
@@ -153,11 +249,25 @@ class OtaInstallStateTest {
 
         assertTrue(script.contains("pm install -r /sdcard/ntu-shower/update-1.2.3.apk"))
         assertTrue(script.contains("grep -qx 'Success' /sdcard/ntu-shower/pm-output.tmp"))
+        assertTrue(script.contains("echo pm_result=success >> /sdcard/ntu-shower/ota-attempt-139.lock"))
+        assertTrue(script.contains("echo pm_result=failed >> /sdcard/ntu-shower/ota-attempt-139.lock"))
         assertTrue(script.indexOf("kill -9 123") < script.indexOf("am force-stop com.example"))
         assertTrue(script.indexOf("am force-stop com.example") < script.indexOf("pm install -r"))
-        assertTrue(script.contains("am startservice -n com.example/com.ryanliu.ntushower.service.AgentService"))
-        assertTrue(script.indexOf("grep -qx 'Success'") < script.indexOf("am startservice"))
-        assertTrue(script.contains("OTA_INSTALL_FAILED"))
+
+        val start = script.indexOf("am startservice")
+        assertTrue(start >= 0)
+        assertTrue(script.indexOf("pm_result=failed") < start)
+        assertTrue(
+            script.contains(
+                "am startservice -n com.example/com.ryanliu.ntushower.service.AgentService " +
+                    "> /sdcard/ntu-shower/am-output.tmp 2>&1",
+            ),
+        )
+        assertTrue(script.contains("serviceRc=$?"))
+        assertTrue(script.contains("! grep -q '^Error:' /sdcard/ntu-shower/am-output.tmp"))
+        assertTrue(script.contains("service_result=started >> /sdcard/ntu-shower/ota-attempt-139.lock"))
+        assertTrue(script.contains("service_result=failed >> /sdcard/ntu-shower/ota-attempt-139.lock"))
+        assertTrue(script.contains("echo install_complete=1 >> /sdcard/ntu-shower/ota-attempt-139.lock"))
         assertTrue(script.contains("OTA_END"))
     }
 }
