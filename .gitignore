@@ -1,5 +1,6 @@
 # 密钥与本地配置
 *.keystore
+keystore/
 android/keystore.properties
 *.jks
 *.p12
