@@ -300,6 +300,64 @@ def test_last_used_returns_the_most_recent(fresh_db: str) -> None:
     assert row["cert_no"] == "NEW"
 
 
+def test_last_usage_read_model_matches_closed_segments(fresh_db: str) -> None:
+    """读模型与段表逐喷头一致：最近关闭段的学号、开阀时刻与时长（ADR-0029）。"""
+    from sqlalchemy import select
+
+    from app.core.clock import format_rfc3339
+    from app.db.session import session_scope
+    from app.modules.door.models import DoorSegment, DoorSession
+
+    device_id = "dev-last-used-read-model"
+    t0 = "2026-09-30T12:00:00.000Z"
+    t1 = "2026-09-30T12:01:00.000Z"
+    t2 = "2026-09-30T12:05:00.000Z"
+    t3 = "2026-09-30T12:06:00.000Z"
+    door_link.feed(
+        device_id,
+        _snapshot(
+            [
+                _door(1, card_no=1, cert_no="A", open_time=t0, in_time=t0),
+                _door(2, card_no=2, cert_no="B", open_time=t0, in_time=t0),
+            ],
+            t0,
+        ),
+    )
+    door_link.feed(device_id, _snapshot([_door(1), _door(2)], t1))
+    door_link.feed(device_id, _snapshot([_door(1, card_no=3, cert_no="C", open_time=t2, in_time=t2)], t2))
+    door_link.feed(device_id, _snapshot([_door(1)], t3))
+
+    with session_scope() as session:
+        rows = session.execute(
+            select(DoorSegment, DoorSession.cert_no)
+            .join(DoorSession, DoorSession.id == DoorSegment.session_id)
+            .where(DoorSegment.closed_at.is_not(None))
+        ).all()
+    latest: dict[tuple[str, int], tuple[int, str, str, int]] = {}
+    for segment, cert_no in rows:
+        key = (str(segment.device_id), int(segment.door_no))
+        if key not in latest or int(segment.id) > latest[key][0]:
+            latest[key] = (
+                int(segment.id),
+                str(cert_no),
+                format_rfc3339(segment.opened_at),
+                int(segment.flow_s),
+            )
+    expected = {key: {"cert_no": value[1], "opened_at": value[2], "flow_s": value[3]} for key, value in latest.items()}
+    usage = door_link.latest_usage_by_door()
+    actual = {
+        key: {"cert_no": row["cert_no"], "opened_at": row["opened_at"], "flow_s": row["flow_s"]}
+        for key, row in usage.items()
+    }
+    assert actual == expected
+    doors = {d["door_no"]: d for d in door_link.list_doors(device_id)}
+    for door_no in (1, 2):
+        row = usage[(device_id, door_no)]
+        assert doors[door_no]["last_used_at"] == row["opened_at"]
+        assert doors[door_no]["last_used_s"] == row["flow_s"]
+        assert doors[door_no]["last_used_cert"] == row["cert_no"]
+
+
 def test_doors_api_exposes_last_used(fresh_db: str) -> None:
     """喷头列表带"上次使用"三个字段；从没用过的喷头给空值与 0。"""
     device_id = "dev-last-used-4"

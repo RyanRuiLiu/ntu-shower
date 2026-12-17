@@ -16,6 +16,7 @@ from app.modules.device.models import (  # noqa: F401
     DeviceLog,
 )
 from app.modules.door.models import (  # noqa: F401
+    DoorLastUsage,
     DoorSegment,
     DoorSession,
     DoorState,
@@ -29,7 +30,7 @@ from app.persistence.models import ApiCall  # noqa: F401
 CREATED_AT_EXEMPT = {"app_settings", "ota_release_installs"}
 
 #: 业务现态表（UPSERT 行）：updated_at 必备，且仅它们有。
-UPSERT_TABLES = {"app_settings", "devices", "door_sessions", "door_states", "ota_releases", "users"}
+UPSERT_TABLES = {"app_settings", "devices", "door_last_usage", "door_sessions", "door_states", "ota_releases", "users"}
 
 #: 主键形态的例外（db/base.py 约定的对应物）。
 BUSINESS_KEY_PK = {"devices"}

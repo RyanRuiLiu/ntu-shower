@@ -30,6 +30,7 @@ from app.modules.device.models import (  # noqa: F401
     DeviceLog,
 )
 from app.modules.door.models import (  # noqa: F401
+    DoorLastUsage,
     DoorSegment,
     DoorSession,
     DoorStateEvent,

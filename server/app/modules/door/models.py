@@ -112,6 +112,25 @@ class DoorSession(TimestampMixin, Base):
     last_seen_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
+class DoorLastUsage(TimestampMixin, Base):
+    """每台设备每个喷头最近一次完整使用（读模型，见 ADR-0029）。
+
+    由段关闭（含推导段）在同一事务内更新；`list_doors` 只读本表，不再扫描
+    `door_segments`。`segment_id` 记录来源段，供与段表对账。
+    """
+
+    __tablename__ = "door_last_usage"
+    __table_args__ = (UniqueConstraint("device_id", "door_no", name="uq_door_last_usage_device_id_door_no"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[str] = mapped_column(ForeignKey("devices.id", ondelete="RESTRICT"))
+    door_no: Mapped[int] = mapped_column(Integer)
+    segment_id: Mapped[int] = mapped_column(Integer)
+    cert_no: Mapped[str] = mapped_column(String(32), default="")
+    opened_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    flow_s: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class DoorSegment(CreatedAtMixin, Base):
     """会话里的一段连续出水。"""
 
@@ -144,4 +163,4 @@ class DoorSegment(CreatedAtMixin, Base):
     source: Mapped[SegmentSource | None] = mapped_column(enum_column(SegmentSource, "segment_source"), default=None)
 
 
-__all__: list[str] = ["DoorSegment", "DoorSession", "DoorState", "DoorStateEvent"]
+__all__: list[str] = ["DoorLastUsage", "DoorSegment", "DoorSession", "DoorState", "DoorStateEvent"]

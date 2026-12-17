@@ -24,7 +24,7 @@ from app.db.engine import create_db_engine
 from app.modules.auth.models import ApiKey, User  # noqa: F401
 from app.modules.config.models import AppSettings  # noqa: F401
 from app.modules.device.models import Device, DeviceCredential, DeviceLinkEvent, DeviceLog  # noqa: F401
-from app.modules.door.models import DoorSegment, DoorSession, DoorState, DoorStateEvent  # noqa: F401
+from app.modules.door.models import DoorLastUsage, DoorSegment, DoorSession, DoorState, DoorStateEvent  # noqa: F401
 from app.modules.ota.models import OtaRelease, OtaReleaseInstall  # noqa: F401
 from app.persistence.audit import CommandAudit, JobRun  # noqa: F401
 from app.persistence.models import ApiCall  # noqa: F401
@@ -38,6 +38,7 @@ EXPECTED_TABLES: set[str] = {
     "device_link_events",
     "device_logs",
     "devices",
+    "door_last_usage",
     "door_state_events",
     "door_states",
     "api_keys",

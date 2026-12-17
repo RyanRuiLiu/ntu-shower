@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.contracts import OCCUPIED_STATES, DoorView, ObservedSpan, SegmentSource
@@ -17,6 +17,7 @@ from app.contracts import DoorState as DoorStateEnum
 from app.core.clock import format_rfc3339, parse_rfc3339, seconds_between
 from app.modules.device.models import Device
 from app.modules.door.models import (
+    DoorLastUsage,
     DoorSegment,
     DoorSession,
     DoorState,
@@ -363,6 +364,30 @@ def open_segment(
     return int(row.id)
 
 
+def _record_last_usage(session: Session, segment: DoorSegment) -> None:
+    """把刚关闭的段写入读模型；与段的提交在同一事务内（ADR-0029）。"""
+    cert_no = session.scalar(select(DoorSession.cert_no).where(DoorSession.id == segment.session_id)) or ""
+    row = session.scalars(
+        select(DoorLastUsage).where(
+            DoorLastUsage.device_id == segment.device_id,
+            DoorLastUsage.door_no == segment.door_no,
+        )
+    ).one_or_none()
+    if row is None:
+        row = DoorLastUsage(
+            device_id=segment.device_id,
+            door_no=int(segment.door_no),
+            segment_id=int(segment.id),
+        )
+        session.add(row)
+    elif int(row.segment_id) > int(segment.id):
+        return
+    row.segment_id = int(segment.id)
+    row.cert_no = str(cert_no)
+    row.opened_at = segment.opened_at
+    row.flow_s = int(segment.flow_s)
+
+
 def close_segment(
     session: Session,
     segment_id: int,
@@ -378,6 +403,7 @@ def close_segment(
     row.flow_s = flow_s
     row.source = source
     row.closed_raw = closed_raw
+    _record_last_usage(session, row)
     session.commit()
 
 
@@ -403,6 +429,8 @@ def add_derived_segment(
         source=SegmentSource.DERIVED,
     )
     session.add(row)
+    session.flush()
+    _record_last_usage(session, row)
     session.commit()
     return int(row.id)
 
@@ -417,29 +445,21 @@ def segments_of_session(session: Session, session_id: int) -> list[DoorSegmentVi
     return result
 
 
-def latest_usage_by_door(session: Session) -> dict[tuple[str, int], dict[str, Any]]:
-    """每台设备每个喷头最后一次**完整**使用（只取已关阀的段）。"""
-    latest_ids = (
-        select(func.max(DoorSegment.id))
-        .where(DoorSegment.closed_at.is_not(None))
-        .group_by(DoorSegment.device_id, DoorSegment.door_no)
-        .scalar_subquery()
-    )
-    rows = session.execute(
-        select(DoorSegment, DoorSession.cert_no, Device.id)
-        .join(DoorSession, DoorSession.id == DoorSegment.session_id)
-        .join(Device, Device.id == DoorSegment.device_id)
-        .where(DoorSegment.id.in_(latest_ids))
-    ).all()
+def latest_usage_by_door(session: Session, device_id: str | None = None) -> dict[tuple[str, int], dict[str, Any]]:
+    """每台设备每个喷头最后一次**完整**使用（读模型 `door_last_usage`，ADR-0029）。"""
+    statement = select(DoorLastUsage)
+    if device_id:
+        statement = statement.where(DoorLastUsage.device_id == device_id)
+    rows = session.scalars(statement).all()
     return {
-        (device_id, int(segment.door_no)): {
-            "device_id": device_id,
-            "door_no": int(segment.door_no),
-            "opened_at": _ts(segment.opened_at),
-            "flow_s": int(segment.flow_s),
-            "cert_no": cert_no,
+        (row.device_id, int(row.door_no)): {
+            "device_id": row.device_id,
+            "door_no": int(row.door_no),
+            "opened_at": _ts(row.opened_at),
+            "flow_s": int(row.flow_s),
+            "cert_no": row.cert_no,
         }
-        for segment, cert_no, device_id in rows
+        for row in rows
     }
 
 
@@ -489,7 +509,7 @@ def list_doors(session: Session, device_id: str | None = None) -> list[DoorView]
     if device_id:
         statement = statement.where(Device.id == device_id)
     statement = statement.order_by(Device.id, DoorState.door_no)
-    usage = latest_usage_by_door(session)
+    usage = latest_usage_by_door(session, device_id)
     views: list[DoorView] = []
     for row, device_id in session.execute(statement).all():
         last = usage.get((device_id, int(row.door_no)))
