@@ -1,6 +1,6 @@
 # 复制为 gradle.properties（真实文件已被 .gitignore 排除，绝不入库）
-# keystore 文件与签名口令的保管方是本仓库的 Actions secrets（KEYSTORE_B64 / KEYSTORE_PASSWORD）：
-# 本地全丢时手动触发 .github/workflows/keystore-recovery.yml，从 artifact 取回这两样。
+# keystore 文件与签名口令由密钥保管方提供；备份与恢复见 docs/runbook.md。
+# 签名材料不进入 CI 变量、工件与日志（仓库公开）。
 org.gradle.jvmargs=-Xmx2048m
 android.useAndroidX=false
 
