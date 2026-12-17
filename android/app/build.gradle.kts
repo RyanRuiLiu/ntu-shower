@@ -221,7 +221,7 @@ dependencies {
     // 包结构的分层约束由架构测试执行（Konsist 官方库，仅测试期使用）。
     testImplementation("com.lemonappdev:konsist:0.18.1")
     // 本地单测使用真实 org.json 实现（android.jar 内为抛异常的桩）
-    testImplementation("org.json:json:20260814")
+    testImplementation("org.json:json:20261213")
 }
 
 // 覆盖率门：赦免清单之外的指令覆盖率不得低于 98%（当前 98.8%，门槛只升不降）。
