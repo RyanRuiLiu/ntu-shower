@@ -1242,7 +1242,10 @@ export interface components {
             version: string;
             /** Version Code */
             version_code: number;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Force

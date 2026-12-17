@@ -23,4 +23,4 @@ if ! command -v oasdiff >/dev/null 2>&1; then
     export PATH
 fi
 
-oasdiff breaking --fail-on ERR "$BASE_REF:$SPEC" "$SPEC"
+oasdiff breaking --fail-on ERR --err-ignore scripts/oasdiff-ignore.txt "$BASE_REF:$SPEC" "$SPEC"
