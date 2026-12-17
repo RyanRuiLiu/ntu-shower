@@ -54,6 +54,7 @@ build/
 *.iml
 .DS_Store
 Thumbs.db
+.trae/
 
 # 部署凭据
 .deploy-token
