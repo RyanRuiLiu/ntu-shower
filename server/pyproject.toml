@@ -16,7 +16,6 @@ dependencies = [
     "sqlalchemy==2.1.9",
     "alembic==1.20.1",
     "argon2-cffi==25.1.0",
-    "mutagen==1.48.1",
     "itsdangerous==2.2.0",
     "limits==5.8.0",
 ]
