@@ -30,6 +30,7 @@
 | [ADR-0026](0026-web-vite-vue.md) | 网页管理台重写为 Vue 3 单页 | Accepted |
 | [ADR-0027](0027-device-automation-serial.md) | 设备自动化单写边界——每设备串行执行器与分配在途租约 | Accepted |
 | [ADR-0028](0028-quality-gates.md) | 质量门——应用级最小门禁与 infra 职责边界 | Accepted |
+| [ADR-0029](0029-frame-pipeline-and-read-model.md) | 帧处理管线与读模型——事件循环零同步 IO、连接边界新鲜度 | Accepted |
 
 ADR-0004（统计层）与 ADR-0008（身份与能力）已随文档精简删除；前者仍可复用的口径见
 [ADR-0003](0003-data-layering.md) 的后记，后者并入 [ADR-0019](0019-auth-standardization.md) 的「前身决策」。
