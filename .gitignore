@@ -42,7 +42,6 @@ server/web/dist/
 # 服务端运行时数据
 compose.env
 data/
-server/data/
 server/ota_releases/
 
 # Android / Gradle 构建产物
