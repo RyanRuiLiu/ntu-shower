@@ -149,7 +149,9 @@ class WaterTargetResolverTest {
         )
         assertTrue(
             WaterTargetResolver.parse(
-                "<map><string name=\"waterList\">[]</string><string name=\"BathControlPosno\">0001</string></map>",
+                """
+                <map><string name="waterList">[]</string><string name="BathControlPosno">0001</string></map>
+                """.trimIndent(),
             ).isEmpty(),
         )
     }

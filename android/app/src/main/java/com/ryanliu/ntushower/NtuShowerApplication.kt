@@ -34,7 +34,11 @@ class NtuShowerApplication : Application() {
             val dir = File(AppConfig.WORK_DIR).apply { mkdirs() }
             CappedLogFile.append(
                 File(dir, AppConfig.CRASH_LOG_NAME),
-                "\n==== ${ServerClock.nowRfc3339() ?: "unknown"} ====\n" + Log.getStackTraceString(throwable) + "\n",
+                buildString {
+                    appendLine()
+                    appendLine("==== ${ServerClock.nowRfc3339() ?: "unknown"} ====")
+                    appendLine(Log.getStackTraceString(throwable))
+                },
                 CappedLogFile.DEFAULT_MAX_BYTES,
             )
             try {

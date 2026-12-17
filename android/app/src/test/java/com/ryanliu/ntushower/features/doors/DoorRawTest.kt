@@ -33,7 +33,13 @@ class DoorRawTest {
 
     @Test
     fun parseRows_skipsBlankLinesButKeepsValidOnes() {
-        val rows = DoorRaw.parseRows("\n$validLine\n\n")
+        val rows = DoorRaw.parseRows(
+            buildString {
+                appendLine()
+                appendLine(validLine)
+                appendLine()
+            },
+        )
 
         assertEquals(1, rows.size)
     }

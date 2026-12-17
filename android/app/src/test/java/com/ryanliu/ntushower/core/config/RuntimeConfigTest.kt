@@ -26,8 +26,14 @@ class RuntimeConfigTest {
     @Test
     fun apply_coversEveryConfigKey() {
         val config = JSONObject(
-            "{\"automation_trace_enabled\": true, \"bath_db_archive_enabled\": false, " +
-                "\"power_off_at\": \"23:50\", \"power_on_at\": \"10:00\"}",
+            """
+            {
+              "automation_trace_enabled": true,
+              "bath_db_archive_enabled": false,
+              "power_off_at": "23:50",
+              "power_on_at": "10:00"
+            }
+            """.trimIndent(),
         )
         RuntimeConfig.apply(config)
 

@@ -9,5 +9,5 @@ package com.ryanliu.ntushower.transport
  * `app/modules/ota/service.py` 后重新生成。
  */
 object OtaContract {
-    const val VERSION_PATTERN = "^\\d+\\.\\d+\\.\\d+$"
+    const val VERSION_PATTERN = """^\d+\.\d+\.\d+$"""
 }

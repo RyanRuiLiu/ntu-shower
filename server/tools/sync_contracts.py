@@ -281,8 +281,8 @@ def _kotlin_ota() -> str:
     设备端下载前按同一形状校验 manifest 的 `version` 字段——此前设备端手抄了一份正则、
     靠注释提醒两边保持一致，漂移是静默的；生成之后形状只有这一个来源。
     """
-    # Kotlin 字符串字面量：转义反斜杠与引号（正则里的 \d 落进字面量是 \\d）
-    pattern = OTA_VERSION_PATTERN.replace("\\", "\\\\").replace('"', '\\"')
+    # Kotlin 原始字符串字面量：反斜杠按字面量保留，供正则直接使用
+    pattern = OTA_VERSION_PATTERN
     lines = [
         "package com.ryanliu.ntushower.transport",
         "",
@@ -295,7 +295,7 @@ def _kotlin_ota() -> str:
         " * `app/modules/ota/service.py` 后重新生成。",
         " */",
         "object OtaContract {",
-        f'    const val VERSION_PATTERN = "{pattern}"',
+        f'    const val VERSION_PATTERN = """{pattern}"""',
         "}",
         "",
     ]

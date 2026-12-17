@@ -16,6 +16,8 @@ class OtaInstallStateTest {
     @get:Rule
     val folder = TemporaryFolder()
 
+    private fun lockText(vararg lines: String): String = buildString { lines.forEach(::appendLine) }
+
     @Test
     fun `reset clears only the requested version count lock and epoch marker`() {
         val state = OtaInstallState(folder.root)
@@ -149,19 +151,17 @@ class OtaInstallStateTest {
         val state = OtaInstallState(folder.root)
         val outcomes = OtaInstallOutcomeStore(folder.root)
         val lock = state.attemptLock(140)
-        lock.writeText(
-            "version=1.2.4\npm_result=failed\nservice_result=started\ninstall_complete=1\n",
-        )
+        lock.writeText(lockText("version=1.2.4", "pm_result=failed", "service_result=started", "install_complete=1"))
 
         val recovery = outcomes.completedOutcome(140, runningVersionCode = 139)
         assertEquals(OtaInstallOutcome.OLD_VERSION_RESTORED, recovery)
         assertEquals(OtaInstallOutcome.OLD_VERSION_RESTORED, outcomes.completedOutcome(140, 140))
 
-        lock.writeText("version=1.2.4\npm_result=success\nservice_result=started\ninstall_complete=1\n")
+        lock.writeText(lockText("version=1.2.4", "pm_result=success", "service_result=started", "install_complete=1"))
         val takeover = outcomes.completedOutcome(140, runningVersionCode = 140)
         assertEquals(OtaInstallOutcome.NEW_VERSION_RUNNING, takeover)
 
-        lock.writeText("version=1.2.4\npm_result=failed\nservice_result=failed\ninstall_complete=1\n")
+        lock.writeText(lockText("version=1.2.4", "pm_result=failed", "service_result=failed", "install_complete=1"))
         val failed = outcomes.completedOutcome(140, runningVersionCode = 139)
         assertEquals(OtaInstallOutcome.SERVICE_START_FAILED, failed)
     }
@@ -183,7 +183,7 @@ class OtaInstallStateTest {
         val state = OtaInstallState(folder.root)
         val outcomes = OtaInstallOutcomeStore(folder.root)
         val lock = state.attemptLock(140)
-        lock.writeText("pm_result=failed\nservice_result=started\ninstall_complete=1\n")
+        lock.writeText(lockText("pm_result=failed", "service_result=started", "install_complete=1"))
 
         outcomes.markOutcomeReported(140)
 
@@ -204,7 +204,7 @@ class OtaInstallStateTest {
         val state = OtaInstallState(folder.root)
         val targetCode = BuildConfig.VERSION_CODE + 1
         state.attemptLock(targetCode).writeText(
-            "pm_result=failed\nservice_result=started\ninstall_complete=1\n",
+            lockText("pm_result=failed", "service_result=started", "install_complete=1"),
         )
 
         updater.reportPendingOutcomes(canSendProgress = false)
@@ -227,7 +227,7 @@ class OtaInstallStateTest {
         )
         val targetCode = BuildConfig.VERSION_CODE + 1
         OtaInstallState(folder.root).attemptLock(targetCode).writeText(
-            "pm_result=failed\nservice_result=failed\ninstall_complete=1\n",
+            lockText("pm_result=failed", "service_result=failed", "install_complete=1"),
         )
 
         updater.reportPendingOutcomes(canSendProgress = true)
