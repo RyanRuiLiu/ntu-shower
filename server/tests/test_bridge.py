@@ -121,7 +121,7 @@ def test_bridge_lifecycle_with_nonce_and_tcp_roundtrip(
         device_ws.close()
         _wait_for_session_end_audit(DEVICE_ID)
 
-    # 再开桥不撞端口
+    # 重新开桥不占用旧端口
     reopened = client.post(f"/api/v1/devices/{DEVICE_ID}/bridge/open", headers=admin_headers)
     assert reopened.status_code == 200
     assert reopened.json()["already_open"] is False

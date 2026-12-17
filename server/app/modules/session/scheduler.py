@@ -504,7 +504,7 @@ async def on_frame(device_id: str) -> None:
 def schedule_on_frame(device_id: str) -> None:
     """帧到达后的调度重算请求：按设备合并，异步执行，不阻塞帧回执。
 
-    执行期间再到达的帧只置脏，由当前循环再跑一轮；不会丢弃任何一次状态变化。
+    执行期间再到达的帧只置脏，由当前循环结束后再执行一轮；不丢弃任何一次状态变化。
     """
     if not _running:
         return
@@ -668,7 +668,7 @@ def _spawn(coro: Coroutine[Any, Any, None]) -> None:
 
 
 def _on_task_done(task: asyncio.Task[None]) -> None:
-    """任务结束：摘除引用；未预期异常留痕，不让它静默丢失。"""
+    """任务结束：摘除引用；未预期异常记录日志，不静默丢弃。"""
     _tasks.discard(task)
     if task.cancelled():
         return

@@ -303,7 +303,7 @@ def test_closed_sessions_are_forgotten_without_touching_other_devices(monkeypatc
 def test_frame_schedule_is_coalesced_and_never_blocks_the_caller(
     fresh_db: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """帧驱动的重算异步执行、按设备合并（ADR-0029）：调用方立即返回，执行期间的帧再跑一轮。"""
+    """帧驱动的重算异步执行、按设备合并（ADR-0029）：调用方立即返回，执行期间到达的帧在本轮结束后再执行。"""
 
     async def body() -> None:
         scheduler.start()
@@ -320,11 +320,11 @@ def test_frame_schedule_is_coalesced_and_never_blocks_the_caller(
 
         scheduler.schedule_on_frame("dev-1")
         scheduler.schedule_on_frame("dev-1")
-        assert calls == []  # 同步返回，不等重算跑起来
+        assert calls == []  # 同步返回，不等待重算执行
         await entered.wait()
         assert calls == ["dev-1"]
 
-        scheduler.schedule_on_frame("dev-1")  # 执行期间又到一帧：置脏，本轮结束后再跑
+        scheduler.schedule_on_frame("dev-1")  # 执行期间再次到达帧：置脏，本轮结束后再执行一轮
         release.set()
         await _wait_until(lambda: calls == ["dev-1", "dev-1"])
         await _settle_tasks()
@@ -615,7 +615,7 @@ async def _settle_tasks() -> None:
     """等调度器入口起的后台任务全部跑完（`_fire` 等不再直接占着调用栈）。"""
     while scheduler._tasks:
         await asyncio.gather(*list(scheduler._tasks))
-        await asyncio.sleep(0)  # 让完成回调跑一次、把已结束的任务摘出 _tasks
+        await asyncio.sleep(0)  # 让完成回调执行一次，将已结束的任务摘出 _tasks
 
 
 async def _wait_until(predicate: Callable[[], bool], timeout_s: float = 5.0) -> None:

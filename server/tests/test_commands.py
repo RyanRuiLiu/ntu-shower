@@ -478,5 +478,5 @@ def _svc_session() -> AbstractContextManager[Session]:
 
 
 async def _send(device_id: str, action: str, params: object, **kw: object) -> object:
-    """命令直调的统一入口：数据库访问在命令内部经线程池完成，测试体不感知。"""
+    """命令直调的统一入口：数据库访问在命令内部经线程池完成，调用点无需传入会话。"""
     return await service.send_command_and_wait(device_id, action, params, **kw)

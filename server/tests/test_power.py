@@ -115,7 +115,7 @@ def _drain_async_tasks() -> None:
 
 
 def _run_on_frame() -> None:
-    """在事件循环里调 on_frame，并等它提交的重分配任务跑完（数据库步骤在线程池，不能按圈数等）。"""
+    """在事件循环里调用 on_frame，并等待它提交的重分配任务结束（数据库工作在线程池执行，不能按固定轮次等待）。"""
 
     async def runner() -> None:
         power.on_frame(DEVICE)
