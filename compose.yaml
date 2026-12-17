@@ -5,7 +5,7 @@
 # 只有调试桥段绑定在主机回环。
 services:
   migrate:
-    image: ${IMAGE:-ntu-shower}:${TAG:-local}
+    image: ${IMAGE}:${TAG}
     build:
       context: .
       dockerfile: Dockerfile
@@ -27,7 +27,7 @@ services:
     command: ["alembic", "upgrade", "head"]
 
   ntu-shower:
-    image: ${IMAGE:-ntu-shower}:${TAG:-local}
+    image: ${IMAGE}:${TAG}
     build:
       context: .
       dockerfile: Dockerfile

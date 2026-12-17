@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   server:
-    timeout-minutes: 15
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -65,7 +65,7 @@ jobs:
         run: sh scripts/check_openapi_breaking.sh
 
   web:
-    timeout-minutes: 15
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -86,7 +86,7 @@ jobs:
       - run: npm run audit
 
   android:
-    timeout-minutes: 20
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -107,7 +107,7 @@ jobs:
 
   security-docs:
     name: security+docs
-    timeout-minutes: 15
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     permissions:
       contents: read
