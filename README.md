@@ -29,7 +29,7 @@
 
 ### 服务端
 
-Python 生产运行时为 3.15.3；服务端依赖与锁文件由 uv 管理；网页端构建使用 Node 26.15.0 LTS。
+Python 生产运行时为 3.15.3；服务端依赖与锁文件由 uv 管理；网页端构建使用 Node.js 26.15.0 LTS。
 完整环境要求见下方「开发」。
 
 ```bash
@@ -77,7 +77,7 @@ npm run build        # 生成 dist/，含 vue-tsc 类型检查
 |---|---|
 | Python | 生产运行时 3.15.3；CI 使用 3.15 |
 | uv | 0.13.14；服务端依赖与锁文件由 uv 管理 |
-| Node | 26.15.0 LTS（随附 npm 11.21.3）；网页端构建与质量门使用该版本 |
+| Node.js | 26.15.0 LTS（随附 npm 11.21.3）；网页端构建与质量门使用该版本 |
 | JDK | 25；`android/app/build.gradle.kts` 的编译目标为 Java 22 |
 | Android SDK | 与 `android/app/build.gradle.kts` 的编译版本一致 |
 | Go | 1.27；本地质量门用 `go install` 安装固定版本的 oasdiff |
