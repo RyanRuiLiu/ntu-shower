@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
-import { AlertCircle, CheckCircle2, Info, X } from 'lucide-vue-next'
+import { AlertCircle, CheckCircle2, Info, X } from '@lucide/vue'
 import { useToastStore, type ToastKind } from '@/stores/toast'
 
 /**

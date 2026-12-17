@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { RefreshCw } from 'lucide-vue-next'
+import { RefreshCw } from '@lucide/vue'
 import { computed } from 'vue'
 import { useServerNow } from '@/composables/useServerNow'
 import { COPY } from '@/shared/copy'

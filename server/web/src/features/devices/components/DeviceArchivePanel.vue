@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowUp } from 'lucide-vue-next'
+import { ArrowDown, ArrowUp } from '@lucide/vue'
 import { api } from '@/api'
 import { COPY } from '@/shared/copy'
 import { PLACEHOLDER } from '@/shared/constants'

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlertCircle, Loader2 } from 'lucide-vue-next'
+import { AlertCircle, Loader2 } from '@lucide/vue'
 import { COPY } from '@/shared/copy'
 
 /**
