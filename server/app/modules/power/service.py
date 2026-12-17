@@ -71,6 +71,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from typing import Any, cast
 
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
 from app.contracts import CommandOutcome, HoldSource, JobOutcome
@@ -81,7 +82,7 @@ from app.core.logging import log_event
 from app.core.problems import DEVICE_NOT_FOUND, ApiProblemError
 from app.core.protocol import JsonObject
 from app.db.base import utcnow
-from app.db.session import session_scope
+from app.db.session import run_with_session, session_scope
 from app.modules.config import store as config_store
 from app.modules.config.spec import HOLD_ENABLED_KEY, HOLD_STUDENTS_KEY, parse_time
 from app.modules.device import commands as device_actions
@@ -171,10 +172,10 @@ def _warn_once(device_id: str, key: str, event: str, message: str, **extra: obje
 # ── 原语：全库仅有的两个钟面/布防入口 ──────────────────────────────────────
 
 
-async def _clock_write(session: Session, device_id: str, target_wall: str, *, rearm: bool) -> CommandOutcome:
+async def _clock_write(device_id: str, target_wall: str, *, rearm: bool) -> CommandOutcome:
     """墙钟写入的原始结果：供 resume 把失败映射成 HTTP problem。"""
     result = await device_actions.send_command_and_wait(
-        session, device_id, actions.CLOCK_SET, {"datetime": target_wall, "rearm": rearm}
+        device_id, actions.CLOCK_SET, {"datetime": target_wall, "rearm": rearm}
     )
     if result.get("status") != outcomes.OK.value:
         _warn_once(
@@ -191,7 +192,7 @@ async def _clock_write(session: Session, device_id: str, target_wall: str, *, re
     return result
 
 
-async def _step_wall_clock(session: Session, device_id: str, target_wall: str, *, rearm: bool) -> bool:
+async def _step_wall_clock(device_id: str, target_wall: str, *, rearm: bool) -> bool:
     """把设备墙钟一次性写到一个绝对钟面（chrony makestep 语义）。
 
     [target_wall] 是设备表盘上该显示的时刻（`YYYY-MM-DD HH:MM:SS`）。目标永远由
@@ -199,11 +200,11 @@ async def _step_wall_clock(session: Session, device_id: str, target_wall: str, *
     [rearm] 由调用方按营业时段判定（见 [_correct_clock]）：设备端写钟后是否按本地
     事实重布 MCU 常规计划。hold 施加传 false（它自己的布防已经就位）。
     """
-    result = await _clock_write(session, device_id, target_wall, rearm=rearm)
+    result = await _clock_write(device_id, target_wall, rearm=rearm)
     return result.get("status") == outcomes.OK.value
 
 
-async def _arm_mcu(session: Session, device_id: str, off_at: str, on_at: str, day_offset: int = 0) -> bool:
+async def _arm_mcu(device_id: str, off_at: str, on_at: str, day_offset: int = 0) -> bool:
     """把一对断电/上电目标（设备表盘 HH:MM）写给 MCU；返回是否成功。
 
     设备端用自己的钟换算相对延时：断电延时从命令落地起算并加 [day_offset] 个整日
@@ -211,7 +212,7 @@ async def _arm_mcu(session: Session, device_id: str, off_at: str, on_at: str, da
     起算，目标已过就落到次日（"下一个"）。写入行为与重布语义见 docs/device-poweroff.md。
     """
     result = await device_actions.send_command_and_wait(
-        session, device_id, actions.POWER_SCHEDULE, {"off_at": off_at, "on_at": on_at, "off_day_offset": day_offset}
+        device_id, actions.POWER_SCHEDULE, {"off_at": off_at, "on_at": on_at, "off_day_offset": day_offset}
     )
     if result.get("status") != outcomes.OK.value:
         _warn_once(
@@ -316,10 +317,8 @@ async def tick_once() -> None:
     与调度器的续期、power 的帧驱动重分配、手动分配/结算共用同一条串行边界。
     上一轮尚未结束时本轮直接跳过（coalesce），不堆积重复对账。
     """
-    with session_scope() as session:
-        device_ids = [
-            str(record["device_id"]) for record in devices_service.list_devices(session) if not record["retired"]
-        ]
+    records = await run_with_session(devices_service.list_devices)
+    device_ids = [str(record["device_id"]) for record in records if not record["retired"]]
     for device_id in device_ids:
         try:
             await device_automation.run(
@@ -337,45 +336,44 @@ async def tick_once() -> None:
 
 def _reconcile_factory(device_id: str) -> Callable[[device_automation.JobContext], Awaitable[None]]:
     async def run(_context: device_automation.JobContext) -> None:
-        with session_scope() as session:
-            await _reconcile_device(session, device_id)
+        await _reconcile_device(device_id)
 
     return run
 
 
-async def _reconcile_device(session: Session, device_id: str) -> None:
+async def _reconcile_device(device_id: str) -> None:
     """一台设备的对账：使影子行状态收敛于期望。每一步幂等，失败留痕等下一轮。"""
-    facts = devices_service.device_facts(session, device_id)
+    facts = await run_with_session(devices_service.device_facts, device_id)
     if facts is None:
         _warn_once(device_id, "facts", "power.facts-missing", "设备尚未上报开关机计划，本轮跳过")
         return
     close, zone = facts.auto_close_time, facts.zone_offset_minutes
-    config = config_store.effective(session, device_id)
-    hold = devices_crud.get_hold(session, device_id)
+    config = await run_with_session(config_store.effective, device_id)
+    hold = await run_with_session(devices_crud.get_hold, device_id)
 
     if hold is None:
-        await _correct_clock(session, device_id, config, facts)
+        await _correct_clock(device_id, config, facts)
         if config[HOLD_ENABLED_KEY]:
-            await _maybe_request_automated_hold(session, device_id, config, close, zone)
-        hold = devices_crud.get_hold(session, device_id)
+            await _maybe_request_automated_hold(device_id, config, close, zone)
+        hold = await run_with_session(devices_crud.get_hold, device_id)
         if hold is None:
             return
 
     if hold["offset_s"] is None:
-        await _apply_hold(session, device_id, config, hold, facts)
+        await _apply_hold(device_id, config, hold, facts)
         return
-    _watch_armed(device_id, hold)
+    await _watch_armed(device_id, hold)
     # 帧驱动的重分配之外，对账也补一次：丢帧或瞬时前置拒绝都能在下一轮收敛。
     # 有分配正在执行时让路——命令结果到帧派生之间不能拿旧现态再判一次。
     if _has_pending_assignments(hold) and not _session_work_pending(device_id):
         students = students_of(config, HOLD_STUDENTS_KEY)
-        occupying = {item.cert_no: item for item in doors_service.open_sessions(session, device_id)}
-        await _reassign(session, device_id, hold, students, occupying)
-    await _resume_if_due(session, device_id, hold)
+        sessions = await run_with_session(doors_service.open_sessions, device_id)
+        occupying = {item.cert_no: item for item in sessions}
+        await _reassign(device_id, hold, students, occupying)
+    await _resume_if_due(device_id, hold)
 
 
 async def _maybe_request_automated_hold(
-    session: Session,
     device_id: str,
     config: JsonObject,
     close: str,
@@ -393,10 +391,11 @@ async def _maybe_request_automated_hold(
     if not _hold_due(local_now, _fact_minute(close)):
         return
     students = students_of(config, HOLD_STUDENTS_KEY)
-    occupying = [item for item in doors_service.open_sessions(session, device_id) if item.cert_no in students]
+    sessions = await run_with_session(doors_service.open_sessions, device_id)
+    occupying = [item for item in sessions if item.cert_no in students]
     if not occupying:
         return  # 没人在用，不必 hold
-    devices_crud.start_hold(session, device_id, HoldSource.AUTOMATED)
+    await run_with_session(devices_crud.start_hold, device_id, HoldSource.AUTOMATED)
     log_event(
         "INFO",
         "power.hold-requested",
@@ -407,7 +406,6 @@ async def _maybe_request_automated_hold(
 
 
 async def _apply_hold(
-    session: Session,
     device_id: str,
     config: JsonObject,
     hold: dict[str, Any],
@@ -434,19 +432,22 @@ async def _apply_hold(
                     "power.armed-close-passed",
                     "关机时刻已过但整夜覆盖布防已在位，今晚延长服务保留待人工确认",
                 ):
-                    _record(
+                    await run_in_threadpool(
+                        _record,
                         "hold-failed",
                         "关机时刻已过但整夜覆盖布防已在位，请人工确认今晚是否延长",
                         device_id,
                         level="WARNING",
                     )
                 return
-            devices_crud.clear_hold(session, device_id)
-            _record("skipped", "布防周期已走完，作废残留的今晚延长服务意图", device_id, level="WARNING")
+            await run_with_session(devices_crud.clear_hold, device_id)
+            await run_in_threadpool(
+                _record, "skipped", "布防周期已走完，作废残留的今晚延长服务意图", device_id, level="WARNING"
+            )
             return
         # close 已过（离线错过整窗、或意图拖到次日）：作废本轮 hold，不无意义拨钟
-        devices_crud.clear_hold(session, device_id)
-        _record("skipped", "关机时刻已过，今晚延长服务意图作废", device_id, level="WARNING")
+        await run_with_session(devices_crud.clear_hold, device_id)
+        await run_in_threadpool(_record, "skipped", "关机时刻已过，今晚延长服务意图作废", device_id, level="WARNING")
         return
     if not _hold_due(now_real_local, _fact_minute(close)):
         return  # 触发窗未到：意图保持到窗内再施加（手动提前点击在此等待）
@@ -463,9 +464,10 @@ async def _apply_hold(
         return
     local_now = _local_now(device_id, zone)
     offset_s = _resume_offset_s(local_now, _fact_minute(close), _fact_minute(open_at))
+    sessions = await run_with_session(doors_service.open_sessions, device_id)
     assignments = [
         {"door_no": item.door_no, "cert_no": item.cert_no, "done": False, "failed": False}
-        for item in doors_service.open_sessions(session, device_id)
+        for item in sessions
         if item.cert_no in students
     ]
 
@@ -479,28 +481,27 @@ async def _apply_hold(
         minutes=(close_minute - now_real_local.hour * 60 - now_real_local.minute) % (24 * 60)
     )
     arming_deadline = (close_today_real + timedelta(hours=24)).astimezone(UTC)
-    if not await _arm_mcu(session, device_id, close, open_at, day_offset=1):
-        _record("hold-failed", "整夜覆盖布防没成功，下一轮重试", device_id, level="WARNING")
+    if not await _arm_mcu(device_id, close, open_at, day_offset=1):
+        await run_in_threadpool(_record, "hold-failed", "整夜覆盖布防没成功，下一轮重试", device_id, level="WARNING")
         return
     # 布防已在位：先落截止再拨钟。拨钟失败时意图仍是 pending，但这一行让恢复能
     # 分辨「尚未发命令」与「布防已在位」——后者不能只清状态（见 resume）。
-    devices_crud.mark_hold_armed(session, device_id, arming_deadline)
+    await run_with_session(devices_crud.mark_hold_armed, device_id, arming_deadline)
     # ② 写钟到恢复时刻（绝对钟面；目标与设备当前读数无关，重复写结果一致）
-    if not await _step_wall_clock(session, device_id, _wall_text(local_now + timedelta(seconds=offset_s)), rearm=False):
-        _record("hold-failed", "墙钟写入没成功，下一轮重试", device_id, level="WARNING")
+    if not await _step_wall_clock(device_id, _wall_text(local_now + timedelta(seconds=offset_s)), rearm=False):
+        await run_in_threadpool(_record, "hold-failed", "墙钟写入没成功，下一轮重试", device_id, level="WARNING")
         return
     # ③ 施加结果落库 + 审计（意图已在状态先行步落库）。started_at 就位为施加时刻：
     # 恢复时刻 = 施加时刻 + 偏移，恢复判定与看板都按这条轴算。布防截止的真实轴时刻
     # （次日 auto_close_time）随恢复时的墙钟写回而固定。
-    devices_crud.mark_hold_applied(
-        session,
+    await run_with_session(devices_crud.mark_hold_applied, device_id, offset_s, assignments, arming_deadline)
+    await run_in_threadpool(
+        _record,
+        "hold-applied",
+        "今晚延长服务已生效（整夜覆盖布防）",
         device_id,
-        offset_s,
-        assignments,
-        arming_deadline,
-    )
-    _record(
-        "hold-applied", "今晚延长服务已生效（整夜覆盖布防）", device_id, offset_s=offset_s, students=len(assignments)
+        offset_s=offset_s,
+        students=len(assignments),
     )
 
 
@@ -515,7 +516,7 @@ def _install_reboot_recent(device_id: str) -> bool:
     return moment is not None and time_module.monotonic() - moment < OTA_INSTALL_REBOOT_GRACE_S
 
 
-def _watch_armed(device_id: str, hold: dict[str, Any]) -> None:
+async def _watch_armed(device_id: str, hold: dict[str, Any]) -> None:
     """已施加的 hold：提前掉线的可见性。
 
     布防只有一次，MCU 又可能静默丢弃（docs/device-poweroff.md 的实测记录）——设备在
@@ -531,10 +532,12 @@ def _watch_armed(device_id: str, hold: dict[str, Any]) -> None:
     if _install_reboot_recent(device_id):
         return
     if _warn_once(device_id, "hold-offline", "power.hold-offline", "延长期间设备掉线，布防可能未生效"):
-        _record("hold-failed", "延长期间设备掉线，请人工确认今晚是否延长", device_id, level="WARNING")
+        await run_in_threadpool(
+            _record, "hold-failed", "延长期间设备掉线，请人工确认今晚是否延长", device_id, level="WARNING"
+        )
 
 
-async def _resume_if_due(session: Session, device_id: str, hold: dict[str, Any]) -> None:
+async def _resume_if_due(device_id: str, hold: dict[str, Any]) -> None:
     """恢复判定：恢复时刻已过（施加时刻 + 偏移）且设备空闲 → 清 hold 列。
 
     恢复等**恢复时刻**，不等被跳过的 close——延长的全部意义就是越过 close，close 一过
@@ -550,12 +553,12 @@ async def _resume_if_due(session: Session, device_id: str, hold: dict[str, Any])
         return
     if _session_work_pending(device_id) or _has_recent_attempt(hold):
         return  # 会话命令在途/刚下发：钟跳会清掉它，下一轮再恢复
-    if doors_service.open_sessions(session, device_id):
+    if await run_with_session(doors_service.open_sessions, device_id):
         return  # 有人在用：钟跳会清掉会话，等人走再恢复
     if not manager.is_online(device_id):
         return  # 设备已失联（截止到点即断电）：恢复等它回连、空闲后自动进行
     try:
-        await resume(session, device_id, origin=HoldSource.AUTOMATED)
+        await resume(device_id, origin=HoldSource.AUTOMATED)
     except ApiProblemError:
         return  # 失败终局已由 resume 记入 job_runs；对账下一轮重试
 
@@ -563,7 +566,7 @@ async def _resume_if_due(session: Session, device_id: str, hold: dict[str, Any])
 # ── 校正（following_schedule 下才进行；hold 期间的偏差是故意的）────────────
 
 
-async def _correct_clock(session: Session, device_id: str, config: JsonObject, facts: DeviceFacts) -> None:
+async def _correct_clock(device_id: str, config: JsonObject, facts: DeviceFacts) -> None:
     """自动校时：偏差超过阈值且无人占用时，把墙钟一次性写准（绝对钟面）。
 
     目标 = 真实当地钟面（服务端轴 + 上报时区）。营业时段内（open→close）写准后
@@ -576,7 +579,7 @@ async def _correct_clock(session: Session, device_id: str, config: JsonObject, f
         return  # 还没有偏差记录（首次 pong 之前），无从判
     if _session_work_pending(device_id):
         return  # 会话命令在途：校钟的跳变会清掉它，下一轮再校
-    if doors_service.open_sessions(session, device_id):
+    if await run_with_session(doors_service.open_sessions, device_id):
         return  # 有人占用：校钟的跳变会清掉会话，等人走再校
     if not manager.is_online(device_id):
         return  # 夜间断电是常态：离线不发命令、不落审计行
@@ -591,7 +594,7 @@ async def _correct_clock(session: Session, device_id: str, config: JsonObject, f
         (close_minute - open_minute) % 1440
     )
     log_event("INFO", "time-sync.step-pending", "设备钟偏差超阈值，写准", device_id=device_id, skew_s=round(skew, 1))
-    if await _step_wall_clock(session, device_id, _wall_text(local_real), rearm=in_open_hours):
+    if await _step_wall_clock(device_id, _wall_text(local_real), rearm=in_open_hours):
         log_event("INFO", "time-sync.corrected", "设备钟偏差已校正", device_id=device_id, skew_s=round(skew, 1))
     else:
         _warn_once(device_id, "correct", "time-sync.correction-failed", "设备钟偏差校正失败，下一轮重试")
@@ -620,14 +623,14 @@ def _reassign_factory(device_id: str) -> Callable[[device_automation.JobContext]
 
 
 async def _on_frame_task(device_id: str) -> None:
-    with session_scope() as session:
-        hold = devices_crud.get_hold(session, device_id)
-        if hold is None or hold["offset_s"] is None or not hold["assignments"]:
-            return
-        config = config_store.effective(session, device_id)
-        students = students_of(config, HOLD_STUDENTS_KEY)
-        occupying = {item.cert_no: item for item in doors_service.open_sessions(session, device_id)}
-        await _reassign(session, device_id, hold, students, occupying)
+    hold = await run_with_session(devices_crud.get_hold, device_id)
+    if hold is None or hold["offset_s"] is None or not hold["assignments"]:
+        return
+    config = await run_with_session(config_store.effective, device_id)
+    students = students_of(config, HOLD_STUDENTS_KEY)
+    sessions = await run_with_session(doors_service.open_sessions, device_id)
+    occupying = {item.cert_no: item for item in sessions}
+    await _reassign(device_id, hold, students, occupying)
 
 
 def _has_pending_assignments(hold: dict[str, Any]) -> bool:
@@ -685,7 +688,6 @@ def on_session_settled(event: SessionSettled) -> None:
 
 
 async def _reassign(
-    session: Session,
     device_id: str,
     hold: dict[str, Any],
     students: dict[str, str],
@@ -709,12 +711,13 @@ async def _reassign(
         password = students.get(cert_no)
         if password is None:
             log_event("INFO", "power.students-changed", "他不在名单里了，不分配", device_id=device_id)
-            devices_crud.mark_assignment(session, device_id, index, done=True)
+            await run_with_session(devices_crud.mark_assignment, device_id, index, done=True)
             continue
         door_session = occupying.get(cert_no)
         if door_session is not None and str(door_session.assigned_at) >= started_at:
-            devices_crud.mark_assignment(session, device_id, index, done=True)  # 已成立
-            _record(
+            await run_with_session(devices_crud.mark_assignment, device_id, index, done=True)  # 已成立
+            await run_in_threadpool(
+                _record,
                 "reassigned",
                 "已重分配回原喷头",
                 device_id,
@@ -729,8 +732,9 @@ async def _reassign(
             attempted_at = parse_rfc3339(str(attempted))
             if attempted_at is not None and (utcnow() - attempted_at).total_seconds() < ASSIGN_OBSERVE_TIMEOUT_S:
                 continue  # 命令已下发，等待会话行从帧派生
-            devices_crud.mark_assignment(session, device_id, index, done=False)
-            _record(
+            await run_with_session(devices_crud.mark_assignment, device_id, index, done=False)
+            await run_in_threadpool(
+                _record,
                 "reassign-failed",
                 "分配命令已下发但未观察到会话，记为失败",
                 device_id,
@@ -741,7 +745,7 @@ async def _reassign(
             continue
         try:
             result = await sessions_service.perform_assign(
-                session, device_id, AssignRequest(door_no=door_no, cert_no=cert_no, password=password)
+                device_id, AssignRequest(door_no=door_no, cert_no=cert_no, password=password)
             )
         except ApiProblemError as exc:
             log_event(
@@ -756,8 +760,9 @@ async def _reassign(
         if result.get("status") == outcomes.OK.value:
             # 命令 ok 只代表 UI 流程走完；会话行才是事实。先记为"等待确认"，
             # 下一帧/下一轮对账观察到会话后才标记 done（见模块顶部的单写边界）。
-            devices_crud.mark_assignment_attempted(session, device_id, index, format_rfc3339(utcnow()))
-            _record(
+            await run_with_session(devices_crud.mark_assignment_attempted, device_id, index, format_rfc3339(utcnow()))
+            await run_in_threadpool(
+                _record,
                 "assign-waiting",
                 "分配命令已下发，等待会话确认",
                 device_id,
@@ -765,8 +770,9 @@ async def _reassign(
                 cert_no=cert_no,
             )
         else:
-            devices_crud.mark_assignment(session, device_id, index, done=False)
-            _record(
+            await run_with_session(devices_crud.mark_assignment, device_id, index, done=False)
+            await run_in_threadpool(
+                _record,
                 "reassign-failed",
                 "重分配没成功，这次不再替他试",
                 device_id,
@@ -833,7 +839,7 @@ def _clock_failure_detail(outcome: CommandOutcome) -> str:
     return message or "设备未确认时间写入请求"
 
 
-async def resume(session: Session, device_id: str, *, origin: HoldSource) -> ResumeResult:
+async def resume(device_id: str, *, origin: HoldSource) -> ResumeResult:
     """恢复（Resume Schedule）：墙钟写回真实时刻（hold 自己的第二步，无条件执行
     ——不依赖 time_sync 开关：偏置若不写回，表盘永远快一个偏移量，下一晚的恢复
     时刻算术即被破坏），清 hold 列，回到 following_schedule。
@@ -856,9 +862,9 @@ async def resume(session: Session, device_id: str, *, origin: HoldSource) -> Res
     失败（离线、超时、事实缺失、正在写入设备、布防已写入但拨钟未完成）一律抛
     problem+json，由 HTTP 状态码与 problem type 表达，不再用 `resumed=false` 混装。
     """
-    if devices_service.get_device(session, device_id) is None:
+    if await run_with_session(devices_service.get_device, device_id) is None:
         raise ApiProblemError(problems.DEVICE_NOT_FOUND, f"设备 {device_id} 不在档案里")
-    hold = devices_crud.get_hold(session, device_id)
+    hold = await run_with_session(devices_crud.get_hold, device_id)
     if hold is None:
         return {
             "device_id": device_id,
@@ -879,7 +885,7 @@ async def resume(session: Session, device_id: str, *, origin: HoldSource) -> Res
                 "整夜覆盖布防已写入，拨钟尚未完成，请稍后重试",
                 headers={"Retry-After": str(int(TICK_INTERVAL_S))},
             )
-        facts = devices_service.device_facts(session, device_id)
+        facts = await run_with_session(devices_service.device_facts, device_id)
         if facts is not None:
             real_local = _now_utc().astimezone(timezone(timedelta(minutes=facts.zone_offset_minutes)))
             close_minute = _fact_minute(facts.auto_close_time)
@@ -898,7 +904,7 @@ async def resume(session: Session, device_id: str, *, origin: HoldSource) -> Res
                     "今晚延长服务正在写入设备，请稍后重试",
                     headers={"Retry-After": str(int(TICK_INTERVAL_S))},
                 )
-        devices_crud.clear_hold(session, device_id)
+        await run_with_session(devices_crud.clear_hold, device_id)
         log_event("INFO", "power.resumed", "运维取消尚未生效的今晚延长服务（未下发任何命令）", device_id=device_id)
         return {
             "device_id": device_id,
@@ -913,25 +919,27 @@ async def resume(session: Session, device_id: str, *, origin: HoldSource) -> Res
             "设备正在执行分配或等待确认，请稍后重试",
             headers={"Retry-After": str(int(TICK_INTERVAL_S))},
         )
-    facts = devices_service.device_facts(session, device_id)
+    facts = await run_with_session(devices_service.device_facts, device_id)
     if facts is None:
         if origin is HoldSource.AUTOMATED:
-            _record("resume-failed", "上报事实缺失，无法写回墙钟", device_id, level="WARNING")
+            await run_in_threadpool(_record, "resume-failed", "上报事实缺失，无法写回墙钟", device_id, level="WARNING")
         else:
             log_event("WARNING", "power.resume-failed", "上报事实缺失，无法写回墙钟", device_id=device_id)
         raise ApiProblemError(problems.HOLD_FACTS_MISSING, "设备未上报开关机计划，暂时无法恢复常规时间设置")
     real_local = _now_utc().astimezone(timezone(timedelta(minutes=facts.zone_offset_minutes)))
-    outcome = await _clock_write(session, device_id, _wall_text(real_local), rearm=False)
+    outcome = await _clock_write(device_id, _wall_text(real_local), rearm=False)
     if outcome.get("status") != outcomes.OK.value:
         if origin is HoldSource.AUTOMATED:
-            _record("resume-failed", "墙钟写回没成功，hold 保持，下一轮重试", device_id, level="WARNING")
+            await run_in_threadpool(
+                _record, "resume-failed", "墙钟写回没成功，hold 保持，下一轮重试", device_id, level="WARNING"
+            )
         else:
             log_event("WARNING", "power.resume-failed", "墙钟写回没成功，hold 保持，下一轮重试", device_id=device_id)
         raise ApiProblemError(_clock_failure_problem(outcome), _clock_failure_detail(outcome))
-    await _cancel_arming_if_pending(session, device_id, hold, facts.auto_open_time, real_local)
-    devices_crud.clear_hold(session, device_id)
+    await _cancel_arming_if_pending(device_id, hold, facts.auto_open_time, real_local)
+    await run_with_session(devices_crud.clear_hold, device_id)
     if origin is HoldSource.AUTOMATED:
-        _record("resumed", "已恢复常规电源计划", device_id)
+        await run_in_threadpool(_record, "resumed", "已恢复常规电源计划", device_id)
     else:
         log_event("INFO", "power.resumed", "运维手动恢复常规电源计划", device_id=device_id)
     return {
@@ -943,7 +951,6 @@ async def resume(session: Session, device_id: str, *, origin: HoldSource) -> Res
 
 
 async def _cancel_arming_if_pending(
-    session: Session,
     device_id: str,
     hold: dict[str, Any],
     open_at: str,
@@ -962,7 +969,7 @@ async def _cancel_arming_if_pending(
         return  # 恢复时刻已过：断电本来就到点了
     if not manager.is_online(device_id):
         return
-    await _arm_mcu(session, device_id, (real_local + timedelta(seconds=90)).strftime("%H:%M"), open_at)
+    await _arm_mcu(device_id, (real_local + timedelta(seconds=90)).strftime("%H:%M"), open_at)
 
 
 def holds(session: Session) -> list[HoldStatus]:
@@ -1024,8 +1031,7 @@ async def resume_serialized(device_id: str, *, origin: HoldSource) -> ResumeResu
     """
 
     async def job(_context: device_automation.JobContext) -> ResumeResult:
-        with session_scope() as session:
-            return await resume(session, device_id, origin=origin)
+        return await resume(device_id, origin=origin)
 
     try:
         result = await device_automation.run(

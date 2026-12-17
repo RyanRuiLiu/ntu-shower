@@ -10,6 +10,7 @@
 
 import asyncio
 import contextlib
+import time
 from collections.abc import Callable
 from typing import cast
 
@@ -18,7 +19,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.core import protocol, reason_codes
-from app.core.clock import now_rfc3339, rfc3339_ago
+from app.core.clock import now_rfc3339, parse_rfc3339, rfc3339_ago
 from app.core.config import settings
 from app.core.connections import manager
 from app.core.logging import log_event
@@ -110,8 +111,7 @@ async def device_gateway(ws: WebSocket) -> None:
         # 它采集的每一帧都要带采集时刻——越早把服务端时刻交给它，最初那几帧时刻越准。
         await ws.send_text(protocol.envelope(LINK_PING, {"sender_time": now_rfc3339()}))
 
-        with _db_session(ws) as session:
-            devices_service.publish_device_update(session, device_id)
+        await _call(ws, devices_service.publish_device_update, device_id)
         ping_task = asyncio.create_task(_anchor_ping_loop(ws, device_id))
 
         while True:
@@ -166,8 +166,7 @@ async def device_gateway(ws: WebSocket) -> None:
                 await _call(ws, devices_service.record_link_event, device_id, LINK_OFFLINE, "")
             await _call(ws, devices_service.set_device_offline, device_id)
             log_event("INFO", "gateway.device-disconnected", "设备断开", device_id=device_id)
-            with _db_session(ws) as session:
-                devices_service.publish_device_update(session, device_id)
+            await _call(ws, devices_service.publish_device_update, device_id)
 
 
 async def _verify_device_token(ws: WebSocket) -> tuple[bool, str | None]:
@@ -262,7 +261,10 @@ async def _accept_hello(ws: WebSocket, token_device_id: str | None) -> tuple[str
     await _call(ws, ota_crud.mark_installed_upto, device_id, version_code)
     # 设备随 hello 带回的上一次断开原因（0.4.35+）：记进 online 事件的 reason
     last_offline_reason = text_of(hello_payload, "last_offline_reason")
-    old_ws = manager.register(device_id, ws)
+    # 连接边界时刻：与 hello_ack 的 server_time 同一个值，设备以它为锚点采集帧，
+    # 重连后重放的旧帧按它判定（ADR-0029）。
+    connected_at = now_rfc3339()
+    old_ws = manager.register(device_id, ws, connected_at)
     if old_ws is not None:
         # 被顶替的旧连接必须关掉：校园网静默丢包时旧处理协程挂在 receive_text()
         # 上永不返回（TCP 层没有 FIN/RST，ASGI 层不抛 WebSocketDisconnect）。
@@ -290,7 +292,7 @@ async def _accept_hello(ws: WebSocket, token_device_id: str | None) -> tuple[str
             LINK_HELLO_ACK,
             {
                 "trusted": trusted,
-                "server_time": now_rfc3339(),
+                "server_time": connected_at,
                 # 只给设备端消费的键（effective 再按 scope 过滤）：服务端自己的键
                 # 不占设备的解析路径，两条下发的路（这里与 config.update）给的键集要一致。
                 "config": await _call(ws, config_store.device_effective, device_id),
@@ -355,13 +357,10 @@ async def _handle_frame(
         # 回执语义：**收到 ack ⇔ 帧已受理**。派生的失败已在 service 内部止住并照常返回
         # ok：回执让设备删掉发件箱那一行，队列继续流动，失败记入 doors.snapshot-derive-failed。
         # 扣下回执救不回什么——重发同一条帧不会得到不同的结果，漏掉的边沿由下一帧补上。
+        started = time.perf_counter()
         await _call(ws, _process_snapshot_with_caps, device_id, payload)
-        # 帧是后台任务的心跳：门刚被占用、刚被释放，都只能从帧看出来。调度器据此重算这台
-        # 设备每个喷头的"下一个到点"，并把待补的那次分配接上——**不轮询**。
-        sessions_scheduler.on_frame(device_id)
-        # 电源计划：hold 施加的钟跳会清空喷头，这里按施加瞬间记下的"谁在哪个喷头"把名单
-        # 内的人重分配回原喷头。它同步返回，真正的分配在后台任务里跑——帧的处理路径上不能等命令
-        power_service.on_frame(device_id)
+        # 帧处理完成即回执，不等待调度重算（ADR-0029）：帧处理与调度解耦，设备发件箱
+        # 不被后台计算拖住。
         await ws.send_text(
             protocol.envelope(
                 DOOR_SNAPSHOT_ACK,
@@ -369,6 +368,22 @@ async def _handle_frame(
                 reply_to=frame_id,
             )
         )
+        current = _captured_on_current_connection(device_id, captured_at)
+        log_event(
+            "DEBUG" if current else "INFO",
+            "gateway.frame-processed",
+            "门帧已处理" if current else "门帧是重放的旧帧，已受理但不驱动后台动作",
+            device_id=device_id,
+            duration_ms=int((time.perf_counter() - started) * 1000),
+            replay=not current,
+        )
+        if current:
+            # 帧是后台任务的心跳：门刚被占用、刚被释放，都只能从帧看出来。调度器据此重算这台
+            # 设备每个喷头的"下一个到点"，并把待补的那次分配接上——**不轮询**。
+            sessions_scheduler.schedule_on_frame(device_id)
+            # 电源计划：hold 施加的钟跳会清空喷头，这里按施加瞬间记下的"谁在哪个喷头"把名单
+            # 内的人重分配回原喷头。它同步返回，真正的分配在后台任务里跑——帧的处理路径上不能等命令
+            power_service.on_frame(device_id)
     elif mtype == DEVICE_COMMAND_RESULT:
         if not trusted:
             return
@@ -483,6 +498,24 @@ async def _handle_frame(
 #: 刻度；链路判活不在此列，由 uvicorn 的 WS 协议层 ping 承担（默认 20 秒）。
 #: 曾是配置键（运维从未改过，2026-11-17 精简收编为常量）。
 PING_INTERVAL_S = 300
+
+
+def _captured_on_current_connection(device_id: str, captured_at: object) -> bool:
+    """帧是否在当前连接上采集（ADR-0029 的连接边界新鲜度）。
+
+    `captured_at` 早于当前连接 `link.hello_ack` 服务端时刻的帧是重连后重放的旧帧；
+    设备尚未拿到锚点（缺省 `captured_at`）时服务端退回接收时刻，按当前帧处理。
+    """
+    if not isinstance(captured_at, str):
+        return True
+    connected_at = manager.connected_at(device_id)
+    if not connected_at:
+        return True
+    captured = parse_rfc3339(captured_at)
+    connected = parse_rfc3339(connected_at)
+    if captured is None or connected is None:
+        return True
+    return captured >= connected
 
 
 def _process_snapshot_with_caps(session: Session, device_id: str, payload: JsonObject) -> int:

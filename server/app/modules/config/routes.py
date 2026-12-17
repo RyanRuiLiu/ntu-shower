@@ -16,6 +16,7 @@ from app.core.errors import problem_responses
 from app.core.logging import log_event
 from app.core.problems import INVALID_CONFIG, ApiProblemError
 from app.db.deps import get_db
+from app.db.session import run_with_session
 from app.modules.auth.dependencies import caller, device_scope_guard, require_trusted_online_device
 from app.modules.config import notifier, store
 from app.modules.config.schemas import (
@@ -87,10 +88,9 @@ def get_global_config(session: Session = Depends(get_db)) -> GlobalConfigView:
 
 
 @admin_router.put("/config", dependencies=[Security(caller, scopes=["config:write"])], summary="更新全局配置并推送")
-async def put_global_config(req: ConfigUpdateRequest, session: Session = Depends(get_db)) -> GlobalConfigUpdateResult:
+async def put_global_config(req: ConfigUpdateRequest) -> GlobalConfigUpdateResult:
     """更新全局覆盖，并把新的有效配置推送给所有在线设备。"""
-    _before_revision, before = store.get_global_overrides(session)
-    revision, overrides = store.put_global_overrides(session, _validated(req.config))
+    before, revision, overrides = await run_with_session(store.save_global_overrides, _validated(req.config))
     # 服务端的键不下发，所以只有**设备域那部分真的变了**才需要惊动设备：在服务器上运行的
     # 那些改动保存即生效，再推送一条与上次相同的 config.update 对设备只是一次无效传输。
     # 定时器重算与设备推送都由订阅者做（写侧不 import sessions，见 notifier.py 的
@@ -109,7 +109,8 @@ async def put_global_config(req: ConfigUpdateRequest, session: Session = Depends
         changed=len(overrides),
         notified=len(notified),
     )
-    return {"revision": revision, "config": store.global_effective(session), "notified": notified}
+    config = await run_with_session(store.global_effective)
+    return {"revision": revision, "config": config, "notified": notified}
 
 
 @admin_router.get(
@@ -131,18 +132,23 @@ def get_device_config(device_id: str, session: Session = Depends(get_db)) -> Dev
     }
 
 
+def _save_device_config(session: Session, device_id: str, values: ConfigValues) -> tuple[int, ConfigValues]:
+    """在同一个线程内会话里完成设备校验与设备覆盖写入。"""
+    require_trusted_online_device(device_id, session)
+    return store.put_device_overrides(session, device_id, values)
+
+
 @admin_router.put(
     "/devices/{device_id}/config",
     dependencies=[Security(caller, scopes=["config:write"]), Depends(device_scope_guard)],
     summary="设置单台覆盖并推送",
     responses=problem_responses(404, 409),
 )
-async def put_device_config(
-    device_id: str, req: ConfigUpdateRequest, session: Session = Depends(get_db)
-) -> DeviceConfigUpdateResult:
+async def put_device_config(device_id: str, req: ConfigUpdateRequest) -> DeviceConfigUpdateResult:
     """设置设备级覆盖并推送给该设备。"""
-    require_trusted_online_device(device_id, session)
-    revision, overrides = store.put_device_overrides(session, device_id, _validated_device_overrides(req.config))
+    revision, overrides = await run_with_session(
+        _save_device_config, device_id, _validated_device_overrides(req.config)
+    )
     notified = await notifier.notify(revision, [device_id])
     result = notified[0] if notified else ConfigPushNotice(device_id=device_id)
     log_event(
@@ -153,10 +159,11 @@ async def put_device_config(
         revision=revision,
         changed=len(overrides),
     )
+    config = await run_with_session(store.effective, device_id)
     return {
         "device_id": device_id,
         "revision": revision,
-        "config": store.effective(session, device_id),
+        "config": config,
         "notified": result.get("notified", False),
         "applied": result.get("applied", False),
         "reason": result.get("reason", ""),

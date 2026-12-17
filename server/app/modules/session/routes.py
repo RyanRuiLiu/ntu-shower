@@ -22,7 +22,6 @@ from app.core import device_automation, outcomes, problems, reason_codes
 from app.core.config import settings
 from app.core.errors import problem_responses
 from app.core.problems import ApiProblemError
-from app.db.session import session_scope
 from app.modules.auth.dependencies import caller, device_scope_guard
 from app.modules.session import service
 from app.modules.session.schemas import AssignRequest, SettleRequest
@@ -52,9 +51,8 @@ async def assign(device_id: str, req: AssignRequest) -> CommandOutcome:
     """分配喷头。要求 sessions:write 且设备在密钥作用域内。"""
 
     async def job(context: device_automation.JobContext) -> CommandOutcome:
-        with session_scope() as job_session:
-            budget = settings.assign_timeout_s if context.remaining_s is None else context.remaining_s
-            return await service.perform_assign(job_session, device_id, req, timeout_s=budget)
+        budget = settings.assign_timeout_s if context.remaining_s is None else context.remaining_s
+        return await service.perform_assign(device_id, req, timeout_s=budget)
 
     try:
         result = await device_automation.run(
@@ -79,9 +77,8 @@ async def settle(device_id: str, req: SettleRequest) -> CommandOutcome:
     """结算。要求 sessions:write 且设备在密钥作用域内。"""
 
     async def job(context: device_automation.JobContext) -> CommandOutcome:
-        with session_scope() as job_session:
-            budget = settings.settle_timeout_s if context.remaining_s is None else context.remaining_s
-            return await service.perform_settle(job_session, device_id, req, timeout_s=budget)
+        budget = settings.settle_timeout_s if context.remaining_s is None else context.remaining_s
+        return await service.perform_settle(device_id, req, timeout_s=budget)
 
     try:
         result = await device_automation.run(

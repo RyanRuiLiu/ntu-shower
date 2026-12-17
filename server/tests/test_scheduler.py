@@ -12,7 +12,7 @@ import asyncio
 import re
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
@@ -104,6 +104,9 @@ def _clean_scheduler() -> Iterator[None]:
     yield
     scheduler._workers.clear()
     scheduler._attempted.clear()
+    scheduler._dirty_devices.clear()
+    scheduler._running_devices.clear()
+    scheduler._tasks.clear()
     scheduler._running = False
 
 
@@ -164,11 +167,11 @@ def _prepare(
         _seed_session(candidate)
     calls = sent if sent is not None else []
 
-    async def fake_settle(_session: object, device_id: str, req: SettleRequest) -> CommandOutcome:
+    async def fake_settle(device_id: str, req: SettleRequest) -> CommandOutcome:
         calls.append((device_id, "session.settle", {"cert_no": req.cert_no, "password": req.password}))
         return CommandOutcome(status=outcomes.OK.value, reason_code="", terminal_message="", data=None)
 
-    async def fake_assign(_session: object, device_id: str, req: AssignRequest) -> CommandOutcome:
+    async def fake_assign(device_id: str, req: AssignRequest) -> CommandOutcome:
         calls.append(
             (
                 device_id,
@@ -201,10 +204,13 @@ def test_start_and_stop_are_idempotent() -> None:
 
 def test_hooks_do_nothing_before_start() -> None:
     """没启动时不该建 worker、不该碰定时器。"""
-    scheduler.on_frame("dev-1")
-    scheduler.reload()
-    scheduler.reschedule("dev-1")
 
+    async def body() -> None:
+        await scheduler.on_frame("dev-1")
+        await scheduler.reload()
+        await scheduler.reschedule("dev-1")
+
+    asyncio.run(body())
     assert scheduler._workers == {}
 
 
@@ -231,7 +237,7 @@ def test_each_door_gets_exactly_one_timer(monkeypatch: pytest.MonkeyPatch, fresh
             run_started_at="2026-10-05T11:00:00.000Z",
         )
         _prepare(monkeypatch, [paused])
-        scheduler.reschedule("dev-1")
+        await scheduler.reschedule("dev-1")
         handles = scheduler._workers["dev-1"].timers
 
         assert list(handles) == [3]
@@ -249,11 +255,11 @@ def test_timer_is_dropped_when_the_session_ends(monkeypatch: pytest.MonkeyPatch,
     async def body() -> None:
         scheduler.start()
         _prepare(monkeypatch, [WAITING])
-        scheduler.reschedule("dev-1")
+        await scheduler.reschedule("dev-1")
         assert list(scheduler._workers["dev-1"].timers) == [3]
 
         _prepare(monkeypatch, [])  # 会话结束了
-        scheduler.reschedule("dev-1")
+        await scheduler.reschedule("dev-1")
 
         assert scheduler._workers["dev-1"].timers == {}
 
@@ -267,7 +273,7 @@ def test_attempted_session_is_not_scheduled_again(monkeypatch: pytest.MonkeyPatc
         scheduler.start()
         _prepare(monkeypatch, [WAITING])
         scheduler._attempted.add((WAITING.device_id, WAITING.session_id, JOB_RENEW_WAIT))
-        scheduler.reschedule("dev-1")
+        await scheduler.reschedule("dev-1")
 
         assert scheduler._workers["dev-1"].timers == {}
 
@@ -294,6 +300,38 @@ def test_closed_sessions_are_forgotten_without_touching_other_devices(monkeypatc
 # ── 到点 ──
 
 
+def test_frame_schedule_is_coalesced_and_never_blocks_the_caller(
+    fresh_db: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """帧驱动的重算异步执行、按设备合并（ADR-0029）：调用方立即返回，执行期间的帧再跑一轮。"""
+
+    async def body() -> None:
+        scheduler.start()
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        calls: list[str] = []
+
+        async def fake_on_frame(device_id: str) -> None:
+            calls.append(device_id)
+            entered.set()
+            await release.wait()
+
+        monkeypatch.setattr(scheduler, "on_frame", fake_on_frame)
+
+        scheduler.schedule_on_frame("dev-1")
+        scheduler.schedule_on_frame("dev-1")
+        assert calls == []  # 同步返回，不等重算跑起来
+        await entered.wait()
+        assert calls == ["dev-1"]
+
+        scheduler.schedule_on_frame("dev-1")  # 执行期间又到一帧：置脏，本轮结束后再跑
+        release.set()
+        await _wait_until(lambda: calls == ["dev-1", "dev-1"])
+        await _settle_tasks()
+
+    asyncio.run(body())
+
+
 def test_fire_skips_when_recheck_fails(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
     """到点只说明该看一眼了；现态变了就放弃，而且**不告警**。"""
 
@@ -301,6 +339,7 @@ def test_fire_skips_when_recheck_fails(monkeypatch: pytest.MonkeyPatch, fresh_db
         scheduler.start()
         _prepare(monkeypatch, [])  # 会话没了
         scheduler._fire("dev-1", WAITING, scheduler.Trigger(JOB_RENEW_WAIT, delay_s=0.0, threshold_s=270))
+        await _settle_tasks()
 
         assert _queued("dev-1") == 0
 
@@ -310,11 +349,11 @@ def test_fire_skips_when_recheck_fails(monkeypatch: pytest.MonkeyPatch, fresh_db
 def test_fire_enqueues_a_settle(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
     async def body() -> None:
         scheduler.start()
-        _prepare(monkeypatch, [WAITING])
+        calls = _prepare(monkeypatch, [WAITING])
         scheduler._fire("dev-1", WAITING, scheduler.Trigger(JOB_RENEW_WAIT, delay_s=0.0, threshold_s=270))
+        await _wait_until(lambda: len(calls) == 1)
 
-        assert _queued("dev-1") == 1
-        assert 3 in scheduler._workers["dev-1"].busy
+        assert calls == [("dev-1", "session.settle", {"cert_no": "9999999001", "password": "000000"})]
 
     asyncio.run(body())
 
@@ -390,7 +429,7 @@ def test_a_rejected_settle_is_recorded_with_its_reason(monkeypatch: pytest.Monke
     async def body() -> None:
         _prepare(monkeypatch, [WAITING])
 
-        async def reject(_session: object, _device_id: str, _req: object) -> object:
+        async def reject(_device_id: str, _req: object) -> object:
             raise ApiProblemError(problems.NO_OCCUPIED_DOOR, "已经没有占用中的喷头了")
 
         monkeypatch.setattr(scheduler.sessions_service, "perform_settle", reject)
@@ -567,9 +606,32 @@ def _open_of(device_id: str) -> list:
     return scheduler._open_intents(_history_rows(device_id))
 
 
-def _flush(device_id: str = "dev-1") -> None:
+async def _flush(device_id: str = "dev-1") -> None:
     """按生产的帧路径推一次意图：派生 → [_flush_intents]。"""
-    scheduler._flush_intents(device_id, _open_of(device_id), utcnow())
+    await scheduler._flush_intents(device_id, _open_of(device_id), utcnow())
+
+
+async def _settle_tasks() -> None:
+    """等调度器入口起的后台任务全部跑完（`_fire` 等不再直接占着调用栈）。"""
+    while scheduler._tasks:
+        await asyncio.gather(*list(scheduler._tasks))
+        await asyncio.sleep(0)  # 让完成回调跑一次、把已结束的任务摘出 _tasks
+
+
+async def _wait_until(predicate: Callable[[], bool], timeout_s: float = 5.0) -> None:
+    """在事件循环内让出执行权，直到条件成立（不用固定时长等待）。"""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout_s
+    while not predicate():
+        if loop.time() > deadline:
+            msg = "条件未在限时内成立"
+            raise AssertionError(msg)
+        await asyncio.sleep(0)
+
+
+def _assign_waiting_recorded() -> bool:
+    with session_scope() as session:
+        return any(row["outcome"] == "assign-waiting" for row in audit_repository.list_job_runs(session))
 
 
 def _arm(monkeypatch: pytest.MonkeyPatch, seconds_ago: float = 0.0) -> None:
@@ -589,10 +651,18 @@ def test_open_intent_is_handed_to_the_domain_layer(monkeypatch: pytest.MonkeyPat
 
     async def body() -> None:
         _arm(monkeypatch)
-        _flush()
+        calls: list[tuple[str, str]] = []
+
+        async def slow_assign(device_id: str, _req: AssignRequest) -> CommandOutcome:
+            calls.append((device_id, "session.assign"))
+            await asyncio.Event().wait()
+            return CommandOutcome(status=outcomes.OK.value, reason_code="", terminal_message="", data=None)
+
+        monkeypatch.setattr(scheduler.sessions_service, "perform_assign", slow_assign)
+        await _flush()
+        await _wait_until(lambda: len(calls) == 1)
 
         assert len(_open_of("dev-1")) == 1
-        assert _queued("dev-1") == 1
 
     asyncio.run(body())
 
@@ -607,16 +677,16 @@ def test_a_wait_rejection_keeps_the_intent_open(monkeypatch: pytest.MonkeyPatch,
     async def body() -> None:
         _arm(monkeypatch)
 
-        async def reject(_session: object, _device_id: str, _req: object) -> object:
+        async def reject(_device_id: str, _req: object) -> object:
             raise ApiProblemError(problems.DOOR_NOT_FREE, "还被占着")
 
         monkeypatch.setattr(scheduler.sessions_service, "perform_assign", reject)
         await scheduler._perform_assign(_assign_job(3))
         assert len(_open_of("dev-1")) == 1
 
-        _flush()
-
-        assert _queued("dev-1") == 1
+        await _flush()
+        await _wait_until(_assign_waiting_recorded)
+        assert len(_open_of("dev-1")) == 1
 
     asyncio.run(body())
 
@@ -630,7 +700,7 @@ def test_any_other_rejection_closes_the_intent(monkeypatch: pytest.MonkeyPatch, 
     async def body() -> None:
         _arm(monkeypatch)
 
-        async def reject(_session: object, _device_id: str, _req: object) -> object:
+        async def reject(_device_id: str, _req: object) -> object:
             raise ApiProblemError(problems.DEVICE_OFFLINE, "设备离线")
 
         monkeypatch.setattr(scheduler.sessions_service, "perform_assign", reject)
@@ -649,10 +719,20 @@ def test_the_intent_fires_once_per_submission(monkeypatch: pytest.MonkeyPatch, f
 
     async def body() -> None:
         _arm(monkeypatch)
-        _flush()
-        _flush()
+        calls: list[str] = []
 
-        assert _queued("dev-1") == 1
+        async def slow_assign(device_id: str, _req: AssignRequest) -> CommandOutcome:
+            calls.append(device_id)
+            await asyncio.Event().wait()
+            return CommandOutcome(status=outcomes.OK.value, reason_code="", terminal_message="", data=None)
+
+        monkeypatch.setattr(scheduler.sessions_service, "perform_assign", slow_assign)
+        await _flush()
+        await _wait_until(lambda: len(calls) == 1)
+        await _flush()
+        await _let_the_loop_run()
+
+        assert len(calls) == 1
         assert len(_open_of("dev-1")) == 1
 
     asyncio.run(body())
@@ -667,7 +747,7 @@ def test_the_intent_expires_without_any_frame(monkeypatch: pytest.MonkeyPatch, f
 
     async def body() -> None:
         _arm(monkeypatch, seconds_ago=scheduler.ASSIGN_PENDING_TIMEOUT_S + 1.0)
-        _flush()
+        await _flush()
 
         assert _queued("dev-1") == 0
         with session_scope() as session:
@@ -687,7 +767,7 @@ def test_attempted_keys_are_derived_from_the_audit_window(monkeypatch: pytest.Mo
         attempted = scheduler._attempted_keys(_history_rows("dev-1"))
         assert ("dev-1", WAITING.session_id, JOB_RENEW_WAIT) in attempted
 
-        scheduler.reschedule("dev-1")
+        await scheduler.reschedule("dev-1")
 
         assert scheduler._workers["dev-1"].timers == {}
 
@@ -761,11 +841,15 @@ def test_reload_reschedules_every_known_device(monkeypatch: pytest.MonkeyPatch) 
         scheduler.start()
         _prepare(monkeypatch, [WAITING])
         seen: list[str] = []
-        monkeypatch.setattr(scheduler, "reschedule", seen.append)
+
+        async def record(device_id: str) -> None:
+            seen.append(device_id)
+
+        monkeypatch.setattr(scheduler, "reschedule", record)
         scheduler._worker("dev-1")
         scheduler._worker("dev-2")
 
-        scheduler.reload()
+        await scheduler.reload()
 
         assert sorted(seen) == ["dev-1", "dev-2"]
 
@@ -778,7 +862,7 @@ def test_stop_clears_timers_and_scheduler_state(monkeypatch: pytest.MonkeyPatch,
     async def body() -> None:
         scheduler.start()
         _prepare(monkeypatch, [WAITING])
-        scheduler.reschedule("dev-1")
+        await scheduler.reschedule("dev-1")
         scheduler._enqueue_settle(WAITING, JOB_RENEW_WAIT, THRESHOLDS[JOB_RENEW_WAIT])
         worker = scheduler._workers["dev-1"]
         assert worker.timers
@@ -916,7 +1000,7 @@ def test_a_frame_ends_in_a_settle_then_an_assign(
     """
     calls: list[tuple[str, JsonObject]] = []
 
-    async def fake_send(_session: object, _device_id: str, action: str, params: JsonObject, **_kw: object) -> object:
+    async def fake_send(_device_id: str, action: str, params: JsonObject, **_kw: object) -> object:
         calls.append((action, params))
         return {"status": outcomes.OK.value, "reason_code": "", "terminal_message": "", "data": None}
 
@@ -929,8 +1013,8 @@ def test_a_frame_ends_in_a_settle_then_an_assign(
     async def body() -> None:
         session_id = _read_snapshots("dev-1")[0].session_id
         scheduler.start()
-        scheduler.on_frame("dev-1")  # 网关的挂钩点
-        await _let_the_loop_run()
+        await scheduler.on_frame("dev-1")  # 网关的挂钩点
+        await _wait_until(lambda: len(calls) == 1 and len(_open_of("dev-1")) == 1)
 
         # 结算发出去了，意图（settled 行）落库、等门空的那一帧补分配
         assert [action for action, _params in calls] == ["session.settle"]
@@ -940,8 +1024,8 @@ def test_a_frame_ends_in_a_settle_then_an_assign(
 
         # 门被释放的那一帧：会话收尾，意图接上补分配
         door_link.feed("dev-1", _frame(captured_at=_ago(3000)))
-        scheduler.on_frame("dev-1")
-        await _let_the_loop_run()
+        await scheduler.on_frame("dev-1")
+        await _wait_until(lambda: len(calls) == 2 and _open_of("dev-1") == [])
 
         assert [action for action, _params in calls] == ["session.settle", "session.assign"]
         assert calls[1][1] == {"door_no": 3, "cert_no": "9999999001", "password": "000000"}
@@ -958,7 +1042,7 @@ def test_the_same_session_is_settled_only_once(
     """单次执行：帧再来几次也不会为同一个会话再下一单。"""
     calls: list[tuple[str, JsonObject]] = []
 
-    async def fake_send(_session: object, _device_id: str, action: str, params: JsonObject, **_kw: object) -> object:
+    async def fake_send(_device_id: str, action: str, params: JsonObject, **_kw: object) -> object:
         calls.append((action, params))
         return {"status": outcomes.OK.value, "reason_code": "", "terminal_message": "", "data": None}
 
@@ -969,8 +1053,8 @@ def test_the_same_session_is_settled_only_once(
     async def body() -> None:
         scheduler.start()
         for _ in range(3):
-            scheduler.on_frame("dev-1")
-            await _let_the_loop_run()
+            await scheduler.on_frame("dev-1")
+            await _wait_until(lambda: len(calls) == 1)
 
         assert [action for action, _params in calls] == ["session.settle"]
 
@@ -988,7 +1072,7 @@ def test_auto_settle_only_settles_and_never_reassigns(
     """
     calls: list[tuple[str, JsonObject]] = []
 
-    async def fake_send(_session: object, _device_id: str, action: str, params: JsonObject, **_kw: object) -> object:
+    async def fake_send(_device_id: str, action: str, params: JsonObject, **_kw: object) -> object:
         calls.append((action, params))
         return {"status": outcomes.OK.value, "reason_code": "", "terminal_message": "", "data": None}
 
@@ -1000,8 +1084,8 @@ def test_auto_settle_only_settles_and_never_reassigns(
 
     async def body() -> None:
         scheduler.start()
-        scheduler.on_frame("dev-1")
-        await _let_the_loop_run()
+        await scheduler.on_frame("dev-1")
+        await _wait_until(lambda: len(calls) == 1)
 
         assert [action for action, _params in calls] == ["session.settle"]
         assert _open_of("dev-1") == []
@@ -1021,7 +1105,7 @@ def test_a_student_outside_the_roster_is_never_touched(
     """
     calls: list[tuple[str, JsonObject]] = []
 
-    async def fake_send(_session: object, _device_id: str, action: str, params: JsonObject, **_kw: object) -> object:
+    async def fake_send(_device_id: str, action: str, params: JsonObject, **_kw: object) -> object:
         calls.append((action, params))
         return {"status": outcomes.OK.value, "reason_code": "", "terminal_message": "", "data": None}
 
@@ -1031,7 +1115,7 @@ def test_a_student_outside_the_roster_is_never_touched(
 
     async def body() -> None:
         scheduler.start()
-        scheduler.on_frame("dev-1")
+        await scheduler.on_frame("dev-1")
 
         assert calls == []
         assert scheduler._workers["dev-1"].timers == {}

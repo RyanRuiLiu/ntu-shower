@@ -49,6 +49,7 @@ from app.core.protocol import as_int
 from app.core.tokens import extract_bearer, hash_token
 from app.db.base import utcnow
 from app.db.deps import get_db
+from app.db.session import run_with_session
 from app.modules.auth.dependencies import caller, device_scope_filter, device_scope_guard, optional_caller
 from app.modules.auth.permissions import allowed_actions
 from app.modules.device import crud, schemas, service
@@ -253,7 +254,6 @@ async def get_live_device_log(
     device_id: str,
     kind: DeviceLogKind = DeviceLogKind.DEVICE,
     lines: int = Query(default=200, ge=1, le=500),
-    session: Session = Depends(get_db),
 ) -> schemas.DeviceLogLiveView:
     """从设备现读日志尾部；设备离线时返回 409，调用方转而展示最近一次上送内容。
 
@@ -261,7 +261,6 @@ async def get_live_device_log(
     发起过安装后才会出现；调用方据此提示「设备上暂无该日志」。
     """
     outcome = await device_action(
-        session,
         device_id,
         actions.DEVICE_LOG_TAIL,
         {"kind": kind, "lines": lines},
@@ -306,7 +305,7 @@ def patch_device_order(req: DeviceOrderRequest, session: Session = Depends(get_d
 
 
 @device_router.patch("/{device_id}", summary="改设备档案（改名/信任/停用）")
-async def patch_device(device_id: str, req: DevicePatchRequest, session: Session = Depends(get_db)) -> DeviceRecord:
+async def patch_device(device_id: str, req: DevicePatchRequest) -> DeviceRecord:
     """修改设备档案：改名、改信任位，仅修改请求中出现的字段。
 
     修改完成后发布一条 `device.update`（精简载荷）：其它已打开的页面依赖它更新
@@ -318,17 +317,17 @@ async def patch_device(device_id: str, req: DevicePatchRequest, session: Session
     握手，startup 全貌帧随之补上。
     """
     if req.name is not None:
-        service.rename_device(session, device_id, req.name)
+        await run_with_session(service.rename_device, device_id, req.name)
     if req.trusted is not None:
-        service.set_trusted(session, device_id, req.trusted)
+        await run_with_session(service.set_trusted, device_id, req.trusted)
         await manager.disconnect(device_id)
     if req.retired is not None:
-        service.set_retired(session, device_id, req.retired)
+        await run_with_session(service.set_retired, device_id, req.retired)
         # 在线设备的业务帧不会因这个位自动停下，断开让它按重连退避回来——
         # 那时握手即被拒（已停用），数据流就此停止。
         await manager.disconnect(device_id)
-    record = _require_device(session, device_id)
-    service.publish_device_update(session, device_id)
+    record = await run_with_session(_require_device, device_id)
+    await run_with_session(service.publish_device_update, device_id)
     return record
 
 
@@ -336,21 +335,19 @@ async def patch_device(device_id: str, req: DevicePatchRequest, session: Session
 
 
 @device_router.post("/{device_id}/exec", summary="远程执行 shell 命令")
-async def exec_command(device_id: str, req: DeviceExecRequest, session: Session = Depends(get_db)) -> CommandOutcome:
+async def exec_command(device_id: str, req: DeviceExecRequest) -> CommandOutcome:
     """远程调试：在设备上以 root 执行 shell 命令并取回输出（审计留痕）。"""
-    return await device_action(
-        session, device_id, actions.DEVICE_EXEC, {"command": req.command}, DEVICE_ACTION_TIMEOUT_S
-    )
+    return await device_action(device_id, actions.DEVICE_EXEC, {"command": req.command}, DEVICE_ACTION_TIMEOUT_S)
 
 
 @device_router.post("/{device_id}/capture", summary="抓取设备屏幕")
-async def capture_screen(device_id: str, session: Session = Depends(get_db)) -> CommandOutcome:
+async def capture_screen(device_id: str) -> CommandOutcome:
     """抓取设备全屏画面，结果在 data.image_base64（JPEG，NO_WRAP）。
 
     设备端采用 screenrecord 加 MediaCodec 解码首帧：本机 framebuffer 与
     screencap 均取不到画面（硬件合成器直出）。
     """
-    return await device_action(session, device_id, actions.SCREEN_CAPTURE, {}, DEVICE_ACTION_TIMEOUT_S)
+    return await device_action(device_id, actions.SCREEN_CAPTURE, {}, DEVICE_ACTION_TIMEOUT_S)
 
 
 @router.post(
@@ -359,43 +356,41 @@ async def capture_screen(device_id: str, session: Session = Depends(get_db)) -> 
     summary="摄像头拍照",
     responses=problem_responses(401, 403, 404, 409),
 )
-async def photo(device_id: str, session: Session = Depends(get_db)) -> CommandOutcome:
+async def photo(device_id: str) -> CommandOutcome:
     """摄像头拍照。要求 devices:photo 且设备在密钥作用域内。
 
     挂在设备域：拍照是设备能力，与它操作的是哪场会话无关；屏幕抓取（/capture）
     与摄像头拍照（/photo）在这里并列。
     """
-    outcome = await device_action(session, device_id, actions.CAMERA_CAPTURE, {}, settings.photo_timeout_s)
+    outcome = await device_action(device_id, actions.CAMERA_CAPTURE, {}, settings.photo_timeout_s)
     return reject_overloaded(outcome)
 
 
 @device_router.post("/{device_id}/restart-app", summary="重启应用进程")
-async def restart_app(device_id: str, session: Session = Depends(get_db)) -> CommandOutcome:
+async def restart_app(device_id: str) -> CommandOutcome:
     """重启 NTU Shower 进程（不重启整机，亦不重启浴室 App）。"""
-    return await device_action(session, device_id, actions.APP_RESTART, {}, DEVICE_ACTION_TIMEOUT_S)
+    return await device_action(device_id, actions.APP_RESTART, {}, DEVICE_ACTION_TIMEOUT_S)
 
 
 @device_router.post("/{device_id}/clock-set", summary="设置设备时钟")
-async def set_clock(device_id: str, req: DeviceClockSetRequest, session: Session = Depends(get_db)) -> CommandOutcome:
+async def set_clock(device_id: str, req: DeviceClockSetRequest) -> CommandOutcome:
     """设置设备系统时钟（datetime 为设备本地墙钟时间）。浴室 App 的每日开关机计划依赖它。"""
-    _reject_power_rewrite_during_hold(session, device_id)
-    return await device_action(
-        session, device_id, actions.CLOCK_SET, {"datetime": req.datetime}, DEVICE_ACTION_TIMEOUT_S
-    )
+    await run_with_session(_reject_power_rewrite_during_hold, device_id)
+    return await device_action(device_id, actions.CLOCK_SET, {"datetime": req.datetime}, DEVICE_ACTION_TIMEOUT_S)
 
 
 @device_router.post("/{device_id}/restart-bath", summary="重启浴室 App")
-async def restart_bath_app(device_id: str, session: Session = Depends(get_db)) -> CommandOutcome:
+async def restart_bath_app(device_id: str) -> CommandOutcome:
     """重启浴室 App：先强制停止再冷启动。仅用于排障；延长服务流程已改用 power.schedule。"""
-    _reject_power_rewrite_during_hold(session, device_id)
-    return await device_action(session, device_id, actions.BATH_RESTART, {}, DEVICE_ACTION_TIMEOUT_S)
+    await run_with_session(_reject_power_rewrite_during_hold, device_id)
+    return await device_action(device_id, actions.BATH_RESTART, {}, DEVICE_ACTION_TIMEOUT_S)
 
 
 @device_router.post("/{device_id}/reboot", summary="重启整机")
-async def reboot_device(device_id: str, session: Session = Depends(get_db)) -> CommandOutcome:
+async def reboot_device(device_id: str) -> CommandOutcome:
     """重启整机。设备重启后 agent 重新接入，会话与喷头现态由重连后的全貌帧重建。"""
-    _reject_power_rewrite_during_hold(session, device_id)
-    return await device_action(session, device_id, actions.DEVICE_REBOOT, {}, DEVICE_ACTION_TIMEOUT_S)
+    await run_with_session(_reject_power_rewrite_during_hold, device_id)
+    return await device_action(device_id, actions.DEVICE_REBOOT, {}, DEVICE_ACTION_TIMEOUT_S)
 
 
 # ── 设备界面 ──
@@ -404,16 +399,16 @@ async def reboot_device(device_id: str, session: Session = Depends(get_db)) -> C
 
 
 @device_router.post("/{device_id}/ui-dump", summary="导出界面节点树")
-async def dump_ui_tree(device_id: str, session: Session = Depends(get_db)) -> CommandOutcome:
+async def dump_ui_tree(device_id: str) -> CommandOutcome:
     """导出设备当前界面的节点树，结果在 data.xml。
 
     格式与 uiautomator dump 一致；节点上限由设备端固定（CommandScheduler.UI_DUMP_MAX_NODES）。
     """
-    return await device_action(session, device_id, actions.UI_DUMP, {}, _ui_timeout_s())
+    return await device_action(device_id, actions.UI_DUMP, {}, _ui_timeout_s())
 
 
 @device_router.post("/{device_id}/ui-touch", summary="按坐标点击或滑动")
-async def touch(device_id: str, req: DeviceUiTouchRequest, session: Session = Depends(get_db)) -> CommandOutcome:
+async def touch(device_id: str, req: DeviceUiTouchRequest) -> CommandOutcome:
     """按屏幕坐标点击或滑动：未提供 to_x/to_y 时为点击，提供时为滑动。
 
     定位先经 dump 读取节点树、由 bounds 求中心点，不使用遍历序号。
@@ -424,20 +419,19 @@ async def touch(device_id: str, req: DeviceUiTouchRequest, session: Session = De
         params["to_y"] = req.to_y
     if req.duration_ms is not None:
         params["duration_ms"] = req.duration_ms
-    return await device_action(session, device_id, actions.UI_TOUCH, params, _ui_timeout_s())
+    return await device_action(device_id, actions.UI_TOUCH, params, _ui_timeout_s())
 
 
 @device_router.post("/{device_id}/ui-key", summary="发送系统按键")
-async def send_key(device_id: str, req: DeviceUiKeyRequest, session: Session = Depends(get_db)) -> CommandOutcome:
+async def send_key(device_id: str, req: DeviceUiKeyRequest) -> CommandOutcome:
     """发送系统按键（闭集，路由层以 422 拒绝非法值）。"""
-    return await device_action(session, device_id, actions.UI_KEY, {"key": req.key}, _ui_timeout_s())
+    return await device_action(device_id, actions.UI_KEY, {"key": req.key}, _ui_timeout_s())
 
 
 @device_router.post("/{device_id}/ui-input", summary="注入文本")
-async def input_text(device_id: str, req: DeviceUiTextRequest, session: Session = Depends(get_db)) -> CommandOutcome:
+async def input_text(device_id: str, req: DeviceUiTextRequest) -> CommandOutcome:
     """向当前焦点控件输入文本；channel 在两条并列通路中显式选择。"""
     return await device_action(
-        session,
         device_id,
         actions.UI_INPUT,
         {"text": req.text, "channel": req.channel},

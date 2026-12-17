@@ -30,8 +30,7 @@ from app.core.logging import log_event
 from app.core.message_types import BRIDGE_CLOSE, BRIDGE_OPEN
 from app.core.problems import DEVICE_OFFLINE, ApiProblemError
 from app.db.base import utcnow
-from app.db.deps import get_db
-from app.db.session import session_scope
+from app.db.session import run_with_session
 from app.modules.auth.dependencies import caller, device_scope_guard, require_trusted_online_device
 from app.modules.bridge.manager import (
     BRIDGE_BUFFER_SIZE,
@@ -62,6 +61,23 @@ SESSION_END_ACTION = "bridge.session_end"
 def _bridge_audit_id() -> str:
     """桥审计行的 command_id 构造点（一条桥的生命周期事件共用同一前缀）。"""
     return f"bridge-{uuid.uuid4()}"
+
+
+def _audit_start(session: Session, audit_id: str, device_id: str, action: str) -> None:
+    command_audit.insert_command(session, audit_id, device_id, action, utcnow())
+
+
+def _audit_end(session: Session, audit_id: str, status: str, reason_code: str, message: str) -> None:
+    command_audit.finish(session, audit_id, CommandStatus(status), reason_code, message, utcnow())
+
+
+def _audit_session_end(session: Session, audit_id: str, device_id: str, reason: str) -> None:
+    command_audit.insert_command(session, audit_id, device_id, SESSION_END_ACTION, utcnow())
+    command_audit.finish(session, audit_id, CommandStatus(outcomes.OK.value), "", reason, utcnow())
+
+
+def _require_trusted(session: Session, device_id: str) -> None:
+    require_trusted_online_device(device_id, session)
 
 
 #: 桥的绝对寿命与配对超时（秒）。曾是配置键（运维从未改过，2026-11-17 精简
@@ -162,9 +178,7 @@ async def device_bridge(ws: WebSocket, device_id: str) -> None:
         if bridge.device_ws is ws:
             await bridge.recycle(reason)
             audit_id = _bridge_audit_id()
-            with session_scope() as session:
-                command_audit.insert_command(session, audit_id, device_id, SESSION_END_ACTION, utcnow())
-                command_audit.finish(session, audit_id, CommandStatus(outcomes.OK.value), "", reason, utcnow())
+            await run_with_session(_audit_session_end, audit_id, device_id, reason)
 
 
 async def _pump_tcp_to_ws(bridge: AdbBridge, reader: asyncio.StreamReader) -> None:
@@ -215,7 +229,7 @@ async def _serve_client(bridge: AdbBridge, reader: asyncio.StreamReader, writer:
 
 
 @admin_router.post("/devices/{device_id}/bridge/open", summary="打开调试桥")
-async def adb_open(device_id: str, session: Session = Depends(get_db)) -> BridgeOpenResult:
+async def adb_open(device_id: str) -> BridgeOpenResult:
     """打开设备的 ADB 桥：下发 bridge.open 并绑定本机回环 TCP 监听。
 
     整个过程持锁：建立过程有 start_server 与退避重试两处让出事件循环的机会，
@@ -224,7 +238,7 @@ async def adb_open(device_id: str, session: Session = Depends(get_db)) -> Bridge
     刚下发、配对超时前），此时新建会话必然因端口已被自身绑定而失败。
     「设备是否连入」由 bridge/status 的 device_connected 回答。
     """
-    require_trusted_online_device(device_id, session)
+    await run_with_session(_require_trusted, device_id)
     async with registry.op_lock:
         existing = registry.get(device_id)
         if existing is not None:
@@ -238,20 +252,19 @@ async def adb_open(device_id: str, session: Session = Depends(get_db)) -> Bridge
         loop = asyncio.get_running_loop()
         generation, port, nonce = registry.open_session(device_id, loop.time())
         audit_id = _bridge_audit_id()
-        command_audit.insert_command(session, audit_id, device_id, actions.BRIDGE_OPEN, utcnow())
+        await run_with_session(_audit_start, audit_id, device_id, actions.BRIDGE_OPEN)
         sent = await manager.send_to(
             device_id,
             protocol.envelope(BRIDGE_OPEN, {"device_id": device_id, "nonce": nonce}),
         )
         if not sent:
             registry.pending.pop(device_id, None)
-            command_audit.finish(
-                session,
+            await run_with_session(
+                _audit_end,
                 audit_id,
-                CommandStatus(outcomes.TIMEOUT.value),
+                outcomes.TIMEOUT.value,
                 reason_codes.DEVICE_OFFLINE.code,
                 reason_codes.DEVICE_OFFLINE.message,
-                utcnow(),
             )
             raise ApiProblemError(DEVICE_OFFLINE, f"设备 {device_id} 没有活跃连接")
 
@@ -260,18 +273,15 @@ async def adb_open(device_id: str, session: Session = Depends(get_db)) -> Bridge
             bridge = await AdbBridge.open(device_id, generation, port, _serve_client)
         except ApiProblemError as exc:
             registry.pending.pop(device_id, None)
-            command_audit.finish(
-                session,
+            await run_with_session(
+                _audit_end,
                 audit_id,
-                CommandStatus(outcomes.FAILED.value),
+                outcomes.FAILED.value,
                 reason_codes.PORT_BIND_FAILED.code,
                 str(exc),
-                utcnow(),
             )
             raise
-        command_audit.finish(
-            session, audit_id, CommandStatus(outcomes.OK.value), "", f"port {port} gen {generation}", utcnow()
-        )
+        await run_with_session(_audit_end, audit_id, outcomes.OK.value, "", f"port {port} gen {generation}")
         log_event(
             "INFO",
             "bridge.opened",
@@ -285,17 +295,17 @@ async def adb_open(device_id: str, session: Session = Depends(get_db)) -> Bridge
 
 
 @admin_router.post("/devices/{device_id}/bridge/close", summary="关闭调试桥")
-async def adb_close(device_id: str, session: Session = Depends(get_db)) -> BridgeCloseResult:
+async def adb_close(device_id: str) -> BridgeCloseResult:
     """关闭桥：回收监听与流，并让设备停掉 adbd。与开桥共用同一把锁，理由见 adb_open。"""
     async with registry.op_lock:
         bridge = registry.get(device_id)
         audit_id = _bridge_audit_id()
-        command_audit.insert_command(session, audit_id, device_id, actions.BRIDGE_CLOSE, utcnow())
+        await run_with_session(_audit_start, audit_id, device_id, actions.BRIDGE_CLOSE)
         if bridge is None:
-            command_audit.finish(session, audit_id, CommandStatus(outcomes.OK.value), "", "already closed", utcnow())
+            await run_with_session(_audit_end, audit_id, outcomes.OK.value, "", "already closed")
             return {"device_id": device_id, "closed": False}
         await bridge.recycle("requested")
-        command_audit.finish(session, audit_id, CommandStatus(outcomes.OK.value), "", "", utcnow())
+        await run_with_session(_audit_end, audit_id, outcomes.OK.value, "", "")
         # 通知设备停 adbd 的返回值不看：本地已收干净，设备没收到也只是它的 adbd
         # 多开一会儿，下次开桥会重新下发；为一个不影响本地状态的通知改关桥成败
         # 只会让"关没关掉"变成两个问题。

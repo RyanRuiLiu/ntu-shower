@@ -2,6 +2,7 @@
 
 import asyncio
 import socket
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -15,8 +16,10 @@ from tests import device_link
 from app.core.config import settings
 from app.core.connections import manager
 from app.core.problems import PORT_UNAVAILABLE, ApiProblemError
+from app.db.session import session_scope
 from app.modules.bridge.manager import MAX_PORTS, PENDING_MAX, AdbBridge, registry
 from app.modules.bridge.routes import _append
+from app.persistence.audit import list_commands
 
 DEVICE_ID = "dev-adb-1"
 
@@ -26,6 +29,20 @@ def _register_online(monkeypatch: pytest.MonkeyPatch, device_id: str = DEVICE_ID
     fake = device_link.FakeGatewayWS()
     monkeypatch.setattr(manager, "_connections", {device_id: fake})
     return fake
+
+
+def _wait_for_session_end_audit(device_id: str, timeout_s: float = 2.0) -> None:
+    """等待端点协程写完 bridge.session_end 审计行（有界条件等待）。
+
+    TestClient 退出 websocket 上下文时立即取消端点协程，收尾须在退出前完成。
+    """
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        with session_scope() as session:
+            actions = {row["action"] for row in list_commands(session, device_id, limit=200)}
+        if "bridge.session_end" in actions:
+            return
+        time.sleep(0.001)
 
 
 @contextmanager
@@ -100,7 +117,11 @@ def test_bridge_lifecycle_with_nonce_and_tcp_roundtrip(
         # TCP 客户端断开只释放流，桥保持
         assert client.get(f"/api/v1/devices/{DEVICE_ID}/bridge", headers=admin_headers).json()["open"] is True
 
-    # 设备 WS 断开 → 整桥回收（含监听套接字），再开桥不撞端口
+        # 设备 WS 断开 → 整桥回收（含监听套接字）并写审计；在退出上下文前等收尾完成
+        device_ws.close()
+        _wait_for_session_end_audit(DEVICE_ID)
+
+    # 再开桥不撞端口
     reopened = client.post(f"/api/v1/devices/{DEVICE_ID}/bridge/open", headers=admin_headers)
     assert reopened.status_code == 200
     assert reopened.json()["already_open"] is False

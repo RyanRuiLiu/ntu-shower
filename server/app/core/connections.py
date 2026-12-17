@@ -20,8 +20,11 @@ class ConnectionManager:
         #: 每条连接的身份代数：同一设备重连即递增。推送方据此认出"这是新连接"，
         #: 不必等下一次内容变化或保活周期——刚握手的设备应当立刻拿到现态。
         self._generations: dict[str, int] = {}
+        #: 当前连接 `link.hello_ack` 里的服务端时刻（RFC 3339）：重连后重放的旧帧
+        #: 按它判定（ADR-0029 的连接边界新鲜度）。
+        self._connected_at: dict[str, str] = {}
 
-    def register(self, device_id: str, ws: WebSocket) -> WebSocket | None:
+    def register(self, device_id: str, ws: WebSocket, connected_at: str = "") -> WebSocket | None:
         """注册连接，返回被顶替的旧连接（如有）。
 
         调用方（网关握手）拿到旧连接后必须关闭它：校园网静默丢包时旧连接在 TCP
@@ -31,6 +34,7 @@ class ConnectionManager:
         old_ws = self._connections.get(device_id)
         self._connections[device_id] = ws
         self._generations[device_id] = self._generations.get(device_id, 0) + 1
+        self._connected_at[device_id] = connected_at
         return old_ws
 
     def generation_of(self, device_id: str) -> int:
@@ -40,6 +44,10 @@ class ConnectionManager:
         `_connections` 时（测试替身）拿到的也是 0——同一替身不会被误认成新连接。
         """
         return self._generations.get(device_id, 0)
+
+    def connected_at(self, device_id: str) -> str:
+        """当前连接 `link.hello_ack` 的服务端时刻；没有连接或未记录时为空串。"""
+        return self._connected_at.get(device_id, "")
 
     def unregister(self, device_id: str, ws: WebSocket) -> bool:
         """注销连接，返回**它是否确实是当前那条**。
@@ -53,6 +61,7 @@ class ConnectionManager:
         if self._connections.get(device_id) is ws:
             del self._connections[device_id]
             self._generations.pop(device_id, None)
+            self._connected_at.pop(device_id, None)
             return True
         return False
 

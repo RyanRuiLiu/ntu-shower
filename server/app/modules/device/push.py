@@ -8,7 +8,7 @@
 import asyncio
 from collections.abc import Sequence
 
-from app.db.session import session_scope
+from app.db.session import run_with_session
 from app.modules.config import store as config_store
 from app.modules.config.schemas import ConfigPushNotice
 from app.modules.device import commands as device_actions
@@ -24,8 +24,7 @@ async def on_config_change(revision: int, device_ids: Sequence[str]) -> list[Con
         return []
 
     async def _push(device_id: str) -> ConfigPushNotice:
-        with session_scope() as session:
-            values = config_store.device_effective(session, device_id)
+        values = await run_with_session(config_store.device_effective, device_id)
         result = await device_actions.push_config_update(device_id, revision, values)
         notice: ConfigPushNotice = {
             "device_id": device_id,

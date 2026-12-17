@@ -28,7 +28,7 @@ from app.modules.session.policies import (
     Candidate,
     decide,
 )
-from test_scheduler import _frame, _let_the_loop_run
+from test_scheduler import _frame
 
 #: 生产库 `usage_session` 的真实行（列序与 [_seed] 的 INSERT 一致）：
 #: door_no, cert_no, assigned_at, assigned_source, observed_span, ended_at, last_seen_at,
@@ -482,7 +482,7 @@ def test_a_real_shape_ends_in_a_settle(
     """
     calls: list[tuple[str, object]] = []
 
-    async def fake_send(_session: object, _device_id: str, action: str, params: object, **_kw: object) -> object:
+    async def fake_send(_device_id: str, action: str, params: object, **_kw: object) -> object:
         calls.append((action, params))
         return {"status": outcomes.OK.value, "reason_code": "", "terminal_message": "", "data": None}
 
@@ -501,8 +501,11 @@ def test_a_real_shape_ends_in_a_settle(
 
     async def body() -> None:
         scheduler.start()
-        scheduler.on_frame("dev-1")
-        await _let_the_loop_run()
+        await scheduler.on_frame("dev-1")
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 5.0
+        while (scheduler._tasks or not calls) and loop.time() < deadline:
+            await asyncio.sleep(0)
         await asyncio.wait_for(device_automation.join("dev-1"), timeout=3)
 
         assert [action for action, _params in calls] == ["session.settle"]

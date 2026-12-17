@@ -72,7 +72,7 @@ def _prepare(
     monkeypatch.setattr(config_store, "effective", lambda _session, _device_id: CONFIG)
     monkeypatch.setattr(power.manager, "is_online", lambda _device_id: online)
 
-    async def fake_send(_session: object, _device_id: str, action: str, params: object, **_kw: object) -> object:
+    async def fake_send(_device_id: str, action: str, params: object, **_kw: object) -> object:
         if sent is not None:
             sent.append((action, params))
         return {"status": "ok", "reason_code": "", "terminal_message": "", "data": None}
@@ -115,12 +115,18 @@ def _drain_async_tasks() -> None:
 
 
 def _run_on_frame() -> None:
-    """在事件循环里调 on_frame（create_task 需要运行中的循环），随后放行任务。"""
+    """在事件循环里调 on_frame，并等它提交的重分配任务跑完（数据库步骤在线程池，不能按圈数等）。"""
 
     async def runner() -> None:
         power.on_frame(DEVICE)
-        for _ in range(2):
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 5.0
+        while device_automation.has_pending(DEVICE, "power.reassign"):
+            if loop.time() > deadline:
+                msg = "重分配任务未在限时内完成"
+                raise AssertionError(msg)
             await asyncio.sleep(0)
+        await asyncio.sleep(0)
 
     asyncio.run(runner())
 
@@ -279,7 +285,7 @@ def test_apply_survives_command_failure_and_retries(fresh_db: str, monkeypatch: 
     _prepare(monkeypatch, "2026-11-20 23:50:00", sent)
     _with_session("2026-11-20T15:40:00.000Z")
 
-    async def failing_send(_session: object, _device_id: str, action: str, _params: object, **_kw: object) -> object:
+    async def failing_send(_device_id: str, action: str, _params: object, **_kw: object) -> object:
         sent.append((action, _params))
         return {"status": "timeout", "reason_code": "device.offline", "terminal_message": "", "data": None}
 
@@ -292,7 +298,7 @@ def test_apply_survives_command_failure_and_retries(fresh_db: str, monkeypatch: 
     assert hold["offset_s"] is None  # 意图未施加
 
     # 设备恢复（桩回到 ok）：下一轮施加成功
-    async def ok_send(_session: object, _device_id: str, action: str, params: object, **_kw: object) -> object:
+    async def ok_send(_device_id: str, action: str, params: object, **_kw: object) -> object:
         sent.append((action, params))
         return {"status": "ok", "reason_code": "", "terminal_message": "", "data": None}
 
@@ -701,7 +707,7 @@ def test_reassign_waits_for_the_observed_session_after_a_successful_assign(
     _prepare(monkeypatch, "2026-11-20 23:51:00", skew_s=-660.0)
     _seed_applied_hold_with_assignment(fresh_db, "2026-11-20T15:49:00.000Z", monkeypatch)
 
-    async def ok_assign(_session: object, _device_id: str, _req: object) -> object:
+    async def ok_assign(_device_id: str, _req: object) -> object:
         return {"status": "ok", "reason_code": "", "terminal_message": "", "data": None}
 
     monkeypatch.setattr(power.sessions_service, "perform_assign", ok_assign)
@@ -735,7 +741,7 @@ def test_reassign_marks_failed_when_the_session_never_appears(fresh_db: str, mon
 
     calls: list[object] = []
 
-    async def ok_assign(_session: object, _device_id: str, _req: object) -> object:
+    async def ok_assign(_device_id: str, _req: object) -> object:
         calls.append(_req)
         return {"status": "ok", "reason_code": "", "terminal_message": "", "data": None}
 
@@ -785,7 +791,7 @@ def test_reassign_marks_a_failed_command_and_never_retries(fresh_db: str, monkey
     _prepare(monkeypatch, "2026-11-20 23:51:00", skew_s=-660.0)
     _seed_applied_hold_with_assignment(fresh_db, "2026-11-20T15:49:00.000Z", monkeypatch)
 
-    async def failing_assign(_session: object, _device_id: str, _req: object) -> object:
+    async def failing_assign(_device_id: str, _req: object) -> object:
         return {"status": "failed", "reason_code": "device.home_unreachable", "terminal_message": "x", "data": None}
 
     monkeypatch.setattr(power.sessions_service, "perform_assign", failing_assign)
@@ -831,7 +837,7 @@ def test_two_frames_during_one_reassign_dispatch_only_one_command(
         started = asyncio.Event()
         release = asyncio.Event()
 
-        async def slow_assign(_session: object, _device_id: str, _req: object) -> object:
+        async def slow_assign(_device_id: str, _req: object) -> object:
             calls.append(_req)
             started.set()
             await release.wait()
@@ -885,7 +891,7 @@ def test_apply_hold_returns_before_any_command_when_an_assign_is_in_flight(
         power.sessions_service._pending_assigns[key] = time.monotonic() + 60
         assert power.sessions_service.has_inflight_assign(DEVICE)
         try:
-            asyncio.run(power._apply_hold(session, DEVICE, CONFIG, hold, facts))
+            asyncio.run(power._apply_hold(DEVICE, CONFIG, hold, facts))
         finally:
             power.sessions_service._pending_assigns.pop(key, None)
 
@@ -913,7 +919,7 @@ def test_apply_hold_defers_while_a_session_job_is_queued(fresh_db: str, monkeypa
             hold = devices_store.get_hold(session, DEVICE)
             assert facts is not None
             assert hold is not None
-            await power._apply_hold(session, DEVICE, CONFIG, hold, facts)
+            await power._apply_hold(DEVICE, CONFIG, hold, facts)
         release.set()
         await asyncio.wait_for(device_automation.join(DEVICE), timeout=2)
 
@@ -932,7 +938,7 @@ def test_resume_defers_while_an_assign_is_in_flight(fresh_db: str, monkeypatch: 
         with session_scope() as session:
             hold = devices_store.get_hold(session, DEVICE)
             assert hold is not None
-            asyncio.run(power._resume_if_due(session, DEVICE, hold))
+            asyncio.run(power._resume_if_due(DEVICE, hold))
     finally:
         power.sessions_service._pending_assigns.pop(key, None)
 
@@ -949,7 +955,7 @@ def test_time_sync_defers_while_an_assign_is_in_flight(fresh_db: str, monkeypatc
         key = (DEVICE, "door", "3")
         power.sessions_service._pending_assigns[key] = time.monotonic() + 60
         try:
-            asyncio.run(power._correct_clock(session, DEVICE, CONFIG, facts))
+            asyncio.run(power._correct_clock(DEVICE, CONFIG, facts))
         finally:
             power.sessions_service._pending_assigns.pop(key, None)
 
@@ -1056,7 +1062,7 @@ def test_manual_hold_after_apply_does_not_rearm(
     monkeypatch.setattr(config_store, "effective", lambda _s, _d: CONFIG)
     sent: list[tuple[str, object]] = []
 
-    async def fake_send(_session: object, _device_id: str, action: str, params: object, **_kw: object) -> object:
+    async def fake_send(_device_id: str, action: str, params: object, **_kw: object) -> object:
         sent.append((action, params))
         return {"status": "ok", "reason_code": "", "terminal_message": "", "data": None}
 
@@ -1088,7 +1094,7 @@ def test_resume_endpoint_resumes_when_holding(
     monkeypatch.setattr(power.manager, "is_online", lambda _d: True)
     sent: list[tuple[str, object]] = []
 
-    async def fake_send(_session: object, _device_id: str, action: str, params: object, **_kw: object) -> object:
+    async def fake_send(_device_id: str, action: str, params: object, **_kw: object) -> object:
         sent.append((action, params))
         return {"status": "ok", "reason_code": "", "terminal_message": "", "data": None}
 
@@ -1124,7 +1130,7 @@ def test_resume_endpoint_before_the_moment_attempts_a_cancel_arming(
     monkeypatch.setattr(power.manager, "is_online", lambda _d: True)
     sent: list[tuple[str, object]] = []
 
-    async def fake_send(_session: object, _device_id: str, action: str, params: object, **_kw: object) -> object:
+    async def fake_send(_device_id: str, action: str, params: object, **_kw: object) -> object:
         sent.append((action, params))
         return {"status": "ok", "reason_code": "", "terminal_message": "", "data": None}
 
@@ -1170,7 +1176,7 @@ def test_resume_endpoint_cancels_a_pending_intent_without_commands(
     _seed_hold(fresh_db, "2026-11-23T16:01:31.000Z", offset_s=None, monkeypatch=monkeypatch)
     monkeypatch.setattr(power.manager, "is_online", lambda _d: False)
 
-    async def no_command(_session: object, _device_id: str, _action: str, _params: object, **_kw: object) -> object:
+    async def no_command(_device_id: str, _action: str, _params: object, **_kw: object) -> object:
         msg = "取消未施加的意图不应下发任何命令"
         raise AssertionError(msg)
 
@@ -1197,7 +1203,7 @@ def test_resume_endpoint_defers_a_pending_intent_inside_the_apply_window(
     monkeypatch.setattr(power, "_now_utc", lambda: datetime(2026, 11, 20, 15, 50, tzinfo=UTC))  # 23:50 local
     monkeypatch.setattr(power.manager, "is_online", lambda _d: True)
 
-    async def no_command(_session: object, _device_id: str, _action: str, _params: object, **_kw: object) -> object:
+    async def no_command(_device_id: str, _action: str, _params: object, **_kw: object) -> object:
         msg = "施加进行中的取消不应下发命令"
         raise AssertionError(msg)
 
@@ -1240,7 +1246,7 @@ def test_resume_endpoint_keeps_a_pending_intent_whose_arming_was_written(
         devices_store.mark_hold_armed(session, DEVICE, datetime(2026, 11, 21, 15, 58, tzinfo=UTC))
     monkeypatch.setattr(power.manager, "is_online", lambda _d: False)
 
-    async def no_command(_session: object, _device_id: str, _action: str, _params: object, **_kw: object) -> object:
+    async def no_command(_device_id: str, _action: str, _params: object, **_kw: object) -> object:
         msg = "arming-pending 不应下发任何命令"
         raise AssertionError(msg)
 
@@ -1327,7 +1333,7 @@ def test_correction_disabled_does_not_step(fresh_db: str, monkeypatch: pytest.Mo
 def test_correction_step_failure_warns_for_the_next_round(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
     _prepare(monkeypatch, "2026-11-20 20:00:00", skew_s=-120.0)
 
-    async def failing_send(_session: object, _device_id: str, _action: str, _params: object, **_kw: object) -> object:
+    async def failing_send(_device_id: str, _action: str, _params: object, **_kw: object) -> object:
         return {"status": "timeout", "reason_code": "device.offline", "terminal_message": "", "data": None}
 
     monkeypatch.setattr(power.device_actions, "send_command_and_wait", failing_send)
@@ -1359,9 +1365,7 @@ def test_step_failure_after_arm_records_hold_failed(fresh_db: str, monkeypatch: 
 
     calls = {"n": 0}
 
-    async def fail_second_send(
-        _session: object, _device_id: str, action: str, _params: object, **_kw: object
-    ) -> object:
+    async def fail_second_send(_device_id: str, action: str, _params: object, **_kw: object) -> object:
         calls["n"] += 1
         if action == "clock.set":
             return {"status": "timeout", "reason_code": "device.offline", "terminal_message": "", "data": None}
@@ -1397,7 +1401,7 @@ def test_reassign_waits_on_precondition_rejection(fresh_db: str, monkeypatch: py
     _prepare(monkeypatch, "2026-11-20 23:51:00", skew_s=-660.0)
     _seed_applied_hold_with_assignment(fresh_db, "2026-11-20T15:49:00.000Z", monkeypatch)
 
-    async def rejecting_assign(_session: object, _device_id: str, _req: object) -> object:
+    async def rejecting_assign(_device_id: str, _req: object) -> object:
         raise ApiProblemError(DOOR_NOT_FREE, "喷头不是空闲状态")
 
     monkeypatch.setattr(power.sessions_service, "perform_assign", rejecting_assign)
@@ -1422,7 +1426,7 @@ def test_resume_endpoint_offline_keeps_the_hold(
     monkeypatch.setattr(power, "_now_utc", lambda: datetime(2026, 11, 20, 16, 30, tzinfo=UTC))
     sent: list[tuple[str, object]] = []
 
-    async def failing_send(_session: object, _device_id: str, action: str, params: object, **_kw: object) -> object:
+    async def failing_send(_device_id: str, action: str, params: object, **_kw: object) -> object:
         sent.append((action, params))
         return {"status": "timeout", "reason_code": "device.offline", "terminal_message": "", "data": None}
 
@@ -1460,7 +1464,7 @@ def test_resume_endpoint_maps_device_command_failure(
     _seed_hold(fresh_db, "2026-11-20T15:49:00.000Z", offset_s=660, monkeypatch=monkeypatch)
     monkeypatch.setattr(power, "_now_utc", lambda: datetime(2026, 11, 20, 16, 30, tzinfo=UTC))
 
-    async def failing_send(_session: object, _device_id: str, _action: str, _params: object, **_kw: object) -> object:
+    async def failing_send(_device_id: str, _action: str, _params: object, **_kw: object) -> object:
         return {"status": status, "reason_code": reason_code, "terminal_message": "", "data": None}
 
     monkeypatch.setattr(power.device_actions, "send_command_and_wait", failing_send)
@@ -1690,7 +1694,7 @@ def test_warn_once_throttles_repeated_failures(fresh_db: str, monkeypatch: pytes
     _prepare(monkeypatch, "2026-11-20 23:50:00")
     _with_session("2026-11-20T15:40:00.000Z")
 
-    async def failing_send(_session: object, _device_id: str, _action: str, _params: object, **_kw: object) -> object:
+    async def failing_send(_device_id: str, _action: str, _params: object, **_kw: object) -> object:
         return {"status": "timeout", "reason_code": "device.offline", "terminal_message": "", "data": None}
 
     monkeypatch.setattr(power.device_actions, "send_command_and_wait", failing_send)

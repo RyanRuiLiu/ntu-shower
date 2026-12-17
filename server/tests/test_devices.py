@@ -252,9 +252,7 @@ def ready(
 
     captured: dict[str, Any] = {}
 
-    async def fake_send(
-        _session: object, device_id: str, action: str, params: dict[str, Any], timeout_s: float = 0.0
-    ) -> dict[str, Any]:
+    async def fake_send(device_id: str, action: str, params: dict[str, Any], timeout_s: float = 0.0) -> dict[str, Any]:
         captured.update(device_id=device_id, action=action, params=params, timeout_s=timeout_s)
         return {"status": "ok", "reason_code": "", "terminal_message": "", "data": {"image_base64": "ZGF0YQ=="}}
 
@@ -340,9 +338,7 @@ def test_live_log_reads_from_device(
     monkeypatch.setattr(manager, "_connections", {DEVICE_ID: object()})
     captured: dict[str, Any] = {}
 
-    async def fake_send(
-        _session: object, device_id: str, action: str, params: dict[str, Any], timeout_s: float = 0.0
-    ) -> dict[str, Any]:
+    async def fake_send(device_id: str, action: str, params: dict[str, Any], timeout_s: float = 0.0) -> dict[str, Any]:
         captured.update(device_id=device_id, action=action, params=params)
         return {
             "status": "ok",
@@ -381,9 +377,7 @@ def test_live_log_absent_file_is_not_an_error(
     device_link.register_trusted_device(DEVICE_ID)
     monkeypatch.setattr(manager, "_connections", {DEVICE_ID: object()})
 
-    async def fake_send(
-        _session: object, device_id: str, action: str, params: dict[str, Any], timeout_s: float = 0.0
-    ) -> dict[str, Any]:
+    async def fake_send(device_id: str, action: str, params: dict[str, Any], timeout_s: float = 0.0) -> dict[str, Any]:
         return {
             "status": "ok",
             "reason_code": "",
@@ -420,9 +414,7 @@ def test_live_log_maps_device_failure_to_problem(
     device_link.register_trusted_device(DEVICE_ID)
     monkeypatch.setattr(manager, "_connections", {DEVICE_ID: object()})
 
-    async def fake_send(
-        _session: object, device_id: str, action: str, params: dict[str, Any], timeout_s: float = 0.0
-    ) -> dict[str, Any]:
+    async def fake_send(device_id: str, action: str, params: dict[str, Any], timeout_s: float = 0.0) -> dict[str, Any]:
         return {
             "status": "failed",
             "reason_code": "device.internal_error",
@@ -446,9 +438,7 @@ def test_live_log_rejects_empty_result_data(
     device_link.register_trusted_device(DEVICE_ID)
     monkeypatch.setattr(manager, "_connections", {DEVICE_ID: object()})
 
-    async def fake_send(
-        _session: object, device_id: str, action: str, params: dict[str, Any], timeout_s: float = 0.0
-    ) -> dict[str, Any]:
+    async def fake_send(device_id: str, action: str, params: dict[str, Any], timeout_s: float = 0.0) -> dict[str, Any]:
         return {"status": "ok", "reason_code": "", "terminal_message": "", "data": None}
 
     monkeypatch.setattr(device_actions, "send_command_and_wait", fake_send)

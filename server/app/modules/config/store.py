@@ -28,9 +28,13 @@ from app.modules.config.spec import (
 #: 的项、整体写回——所以"读现状 → 改一项 → 写回"这三步之间必须串行：否则两个改动各自
 #: 读到旧值，后写入的会覆盖先写入的改动（A 刚登记、B 同时登记，名单里只剩 B）。
 #:
-#: 可重入：`update_global` 在锁内还要调 `put_global_overrides`。锁内**不许 await**，
-#: 否则把事件循环卡住。
+#: 可重入：`update_global` 在锁内还要调 `put_global_overrides`。写侧经线程池执行
+#: （ADR-0029），锁保护的是线程间并发；锁内只做同步读写。
 _global_lock = threading.RLock()
+
+#: 单台设备覆盖的写锁：与全局同型（覆盖式写入的读—改—写必须串行）。写侧同样经线程池
+#: 执行，不再由事件循环线程串行兜底。
+_device_lock = threading.Lock()
 
 
 class InvalidConfigError(ValueError):
@@ -119,14 +123,23 @@ def get_global_overrides(session: Session) -> tuple[int, ConfigValues]:
     return (revision, _known(config))
 
 
-def put_global_overrides(session: Session, values: ConfigValues) -> tuple[int, ConfigValues]:
-    """覆盖式写入全局覆盖项；返回新修订号与入库内容。"""
+def save_global_overrides(session: Session, values: ConfigValues) -> tuple[ConfigValues, int, ConfigValues]:
+    """覆盖式写入全局覆盖项；返回（写入前的覆盖项，新修订号，入库内容）。
+
+    写前快照与写入在同一把锁内取：调用方据此判断设备域配置是否真的变了。
+    """
     with _global_lock:
-        revision, _previous = get_global_overrides(session)
+        revision, before = get_global_overrides(session)
         overrides = _as_overrides(values)
         new_revision = revision + 1
         crud.put_global(session, new_revision, overrides)
-        return new_revision, overrides
+        return before, new_revision, overrides
+
+
+def put_global_overrides(session: Session, values: ConfigValues) -> tuple[int, ConfigValues]:
+    """覆盖式写入全局覆盖项；返回新修订号与入库内容。"""
+    _before, revision, overrides = save_global_overrides(session, values)
+    return revision, overrides
 
 
 def update_global(session: Session, augment: Callable[[ConfigValues], ConfigValues]) -> tuple[int, ConfigValues]:
@@ -164,16 +177,13 @@ def get_device_overrides(session: Session, device_id: str) -> tuple[int, ConfigV
 
 
 def put_device_overrides(session: Session, device_id: str, values: ConfigValues) -> tuple[int, ConfigValues]:
-    """覆盖式写入设备覆盖项；返回新修订号与入库内容。
-
-    不加锁：唯一写侧是 HTTP 路由（async，写段无 await），读—改—写在事件循环线程上
-    天然原子。全局那份要锁，是因为名单增删经 `update_global` 从后台任务线程进来。
-    """
-    existing = get_device_overrides(session, device_id)
-    overrides = _as_overrides(values)
-    new_revision = (existing[0] if existing else 0) + 1
-    crud.put_device(session, device_id, new_revision, overrides)
-    return new_revision, overrides
+    """覆盖式写入设备覆盖项；返回新修订号与入库内容。"""
+    with _device_lock:
+        existing = get_device_overrides(session, device_id)
+        overrides = _as_overrides(values)
+        new_revision = (existing[0] if existing else 0) + 1
+        crud.put_device(session, device_id, new_revision, overrides)
+        return new_revision, overrides
 
 
 def global_effective(session: Session) -> ConfigValues:

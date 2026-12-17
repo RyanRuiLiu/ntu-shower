@@ -13,10 +13,11 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 from sqlalchemy.orm import Session, sessionmaker
+from starlette.concurrency import run_in_threadpool
 
 from app.db.engine import create_db_engine
 
@@ -91,4 +92,18 @@ def session_scope() -> Iterator[Session]:
         session.commit()
 
 
-__all__: list[str] = ["Database", "session_scope"]
+async def run_with_session[T](fn: Callable[..., T], *args: object, **kwargs: object) -> T:
+    """在线程池里执行一个收 `Session` 首参的同步函数。
+
+    异步上下文（网关、调度器、后台任务、HTTP async 路由）访问数据库一律经这里：
+    会话在线程内开、线程内关，事件循环不执行同步 SQLAlchemy 调用（ADR-0029）。
+    """
+    return await run_in_threadpool(_run_with_session, fn, args, kwargs)
+
+
+def _run_with_session[T](fn: Callable[..., T], args: tuple[object, ...], kwargs: dict[str, object]) -> T:
+    with session_scope() as session:
+        return fn(session, *args, **kwargs)
+
+
+__all__: list[str] = ["Database", "run_with_session", "session_scope"]

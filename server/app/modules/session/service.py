@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable
 
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.contracts import CommandOutcome
 from app.core import actions, outcomes
@@ -24,6 +25,7 @@ from app.core.problems import (
     NO_OCCUPIED_DOOR,
     ApiProblemError,
 )
+from app.db.session import run_with_session
 from app.modules.auth.dependencies import require_trusted_online_device
 from app.modules.device import commands as device_actions
 from app.modules.door import service as doors_service
@@ -139,8 +141,19 @@ def has_inflight_assign(device_id: str) -> bool:
     return any(key[0] == device_id for key in _pending_assigns)
 
 
+def _precheck_assign(session: Session, device_id: str, door_no: int, cert_no: str) -> None:
+    require_trusted_online_device(device_id, session)
+    _require_assignable_door(session, device_id, door_no)
+    _reject_duplicate_session(session, device_id, cert_no)
+
+
+def _precheck_settle(session: Session, device_id: str, cert_no: str) -> None:
+    require_trusted_online_device(device_id, session)
+    if not doors_service.is_occupied(session, device_id, cert_no):
+        raise ApiProblemError(NO_OCCUPIED_DOOR, "该学号没有正在使用的喷头")
+
+
 async def perform_assign(
-    session: Session,
     device_id: str,
     req: AssignRequest,
     *,
@@ -150,17 +163,15 @@ async def perform_assign(
 
     在预检查与命令之间登记在途租约：命令结果先于帧派生到达时，第二个调用方
     看到的是「分配正在执行」，而不是「喷头空闲、学号无会话」的旧现态。
+    数据库预检在线程池的短会话内完成，不持有跨 await 的会话（ADR-0029）。
     """
-    require_trusted_online_device(device_id, session)
-    _require_assignable_door(session, device_id, req.door_no)
-    _reject_duplicate_session(session, device_id, req.cert_no)
+    await run_with_session(_precheck_assign, device_id, req.door_no, req.cert_no)
     _reject_pending_assign(device_id, req.door_no, req.cert_no)
     budget = settings.assign_timeout_s if timeout_s is None else timeout_s
     claimed = _claim_assign(device_id, req.door_no, req.cert_no, budget)
     completed = False
     try:
         result = await device_actions.send_command_and_wait(
-            session,
             device_id,
             actions.SESSION_ASSIGN,
             {"door_no": req.door_no, "cert_no": req.cert_no, "password": req.password},
@@ -173,19 +184,15 @@ async def perform_assign(
 
 
 async def perform_settle(
-    session: Session,
     device_id: str,
     req: SettleRequest,
     *,
     timeout_s: float | None = None,
 ) -> CommandOutcome:
     """结算的领域逻辑。"""
-    require_trusted_online_device(device_id, session)
-    if not doors_service.is_occupied(session, device_id, req.cert_no):
-        raise ApiProblemError(NO_OCCUPIED_DOOR, "该学号没有正在使用的喷头")
+    await run_with_session(_precheck_settle, device_id, req.cert_no)
     budget = settings.settle_timeout_s if timeout_s is None else timeout_s
     result = await device_actions.send_command_and_wait(
-        session,
         device_id,
         actions.SESSION_SETTLE,
         {"cert_no": req.cert_no, "password": req.password},
@@ -193,5 +200,6 @@ async def perform_settle(
     )
     outcome = device_actions.reject_overloaded(result)
     if outcome.get("status") == outcomes.OK.value:
-        _notify_settled(SessionSettled(device_id=device_id, cert_no=req.cert_no))
+        # 订阅者（power 取消 hold 重分配）写数据库：放线程池执行，不占事件循环
+        await run_in_threadpool(_notify_settled, SessionSettled(device_id=device_id, cert_no=req.cert_no))
     return outcome

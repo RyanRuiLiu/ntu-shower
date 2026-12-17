@@ -461,7 +461,7 @@ def test_lifespan_aborts_pending_commands(fresh_db: str) -> None:
 
     with _svc_session() as session:
         command_audit.insert_command(session, "cmd-pending-boot", "dev-boot", "clock.set", utcnow())
-    _abort_pending_commands()
+    asyncio.run(_abort_pending_commands())
     with _svc_session() as session:
         row = command_audit.list_commands(session, device_id="dev-boot")[0]
     assert row["status"] == outcomes.FAILED.value
@@ -478,8 +478,5 @@ def _svc_session() -> AbstractContextManager[Session]:
 
 
 async def _send(device_id: str, action: str, params: object, **kw: object) -> object:
-    """命令直调的统一入口：会话在这里打开，测试体不感知。"""
-    from app.db.session import session_scope
-
-    with session_scope() as session:
-        return await service.send_command_and_wait(session, device_id, action, params, **kw)
+    """命令直调的统一入口：数据库访问在命令内部经线程池完成，测试体不感知。"""
+    return await service.send_command_and_wait(device_id, action, params, **kw)

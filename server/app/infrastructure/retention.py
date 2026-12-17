@@ -17,9 +17,11 @@ import sqlite3
 import time
 from typing import Any
 
+from starlette.concurrency import run_in_threadpool
+
 from app.core.config import settings
 from app.core.logging import log_event
-from app.db.session import session_scope
+from app.db.session import run_with_session
 from app.modules.device.models import DeviceLinkEvent
 from app.persistence import api_calls
 from app.persistence.audit import CommandAudit, JobRun
@@ -49,8 +51,7 @@ async def prune_once() -> None:
     生命周期（启动、取消、间隔）由 core/background 统一管理。各保留表的时刻列
     均有索引，DELETE 只触及本轮 aged-out 的行（约等于一个间隔的增量）。
     """
-    with session_scope() as session:
-        removed = api_calls.prune(session, settings.audit_retention_days, RETENTIONS)
+    removed = await run_with_session(api_calls.prune, settings.audit_retention_days, RETENTIONS)
     if removed:
         log_event(
             "INFO",
@@ -61,6 +62,17 @@ async def prune_once() -> None:
         )
 
 
+def _vacuum_database() -> int:
+    con = sqlite3.connect(settings.db_path, isolation_level=None)
+    try:
+        before = con.execute("PRAGMA freelist_count").fetchone()[0]
+        con.execute("VACUUM")
+        after = con.execute("PRAGMA freelist_count").fetchone()[0]
+    finally:
+        con.close()
+    return int(before - after)
+
+
 async def maybe_vacuum() -> None:
     """库维护：全设备离线（夜间关机后的静默期）且距上次 ≥24 小时时执行 VACUUM，
     归还滚动删除留下的自由页。有设备在线或窗口未到时跳过。
@@ -68,6 +80,7 @@ async def maybe_vacuum() -> None:
     VACUUM 重写整个库文件，需要独占——设备在线时的并发写入会撞 SQLITE_BUSY，
     所以以「零设备在线」为闸而不是按时刻硬编码。执行耗时与文件大小成正比
     （600MB 级秒级完成）；快照由 `infra` 的每日备份任务生成，VACUUM 后的文件随下一次快照归档。
+    整个 VACUUM 在线程池执行，不占事件循环（ADR-0029）。
     """
     global _last_vacuum
     from app.core.connections import manager
@@ -78,14 +91,8 @@ async def maybe_vacuum() -> None:
     if _last_vacuum and now - _last_vacuum < VACUUM_MIN_GAP_S:
         return
     _last_vacuum = now
-    con = sqlite3.connect(settings.db_path, isolation_level=None)
-    try:
-        before = con.execute("PRAGMA freelist_count").fetchone()[0]
-        con.execute("VACUUM")
-        after = con.execute("PRAGMA freelist_count").fetchone()[0]
-    finally:
-        con.close()
-    log_event("INFO", "maintenance.vacuum", "库维护 VACUUM 完成", freed_pages=before - after)
+    freed_pages = await run_in_threadpool(_vacuum_database)
+    log_event("INFO", "maintenance.vacuum", "库维护 VACUUM 完成", freed_pages=freed_pages)
 
 
 __all__ = [

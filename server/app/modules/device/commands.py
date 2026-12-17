@@ -33,6 +33,7 @@ from app.core.message_types import CONFIG_UPDATE, DEVICE_COMMAND
 from app.core.problems import SERVER_OVERLOADED, ApiProblemError
 from app.core.protocol import JsonObject
 from app.db.base import utcnow
+from app.db.session import run_with_session
 from app.modules.device import service as devices_service
 from app.persistence import audit as command_audit
 
@@ -147,8 +148,37 @@ def _supported_actions(session: Session, device_id: str) -> list[str]:
     return capabilities if isinstance(capabilities, list) else []
 
 
-def _audited_rejection(
+def _audit_insert(
     session: Session,
+    command_id: str,
+    device_id: str,
+    action: str,
+    params: JsonObject,
+    trace_id: str,
+) -> None:
+    command_audit.insert_command(session, command_id, device_id, action, utcnow(), trace_id, params)
+
+
+def _audit_finish(
+    session: Session,
+    command_id: str,
+    status: str,
+    reason_code: str,
+    terminal_message: str,
+    data: dict[str, object] | None,
+) -> None:
+    command_audit.finish(
+        session,
+        command_id,
+        CommandStatus(status),
+        reason_code,
+        terminal_message,
+        utcnow(),
+        data,
+    )
+
+
+async def _audited_rejection(
     command_id: str,
     device_id: str,
     action: str,
@@ -160,21 +190,24 @@ def _audited_rejection(
     登记表补齐规则对预检拒绝同样适用——审计行的 terminal_message 与函数出口
     一致，不为空。
     """
-    command_audit.insert_command(session, command_id, device_id, action, utcnow(), trace_id_var.get(), params)
-    command_audit.finish(
-        session,
-        command_id,
-        CommandStatus(outcome["status"]),
-        outcome["reason_code"],
-        outcome["terminal_message"],
-        utcnow(),
-        None,
-    )
+    trace_id = trace_id_var.get()
+
+    def _record(session: Session) -> None:
+        _audit_insert(session, command_id, device_id, action, params, trace_id)
+        _audit_finish(
+            session,
+            command_id,
+            outcome["status"],
+            outcome["reason_code"],
+            outcome["terminal_message"],
+            None,
+        )
+
+    await run_with_session(_record)
     return outcome
 
 
-def _audited_timeout(
-    session: Session,
+async def _audited_timeout(
     command_id: str,
     device_id: str,
     action: str,
@@ -191,32 +224,34 @@ def _audited_timeout(
         terminal_message="",
         data=None,
     )
-    command_audit.insert_command(session, command_id, device_id, action, utcnow(), trace_id_var.get(), params)
-    command_audit.finish(
-        session,
-        command_id,
-        CommandStatus(outcome["status"]),
-        outcome["reason_code"],
-        reason_codes.describe(outcome["reason_code"]),
-        utcnow(),
-        None,
-    )
+    trace_id = trace_id_var.get()
+
+    def _record(session: Session) -> None:
+        _audit_insert(session, command_id, device_id, action, params, trace_id)
+        _audit_finish(
+            session,
+            command_id,
+            outcome["status"],
+            outcome["reason_code"],
+            reason_codes.describe(outcome["reason_code"]),
+            None,
+        )
+
+    await run_with_session(_record)
     return outcome
 
 
 async def send_command_and_wait(
-    session: Session,
     device_id: str,
     action: str,
     params: JsonObject,
     timeout_s: float = DEFAULT_TIMEOUT_S,
 ) -> CommandOutcome:
     """下发命令并等待结果；出口保证 terminal_message 有中文，可原样显示。"""
-    return _with_message(await _send_and_wait(session, device_id, action, params, timeout_s))
+    return _with_message(await _send_and_wait(device_id, action, params, timeout_s))
 
 
 async def _send_and_wait(
-    session: Session,
     device_id: str,
     action: str,
     params: JsonObject,
@@ -225,13 +260,13 @@ async def _send_and_wait(
     """下发 device.command 并等待结果或超时。
 
     同通道内串行排队，后来者等前面那条做完；仅当队列满时拒绝（过载信号）。
+    数据库访问在线程池的短会话内完成，不持有跨 await 的会话（ADR-0029）。
     """
     command_id = str(uuid.uuid4())
-    supported = _supported_actions(session, device_id)
+    supported = await run_with_session(_supported_actions, device_id)
     # 空能力集表示设备未声明：不据此拦截，否则升级服务端会锁死在网设备
     if supported and action not in supported:
-        return _audited_rejection(
-            session,
+        return await _audited_rejection(
             command_id,
             device_id,
             action,
@@ -256,8 +291,7 @@ async def _send_and_wait(
             action=action,
             channel=channel,
         )
-        return _audited_rejection(
-            session,
+        return await _audited_rejection(
             command_id,
             device_id,
             action,
@@ -283,11 +317,11 @@ async def _send_and_wait(
             remaining = deadline - loop.time()
             if remaining <= 0:
                 raise TimeoutError
-            return await _dispatch(session, command_id, device_id, action, params, remaining)
+            return await _dispatch(command_id, device_id, action, params, remaining)
         finally:
             _lock_for(device_id, channel).release()
     except TimeoutError:
-        return _audited_timeout(session, command_id, device_id, action, params)
+        return await _audited_timeout(command_id, device_id, action, params)
     finally:
         left = _channel_waiting.get(key, 1) - 1
         if left > 0:
@@ -297,7 +331,6 @@ async def _send_and_wait(
 
 
 async def _dispatch(
-    session: Session,
     command_id: str,
     device_id: str,
     action: str,
@@ -309,6 +342,7 @@ async def _dispatch(
     pending = PendingResult(loop, loop.create_future())
     _pending[command_id] = pending
     started_at = loop.time()
+    trace_id = trace_id_var.get()
     # 协程被取消时它是最终状态：审计记为 aborted，不留永不收尾的记录
     outcome = CommandOutcome(
         status=outcomes.FAILED.value,
@@ -330,7 +364,7 @@ async def _dispatch(
             },
             frame_id=command_id,
         )
-        command_audit.insert_command(session, command_id, device_id, action, utcnow(), trace_id_var.get(), params)
+        await run_with_session(_audit_insert, command_id, device_id, action, params, trace_id)
         if not await manager.send_to(device_id, envelope):
             log_event(
                 "WARNING",
@@ -395,13 +429,12 @@ async def _dispatch(
         terminal_message = outcome["terminal_message"] or (
             reason_codes.describe(outcome["reason_code"]) if outcome["reason_code"] else ""
         )
-        command_audit.finish(
-            session,
+        await run_with_session(
+            _audit_finish,
             command_id,
-            CommandStatus(outcome["status"]),
+            outcome["status"],
             outcome["reason_code"],
             terminal_message,
-            utcnow(),
             audit_data(action, outcome["data"]),
         )
 

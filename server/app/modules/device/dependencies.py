@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.contracts import CommandOutcome
 from app.core.protocol import JsonObject
+from app.db.session import run_with_session
 from app.modules.auth.dependencies import require_trusted_online_device
 from app.modules.device import commands
 
@@ -17,9 +18,11 @@ from app.modules.device import commands
 DEVICE_ACTION_TIMEOUT_S = 30.0
 
 
-async def device_action(
-    session: Session, device_id: str, action: str, params: JsonObject, timeout_s: float
-) -> CommandOutcome:
-    """远程动作的公共路径：设备须已信任在线，命令经统一下发与等待取回结果。"""
+def _require_trusted(session: Session, device_id: str) -> None:
     require_trusted_online_device(device_id, session)
-    return await commands.send_command_and_wait(session, device_id, action, params, timeout_s=timeout_s)
+
+
+async def device_action(device_id: str, action: str, params: JsonObject, timeout_s: float) -> CommandOutcome:
+    """远程动作的公共路径：设备须已信任在线，命令经统一下发与等待取回结果。"""
+    await run_with_session(_require_trusted, device_id)
+    return await commands.send_command_and_wait(device_id, action, params, timeout_s=timeout_s)

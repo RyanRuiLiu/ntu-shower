@@ -29,12 +29,10 @@
 """
 
 from fastapi import APIRouter, Depends, Security
-from sqlalchemy.orm import Session
 
 from app.contracts import CommandOutcome
 from app.core import actions
 from app.core.errors import problem_responses
-from app.db.deps import get_db
 from app.modules.auth.dependencies import caller, device_scope_guard
 from app.modules.device.dependencies import device_action
 from app.modules.water.schemas import WaterDoorRequest
@@ -56,10 +54,9 @@ router = APIRouter(
     dependencies=[Security(caller, scopes=["water:write"]), Depends(device_scope_guard)],
     summary="授权出水",
 )
-async def open_valve(device_id: str, req: WaterDoorRequest, session: Session = Depends(get_db)) -> CommandOutcome:
+async def open_valve(device_id: str, req: WaterDoorRequest) -> CommandOutcome:
     """授权出水：置指定喷头的授权位；**不直接出水**，实际出水仍需现场按下电磁阀按钮。"""
     return await device_action(
-        session,
         device_id,
         actions.WATER_OPEN,
         {"door_no": req.door_no},
@@ -72,10 +69,9 @@ async def open_valve(device_id: str, req: WaterDoorRequest, session: Session = D
     dependencies=[Security(caller, scopes=["water:write"]), Depends(device_scope_guard)],
     summary="断水",
 )
-async def close_valve(device_id: str, req: WaterDoorRequest, session: Session = Depends(get_db)) -> CommandOutcome:
+async def close_valve(device_id: str, req: WaterDoorRequest) -> CommandOutcome:
     """断水：清除授权位与出水位；不清除按钮位。"""
     return await device_action(
-        session,
         device_id,
         actions.WATER_CLOSE,
         {"door_no": req.door_no},
@@ -88,14 +84,13 @@ async def close_valve(device_id: str, req: WaterDoorRequest, session: Session = 
     dependencies=[Security(caller, scopes=["water:read"]), Depends(device_scope_guard)],
     summary="读板配置与状态",
 )
-async def read_status(device_id: str, session: Session = Depends(get_db)) -> CommandOutcome:
+async def read_status(device_id: str) -> CommandOutcome:
     """读取该设备 waterList 中每块板的配置与状态。
 
     结果 `data.boards[]`：waterList 的板信息、`F4 B1` 的 `door_num/bath_min`、
     只含 `waterList.nozzlenumber` 条的 `doors[]`。板上多出的门不返回。
     """
     return await device_action(
-        session,
         device_id,
         actions.WATER_STATUS,
         {},

@@ -5,6 +5,7 @@ import contextlib
 import io
 import json
 import time
+from collections.abc import Callable
 from contextlib import AbstractContextManager, contextmanager
 from typing import Any, cast
 
@@ -14,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
-from tests import apk, device_link, frames
+from tests import apk, device_link, door_link, frames
 
 from app.contracts import DeviceLogKind
 from app.core import events
@@ -277,6 +278,107 @@ def test_valid_snapshot_gets_ack(client: TestClient, admin_headers: dict[str, st
         ws.send_text(frames.frame("door.snapshot", {"snapshot_id": snapshot_id, "doors": [{"door_no": 1}]}))
         ack = frames.recv_until(ws, "door.snapshot_ack")
         assert ack["payload"]["snapshot_id"] == snapshot_id
+
+
+def test_replayed_frame_is_acked_but_does_not_drive_background_tasks(
+    client: TestClient, admin_headers: dict[str, str], fresh_db: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """重放的旧帧照常刷新现态并回执，但不驱动调度与电源即时动作（ADR-0029 不变量 16）。"""
+    from app.gateway import routes as gateway_routes
+    from app.modules.power import service as power_service
+    from app.modules.session import scheduler as sessions_scheduler
+
+    scheduled: list[str] = []
+    instant: list[str] = []
+    monkeypatch.setattr(sessions_scheduler, "schedule_on_frame", scheduled.append)
+    monkeypatch.setattr(power_service, "on_frame", instant.append)
+
+    frame_logs: list[dict[str, object]] = []
+    original_log = gateway_routes.log_event
+
+    def capture(level: str, event: str, message: str, **attrs: object) -> None:
+        if event == "gateway.frame-processed":
+            frame_logs.append({"level": level, **attrs})
+        original_log(level, event, message, **attrs)
+
+    monkeypatch.setattr(gateway_routes, "log_event", capture)
+
+    device_id = "dev-frame-replay"
+    with device_link.trusted_online(client, device_id, admin_headers) as ws:
+        ws.send_text(
+            frames.frame(
+                "door.snapshot",
+                {
+                    "snapshot_id": "replayed-1",
+                    "captured_at": "2020-01-01T00:00:00.000Z",
+                    "doors": [{"door_no": 1}],
+                },
+            )
+        )
+        ack = frames.recv_until(ws, "door.snapshot_ack")
+        assert ack["payload"]["snapshot_id"] == "replayed-1"
+        _settle(ws)
+        assert door_link.get_door_live(device_id, 1) is not None
+        assert scheduled == []
+        assert instant == []
+
+        ws.send_text(frames.frame("door.snapshot", {"snapshot_id": "live-1", "doors": [{"door_no": 1}]}))
+        ack = frames.recv_until(ws, "door.snapshot_ack")
+        assert ack["payload"]["snapshot_id"] == "live-1"
+        _settle(ws)
+        assert scheduled == [device_id]
+        assert instant == [device_id]
+
+        # 全貌帧（source=startup）缺省采集时刻视为当前帧，同样驱动后台动作
+        ws.send_text(
+            frames.frame(
+                "door.snapshot",
+                {"snapshot_id": "startup-1", "source": "startup", "doors": [{"door_no": 1}]},
+            )
+        )
+        frames.recv_until(ws, "door.snapshot_ack")
+        _settle(ws)
+        assert scheduled == [device_id, device_id]
+        assert instant == [device_id, device_id]
+
+    # 可观测契约：重放帧默认级别可检索，当前帧 DEBUG；`duration_ms` 恒为整数
+    assert [(entry["level"], entry["replay"]) for entry in frame_logs] == [
+        ("INFO", True),
+        ("DEBUG", False),
+        ("DEBUG", False),
+    ]
+    assert all(isinstance(entry["duration_ms"], int) for entry in frame_logs)
+
+
+def test_connection_boundary_tracks_handshake_and_reconnect() -> None:
+    """连接边界取当前连接 hello_ack 的 server_time：重连刷新，断开清空（ADR-0029）。"""
+    from app.core.connections import manager
+    from app.gateway.routes import _captured_on_current_connection
+
+    device_id = "dev-boundary-unit"
+    first = cast(Any, object())
+    second = cast(Any, object())
+    try:
+        assert manager.connected_at(device_id) == ""
+        assert _captured_on_current_connection(device_id, "") is True
+        assert _captured_on_current_connection(device_id, "2020-01-01T00:00:00.000Z") is True
+
+        manager.register(device_id, first, "2026-12-17T12:00:00.000Z")
+        assert manager.connected_at(device_id) == "2026-12-17T12:00:00.000Z"
+        assert _captured_on_current_connection(device_id, "2026-12-17T12:00:00.000Z") is True
+        assert _captured_on_current_connection(device_id, "2026-12-17T12:00:00.001Z") is True
+        assert _captured_on_current_connection(device_id, "2026-12-17T11:59:59.999Z") is False
+        assert _captured_on_current_connection(device_id, "") is True
+        assert _captured_on_current_connection(device_id, "not-a-time") is True
+
+        manager.register(device_id, second, "2026-12-17T12:05:00.000Z")
+        assert manager.connected_at(device_id) == "2026-12-17T12:05:00.000Z"
+        assert _captured_on_current_connection(device_id, "2026-12-17T12:00:01.000Z") is False
+        assert manager.unregister(device_id, second) is True
+        assert manager.connected_at(device_id) == ""
+    finally:
+        manager.unregister(device_id, first)
+        manager.unregister(device_id, second)
 
 
 def test_untrusted_device_business_frames_are_ignored(client: TestClient, fresh_db: str) -> None:
@@ -605,6 +707,33 @@ def test_anchor_loop_closes_a_dead_link(monkeypatch: pytest.MonkeyPatch) -> None
     assert any(record["event"] == "gateway.ping-loop-ended" for record in events)
 
 
+def _link_events(device_id: str) -> list[Any]:
+    """按发生顺序读设备的在线/离线事件。"""
+    with session_scope() as session:
+        return list(
+            session.scalars(
+                select(DeviceLinkEvent.event)
+                .join(Device, Device.id == DeviceLinkEvent.device_id)
+                .where(Device.id == device_id)
+                .order_by(DeviceLinkEvent.id)
+            )
+        )
+
+
+def _wait_for_link_events(device_id: str, done: Callable[[list[Any]], bool], timeout_s: float = 2.0) -> list[Any]:
+    """等断连收尾写完离线事件（有界条件等待）。
+
+    TestClient 退出 websocket 上下文时立即取消端点协程，收尾必须在退出前完成。
+    """
+    deadline = time.monotonic() + timeout_s
+    while True:
+        rows = _link_events(device_id)
+        if done(rows) or time.monotonic() > deadline:
+            return rows
+        # 结果由服务端线程写入，只在条件未满足时短暂让出，不按固定时长等待
+        time.sleep(0.001)
+
+
 def test_link_events_record_connect_and_disconnect(client: TestClient, fresh_db: str) -> None:
     """设备上线与下线各留一条记录。
 
@@ -616,24 +745,9 @@ def test_link_events_record_connect_and_disconnect(client: TestClient, fresh_db:
     with client.websocket_connect("/gateway/device") as ws:
         ws.send_text(frames.hello_frame(device_id))
         frames.recv_until(ws, "link.hello_ack")
+        ws.close()
+        events = _wait_for_link_events(device_id, lambda rows: rows == [LINK_ONLINE, LINK_OFFLINE])
 
-    # 关闭连接只是把"关闭帧"交给服务端，offline 由服务端那条连接的 finally 异步记下。
-    # 测试线程不等它跑完就读库会偶发地只看到 online；等结果出现即可，不掩盖任何产品路径。
-    deadline = time.monotonic() + 2
-    while True:
-        with session_scope() as session:
-            events = list(
-                session.scalars(
-                    select(DeviceLinkEvent.event)
-                    .join(Device, Device.id == DeviceLinkEvent.device_id)
-                    .where(Device.id == device_id)
-                    .order_by(DeviceLinkEvent.id)
-                )
-            )
-        if events == [LINK_ONLINE, LINK_OFFLINE] or time.monotonic() > deadline:
-            break
-        # 只让出执行权：结果由服务端线程写入，读库本身不产生等待
-        time.sleep(0)
     assert events == [LINK_ONLINE, LINK_OFFLINE]
 
 
@@ -653,16 +767,9 @@ def test_reconnect_does_not_record_a_false_offline(client: TestClient, fresh_db:
         with client.websocket_connect("/gateway/device") as second:
             second.send_text(frames.hello_frame(device_id))
             frames.recv_until(second, "link.hello_ack")
+            second.close()
+            events = _wait_for_link_events(device_id, lambda rows: rows.count(LINK_OFFLINE) == 1)
 
-    with session_scope() as session:
-        events = list(
-            session.scalars(
-                select(DeviceLinkEvent.event)
-                .join(Device, Device.id == DeviceLinkEvent.device_id)
-                .where(Device.id == device_id)
-                .order_by(DeviceLinkEvent.id)
-            )
-        )
     assert events.count(LINK_ONLINE) == 2
     # 两条连接都收尾了，但设备全程在线——只有最后真正断开那一次才算
     assert events.count(LINK_OFFLINE) == 1

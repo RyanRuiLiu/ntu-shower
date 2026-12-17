@@ -14,7 +14,6 @@ from tests import device_link
 from tests.test_sessions import TRUSTED, _seed_door
 
 from app.core.problems import ApiProblemError
-from app.db.session import session_scope
 from app.modules.device import commands as device_actions
 from app.modules.session import service
 from app.modules.session.schemas import AssignRequest, SessionSettled, SettleRequest
@@ -28,7 +27,7 @@ def test_assign_lease_blocks_a_second_assign_until_the_observation_window_ends(
     """命令成功但帧还没派生时，第二次分配必须被租约挡住。"""
     calls: list[str] = []
 
-    async def fake_send(_session: object, _device_id: str, action: str, _params: object, **_kw: object) -> object:
+    async def fake_send(_device_id: str, action: str, _params: object, **_kw: object) -> object:
         calls.append(action)
         return {"status": "ok", "reason_code": "", "terminal_message": "", "data": None}
 
@@ -38,11 +37,10 @@ def test_assign_lease_blocks_a_second_assign_until_the_observation_window_ends(
 
         async def body() -> None:
             req = AssignRequest(door_no=1, cert_no="C", password="P")
-            with session_scope() as session:
-                await service.perform_assign(session, TRUSTED, req)
-                with pytest.raises(ApiProblemError) as raised:
-                    await service.perform_assign(session, TRUSTED, req)
-                assert raised.value.problem.code in {"door-not-free", "duplicate-session"}
+            await service.perform_assign(TRUSTED, req)
+            with pytest.raises(ApiProblemError) as raised:
+                await service.perform_assign(TRUSTED, req)
+            assert raised.value.problem.code in {"door-not-free", "duplicate-session"}
 
         asyncio.run(body())
 
@@ -59,7 +57,7 @@ def test_a_successful_settle_notifies_the_cross_domain_subscriber(
     events: list[SessionSettled] = []
     service.subscribe_settled(events.append)
 
-    async def fake_send(_session: object, _device_id: str, _action: str, _params: object, **_kw: object) -> object:
+    async def fake_send(_device_id: str, _action: str, _params: object, **_kw: object) -> object:
         return {"status": "ok", "reason_code": "", "terminal_message": "", "data": None}
 
     monkeypatch.setattr(device_actions, "send_command_and_wait", fake_send)
@@ -67,8 +65,7 @@ def test_a_successful_settle_notifies_the_cross_domain_subscriber(
         _seed_door(TRUSTED, 1, card_no=777, cert_no="C")
 
         async def body() -> None:
-            with session_scope() as session:
-                await service.perform_settle(session, TRUSTED, SettleRequest(cert_no="C", password="P"))
+            await service.perform_settle(TRUSTED, SettleRequest(cert_no="C", password="P"))
 
         asyncio.run(body())
 

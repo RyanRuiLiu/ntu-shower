@@ -69,18 +69,20 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Protocol
+from typing import Any, Protocol
 
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.contracts import CommandOutcome, DeviceCaps, DoorState, JobOutcome, JobRun
 from app.core import actions, device_automation, outcomes, problems
 from app.core.clock import now_rfc3339, parse_rfc3339, shift_rfc3339
-from app.core.logging import log_event
+from app.core.logging import exc_info_text, log_event
 from app.core.problems import ApiProblemError
+from app.core.protocol import JsonObject
 from app.db.base import utcnow
 from app.db.session import session_scope
 from app.modules.config import store as config_store
@@ -253,6 +255,13 @@ _attempted: set[tuple[str, int, str]] = set()
 
 _running = False
 
+#: 定时器与对账触发的异步任务：保留强引用直到完成（避免任务被提前回收），停止时取消。
+_tasks: set[asyncio.Task[None]] = set()
+
+#: 帧驱动的调度重算请求：按设备合并，避免连续帧重复排队（ADR-0029）。
+_dirty_devices: set[str] = set()
+_running_devices: set[str] = set()
+
 
 def _record(
     outcome: str,
@@ -379,6 +388,7 @@ def _plan(
     device_id: str,
     caps: DeviceCaps,
     attempted: set[tuple[str, int, str]],
+    now_s: float | None = None,
 ) -> dict[int, tuple[float, Candidate, Trigger]]:
     """该设备每个喷头下一个到点：`door_no → (到点时刻, 候选, 触发)`。
 
@@ -388,18 +398,15 @@ def _plan(
     """
     config = config_store.effective(session, device_id)
     now = now_rfc3339()
+    base = _now_s() if now_s is None else now_s
     planned: dict[int, tuple[float, Candidate, Trigger]] = {}
     for candidate in _snapshots(session, device_id, caps):
         trigger = decide(candidate, config, now, caps)
         if trigger is None:
             continue
-        if (candidate.device_id, candidate.session_id, trigger.job) in attempted or (
-            candidate.device_id,
-            candidate.session_id,
-            trigger.job,
-        ) in _attempted:
+        if (candidate.device_id, candidate.session_id, trigger.job) in attempted:
             continue  # 这个会话这个功能已经动过手，不再排
-        at = _now_s() + trigger.delay_s
+        at = base + trigger.delay_s
         current = planned.get(candidate.door_no)
         if current is None or at < current[0]:
             planned[candidate.door_no] = (at, candidate, trigger)
@@ -436,31 +443,93 @@ def caps_for(session: Session, device_id: str) -> DeviceCaps:
     return _caps_provider(session, device_id)
 
 
-def on_frame(device_id: str) -> None:
+def _device_attempted(device_id: str) -> set[tuple[str, int, str]]:
+    """事件循环线程上取本进程对该设备的已动手快照，供线程池读取（集合不在线程间共享）。"""
+    return {key for key in _attempted if key[0] == device_id}
+
+
+def _load_plan(
+    device_id: str, now_s: float, in_process: set[tuple[str, int, str]]
+) -> tuple[dict[int, tuple[float, Candidate, Trigger]], list[JobRun], datetime, set[int]]:
+    """在线程池里取一次计划、历史与未结束会话：一帧一次读库（ADR-0029）。
+
+    `now_s` 是事件循环时钟的当前时刻、`in_process` 是本进程已动手快照：两者都由调用方
+    在事件循环线程上取好传入（线程里取不到循环钟，内存集合也不跨线程共享）。
+    """
+    now = utcnow()
+    with session_scope() as session:
+        open_ids = {item.session_id for item in doors_service.open_sessions(session, device_id)}
+        history = _history(session, device_id, now)
+        attempted = _attempted_keys(history) | in_process
+        planned = _plan(session, device_id, caps_for(session, device_id), attempted, now_s)
+    return planned, history, now, open_ids
+
+
+def _open_intents_for_all(now: datetime) -> list[JobRun]:
+    with session_scope() as session:
+        return _open_intents(_history(session, None, now))
+
+
+def _effective_config(device_id: str) -> JsonObject:
+    with session_scope() as session:
+        return config_store.effective(session, device_id)
+
+
+def _recheck_state(device_id: str, session_id: int) -> tuple[JsonObject, Candidate | None]:
+    with session_scope() as session:
+        config = config_store.effective(session, device_id)
+        fresh = {item.session_id: item for item in _snapshots(session, device_id, caps_for(session, device_id))}.get(
+            session_id
+        )
+    return config, fresh
+
+
+async def on_frame(device_id: str) -> None:
     """一帧刚派生完。重算该设备每个喷头的"下一个到点"，并把未闭环的意图接上。
 
-    它在事件循环上调用（网关的 `_handle_frame` 是协程），所以可以直接碰定时器。
-    清理结束会话、重算计划与意图派生共用同一次取数——一帧一次读库；写（记终局）
-    与入队在取数事务之外。
+    数据库取数在线程池完成；定时器与入队留在事件循环。清理结束会话、重算计划与
+    意图派生共用同一次取数——一帧一次读库；写（记终局）与入队在取数事务之外。
     """
     if not _running:
         return
-    now = utcnow()
-    with session_scope() as session:
-        _forget_closed_sessions(session, device_id)
-        history = _history(session, device_id, now)
-        planned = _plan(session, device_id, caps_for(session, device_id), _attempted_keys(history))
-        intents = [row for row in _open_intents(history) if (row["device_id"] or "") == device_id]
+    planned, history, now, open_ids = await run_in_threadpool(
+        _load_plan, device_id, asyncio.get_running_loop().time(), _device_attempted(device_id)
+    )
+    _forget_attempted(device_id, open_ids)
     _apply_plan(device_id, planned)
-    _flush_intents(device_id, intents, now)
+    intents = [row for row in _open_intents(history) if (row["device_id"] or "") == device_id]
+    await _flush_intents(device_id, intents, now)
 
 
-def reload() -> None:
+def schedule_on_frame(device_id: str) -> None:
+    """帧到达后的调度重算请求：按设备合并，异步执行，不阻塞帧回执。
+
+    执行期间再到达的帧只置脏，由当前循环再跑一轮；不会丢弃任何一次状态变化。
+    """
+    if not _running:
+        return
+    _dirty_devices.add(device_id)
+    if device_id in _running_devices:
+        return
+    _running_devices.add(device_id)
+    _spawn(_drain_frame_updates(device_id))
+
+
+async def _drain_frame_updates(device_id: str) -> None:
+    try:
+        while device_id in _dirty_devices:
+            _dirty_devices.discard(device_id)
+            await on_frame(device_id)
+    finally:
+        _running_devices.discard(device_id)
+
+
+async def reload() -> None:
     """配置刚保存。阈值与名单都变了，所以所有定时器都要重算——**保存即生效**。"""
     if not _running:
         return
     for device_id in list(_workers):
-        reschedule(device_id)
+        await reschedule(device_id)
 
 
 async def on_config_change(_revision: int, _device_ids: Sequence[str]) -> list[ConfigPushNotice]:
@@ -471,11 +540,11 @@ async def on_config_change(_revision: int, _device_ids: Sequence[str]) -> list[C
     删掉 sessions 不影响配置推送，反之亦然。参数是订阅者协议的统一形状（推送
     订阅者要用），本订阅者只重载定时器，不消费它们。
     """
-    reload()
+    await reload()
     return []
 
 
-def reschedule(device_id: str) -> None:
+async def reschedule(device_id: str) -> None:
     """重算该设备的定时器。配置保存、一次执行跑完之后都调它。
 
     **只管定时器**：未闭环的意图由 [on_frame] 与 [reconcile_once] 推——若放在这里，
@@ -484,10 +553,10 @@ def reschedule(device_id: str) -> None:
     """
     if not _running:
         return
-    now = utcnow()
-    with session_scope() as session:
-        history = _history(session, device_id, now)
-        planned = _plan(session, device_id, caps_for(session, device_id), _attempted_keys(history))
+    planned, _history_rows, _now, open_ids = await run_in_threadpool(
+        _load_plan, device_id, asyncio.get_running_loop().time(), _device_attempted(device_id)
+    )
+    _forget_attempted(device_id, open_ids)
     _apply_plan(device_id, planned)
 
 
@@ -503,13 +572,12 @@ async def reconcile_once() -> None:
     if not _running:
         return
     now = utcnow()
-    with session_scope() as session:
-        intents = _open_intents(_history(session, None, now))
+    intents = await run_in_threadpool(_open_intents_for_all, now)
     by_device: dict[str, list[JobRun]] = {}
     for row in intents:
         by_device.setdefault(row["device_id"] or "", []).append(row)
     for device_id, rows in by_device.items():
-        _flush_intents(device_id, rows, now)
+        await _flush_intents(device_id, rows, now)
 
 
 def _apply_plan(device_id: str, planned: dict[int, tuple[float, Candidate, Trigger]]) -> None:
@@ -540,7 +608,11 @@ def _forget_closed_sessions(session: Session, device_id: str) -> None:
     留着只会让集合一直长；清掉是安全的——那一场不会再触发（它已经结束），重新开的那一场
     有自己的 `session_id`。
     """
-    open_ids = {item.session_id for item in doors_service.open_sessions(session, device_id)}
+    _forget_attempted(device_id, {item.session_id for item in doors_service.open_sessions(session, device_id)})
+
+
+def _forget_attempted(device_id: str, open_ids: set[int]) -> None:
+    """在事件循环上清理已结束会话的 `_attempted` 记录（集合只由循环线程修改）。"""
     for key in [item for item in _attempted if item[0] == device_id and item[1] not in open_ids]:
         _attempted.discard(key)
 
@@ -588,24 +660,47 @@ def snapshot() -> list[dict[str, object]]:
 # ── 到点与入队 ────────────────────────────────────────────────────────────
 
 
-def _fire(device_id: str, candidate: Candidate, trigger: Trigger) -> None:
-    """到点：复查 → 入队。只做这两件事，重活交给 worker，免得占着事件循环。"""
-    _worker(device_id).timers.pop(candidate.door_no, None)
-    with session_scope() as session:
-        config = config_store.effective(session, device_id)
-        fresh = {item.session_id: item for item in _snapshots(session, device_id, caps_for(session, device_id))}.get(
-            candidate.session_id
+def _spawn(coro: Coroutine[Any, Any, None]) -> None:
+    """在事件循环上起一个任务并保留强引用，完成即摘除。"""
+    task: asyncio.Task[None] = asyncio.get_running_loop().create_task(coro)
+    _tasks.add(task)
+    task.add_done_callback(_on_task_done)
+
+
+def _on_task_done(task: asyncio.Task[None]) -> None:
+    """任务结束：摘除引用；未预期异常留痕，不让它静默丢失。"""
+    _tasks.discard(task)
+    if task.cancelled():
+        return
+    exc = task.exception()
+    if exc is not None:
+        log_event(
+            "ERROR",
+            "scheduler.task-failed",
+            "调度后台任务异常",
+            error=exc_info_text() or str(exc),
         )
 
+
+def _fire(device_id: str, candidate: Candidate, trigger: Trigger) -> None:
+    """到点：摘定时器并起复查任务。定时器回调不直接碰数据库（ADR-0029）。"""
+    _worker(device_id).timers.pop(candidate.door_no, None)
+    _spawn(_fire_async(device_id, candidate, trigger))
+
+
+async def _fire_async(device_id: str, candidate: Candidate, trigger: Trigger) -> None:
+    """到点复查 → 入队。数据库取数在线程池，入队留在事件循环。"""
+    config, fresh = await run_in_threadpool(_recheck_state, device_id, candidate.session_id)
     reason = recheck(fresh, expected=candidate, trigger=trigger, config=config, now=now_rfc3339())
     if reason is not None:
-        _record(
+        await run_in_threadpool(
+            _record,
             "skipped",
             "到点复查未通过，放弃这一次",
             _SettleJob(candidate=candidate, job=trigger.job, threshold_s=trigger.threshold_s),
             reason=reason,
         )
-        reschedule(device_id)
+        await reschedule(device_id)
         return
 
     _enqueue_settle(fresh or candidate, trigger.job, trigger.threshold_s)
@@ -651,20 +746,20 @@ async def _run_settle_job(job: _SettleJob) -> None:
     try:
         await _perform_settle(job)
     except Exception as exc:  # noqa: BLE001 - 单次失败不得终止该设备的处理
-        _record("failed", "后台任务执行异常", job, level="ERROR", error=str(exc))
+        await run_in_threadpool(_record, "failed", "后台任务执行异常", job, level="ERROR", error=str(exc))
     finally:
         _release_door(job.device_id, job.door_no)
-        reschedule(job.device_id)
+        await reschedule(job.device_id)
 
 
 async def _run_assign_job(job: _AssignJob) -> None:
     try:
         await _perform_assign(job)
     except Exception as exc:  # noqa: BLE001 - 单次失败不得终止该设备的处理
-        _record("failed", "后台任务执行异常", job, level="ERROR", error=str(exc))
+        await run_in_threadpool(_record, "failed", "后台任务执行异常", job, level="ERROR", error=str(exc))
     finally:
         _release_door(job.device_id, job.door_no)
-        reschedule(job.device_id)
+        await reschedule(job.device_id)
 
 
 def _release_door(device_id: str, door_no: int) -> None:
@@ -686,33 +781,32 @@ async def _perform_settle(job: _SettleJob) -> None:
     job_name = job.job
     _attempted.add((candidate.device_id, candidate.session_id, job_name))
 
-    with session_scope() as session:
-        config = config_store.effective(session, candidate.device_id)
+    config = await run_in_threadpool(_effective_config, candidate.device_id)
     still = still_allowed(candidate.cert_no, job_name, config)
     if still is not None:
-        _record("skipped", "下单前复查未通过，放弃这一次", job, reason=still)
+        await run_in_threadpool(_record, "skipped", "下单前复查未通过，放弃这一次", job, reason=still)
         return
 
     password = password_of(config, job_name, candidate.cert_no)
     if not password:
         # 名单里有他、却没有他的凭证：动作发不出去。属于配置漏项，要人看见。
-        _record("no-password", "名单里有这个学号，但没有他的凭证", job, level="ERROR")
+        await run_in_threadpool(_record, "no-password", "名单里有这个学号，但没有他的凭证", job, level="ERROR")
         return
 
     try:
-        with session_scope() as session:
-            result = await sessions_service.perform_settle(
-                session, candidate.device_id, SettleRequest(cert_no=candidate.cert_no, password=password)
-            )
+        result = await sessions_service.perform_settle(
+            candidate.device_id, SettleRequest(cert_no=candidate.cert_no, password=password)
+        )
     except ApiProblemError as error:
-        _report_problem(error, job)
+        await run_in_threadpool(_report_problem, error, job)
         return
 
     if result.get("status") != outcomes.OK.value:
-        _report_outcome(result, job)
+        await run_in_threadpool(_report_outcome, result, job)
         return
 
-    _record(
+    await run_in_threadpool(
+        _record,
         "settled",
         "续期已结算，等门空闲后补分配" if JOBS_BY_KEY[job_name].two_step else "自动结算已下发",
         job,
@@ -727,21 +821,23 @@ async def _perform_settle(job: _SettleJob) -> None:
 async def _perform_assign(job: _AssignJob) -> None:
     """补上那一次分配。**只下一次**，不重试——它是否真成了，下一帧看得出来。"""
     try:
-        with session_scope() as session:
-            result = await sessions_service.perform_assign(
-                session, job.device_id, AssignRequest(door_no=job.door_no, cert_no=job.cert_no, password=job.password)
-            )
+        result = await sessions_service.perform_assign(
+            job.device_id, AssignRequest(door_no=job.door_no, cert_no=job.cert_no, password=job.password)
+        )
     except ApiProblemError as error:
         if error.problem.code in _WAIT_PROBLEMS:
             # 门还没空、或他名下还有未结束的会话：命令**根本没下发**，所以留意图等下一帧
             # 不是"重试"——重试指的是把同一条命令再发一遍。
-            _record("assign-waiting", "还轮不到分配，等下一帧", job, problem=error.problem.code)
+            await run_in_threadpool(
+                _record, "assign-waiting", "还轮不到分配，等下一帧", job, problem=error.problem.code
+            )
             return
-        _report_problem(error, job)
+        await run_in_threadpool(_report_problem, error, job)
         return
 
     ok = result.get("status") == outcomes.OK.value
-    _record(
+    await run_in_threadpool(
+        _record,
         "assigned" if ok else "assign-failed",
         "续期已补分配" if ok else "续期补分配失败，请人工确认",
         job,
@@ -786,7 +882,7 @@ def _report_outcome(result: CommandOutcome, subject: _Auditable) -> None:
     )
 
 
-def _flush_intents(device_id: str, intents: list[JobRun], now: datetime) -> None:
+async def _flush_intents(device_id: str, intents: list[JobRun], now: datetime) -> None:
     """帧与对账轮共用的推进：未闭环的补分配意图，到时限的放弃，其余排进执行器。
 
     **这里不判"门空没空"**：那是 `perform_assign` 自己的前置（`_require_assignable_door`
@@ -802,18 +898,21 @@ def _flush_intents(device_id: str, intents: list[JobRun], now: datetime) -> None
     if not _running:
         return
 
-    with session_scope() as session:
-        config = config_store.effective(session, device_id)
+    config = await run_in_threadpool(_effective_config, device_id)
 
     for row in intents:
         occurred = parse_rfc3339(row["occurred_at"])
         if occurred is not None and (now - occurred).total_seconds() > ASSIGN_PENDING_TIMEOUT_S:
-            _record("assign-expired", "等门空闲超时，放弃这次分配", _intent_job(row), level="WARNING")
+            await run_in_threadpool(
+                _record, "assign-expired", "等门空闲超时，放弃这次分配", _intent_job(row), level="WARNING"
+            )
             continue
 
         password = password_of(config, row["job"], row["cert_no"] or "")
         if not password:
-            _record("no-password", "名单里有这个学号，但没有他的凭证", _intent_job(row), level="ERROR")
+            await run_in_threadpool(
+                _record, "no-password", "名单里有这个学号，但没有他的凭证", _intent_job(row), level="ERROR"
+            )
             continue
 
         _enqueue_assign(
@@ -844,6 +943,13 @@ def start() -> None:
 async def stop() -> None:
     global _running
     _running = False
+    for task in list(_tasks):
+        task.cancel()
+    if _tasks:
+        await asyncio.gather(*_tasks, return_exceptions=True)
+    _tasks.clear()
+    _dirty_devices.clear()
+    _running_devices.clear()
     for worker in _workers.values():
         for planned in worker.timers.values():
             planned.handle.cancel()

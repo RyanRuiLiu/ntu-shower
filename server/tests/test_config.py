@@ -151,6 +151,38 @@ def test_concurrent_joins_keep_every_entry(fresh_db: str) -> None:
         assert set(store.global_effective(session)["auto_settle_students"]) == set(cert_nos)
 
 
+def test_concurrent_device_overrides_keep_revisions_unique(fresh_db: str) -> None:
+    """并发写设备覆盖：修订号逐个递增、不重号。
+
+    写侧在线程池里执行（ADR-0029），读—改—写不再由事件循环串行兜底。**必须用真线程**：
+    顺序调用每一步都能看到上一步的结果，测不出覆盖与重号。
+    """
+    device_link.register_device_raw("dev-concurrent")
+    workers = 16
+    start = threading.Barrier(workers)
+    revisions: list[int] = []
+    revisions_lock = threading.Lock()
+
+    def write() -> None:
+        start.wait()
+        with session_scope() as session:
+            revision, _overrides = store.put_device_overrides(
+                session, "dev-concurrent", {"automation_trace_enabled": True}
+            )
+        with revisions_lock:
+            revisions.append(revision)
+
+    threads = [threading.Thread(target=write) for _ in range(workers)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert sorted(revisions) == list(range(1, workers + 1))
+    with session_scope() as session:
+        assert store.get_device_overrides(session, "dev-concurrent")[0] == workers
+
+
 def test_device_overrides_drop_server_keys(fresh_db: str) -> None:
     """设备覆盖里混进服务端键时，读侧把它滤掉。
 

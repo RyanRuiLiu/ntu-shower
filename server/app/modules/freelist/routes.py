@@ -16,12 +16,10 @@
 """
 
 from fastapi import APIRouter, Depends, Security
-from sqlalchemy.orm import Session
 
 from app.contracts import CommandOutcome
 from app.core import actions, outcomes
 from app.core.errors import problem_responses
-from app.db.deps import get_db
 from app.modules.auth.dependencies import caller, device_scope_guard
 from app.modules.device.dependencies import DEVICE_ACTION_TIMEOUT_S, device_action
 from app.modules.freelist.schemas import FreelistRequest, FreelistView
@@ -42,14 +40,14 @@ router = APIRouter(
     dependencies=[Security(caller, scopes=["freelist:read"])],
     summary="读免费名单",
 )
-async def read_freelist(device_id: str, session: Session = Depends(get_db)) -> FreelistView:
+async def read_freelist(device_id: str) -> FreelistView:
     """读取设备上的免费名单。
 
     读不到（文件不在、读不出）时如实回报 status 与原因码，students 留空——**不以
     HTTP 错误代替**：「设备在线但名单文件缺失」与请求本身故障是两类问题，排查
     的方向完全不同。
     """
-    outcome = await device_action(session, device_id, actions.FREELIST_READ, {}, DEVICE_ACTION_TIMEOUT_S)
+    outcome = await device_action(device_id, actions.FREELIST_READ, {}, DEVICE_ACTION_TIMEOUT_S)
     # 读失败时 data 为 None，行留空；**不把它当"空名单"**——那两件事要分开看（见 FreelistView）
     data = outcome["data"]
     students = parse(str(data.get("content", ""))) if outcome["status"] == outcomes.OK.value and data else []
@@ -66,12 +64,12 @@ async def read_freelist(device_id: str, session: Session = Depends(get_db)) -> F
     dependencies=[Security(caller, scopes=["freelist:write"])],
     summary="整份写回免费名单",
 )
-async def write_freelist(device_id: str, req: FreelistRequest, session: Session = Depends(get_db)) -> CommandOutcome:
+async def write_freelist(device_id: str, req: FreelistRequest) -> CommandOutcome:
     """整份写回免费名单。
 
     名单在浴室 App **下次启动**时生效（它启动时读取一次），故本接口不附带重启：
     重启会中断进行中的会话，而名单变更无需在数十秒内生效。
     """
     return await device_action(
-        session, device_id, actions.FREELIST_WRITE, {"content": render(req.students)}, DEVICE_ACTION_TIMEOUT_S
+        device_id, actions.FREELIST_WRITE, {"content": render(req.students)}, DEVICE_ACTION_TIMEOUT_S
     )

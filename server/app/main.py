@@ -38,6 +38,8 @@ from fastapi import FastAPI, Request, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import text
+from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 from typing_extensions import TypedDict
@@ -52,7 +54,7 @@ from app.core.problems import REGISTRY
 from app.core.rate_limit import RateLimitMiddleware
 from app.core.version import APP_VERSION
 from app.db.base import utcnow
-from app.db.session import Database
+from app.db.session import Database, run_with_session
 from app.gateway.routes import router as gateway_router
 from app.infrastructure import audit, retention
 from app.modules.audit.routes import admin_router as audit_admin_router
@@ -123,18 +125,24 @@ class ProblemDoc(BaseModel):
     status: int = Field(description="该类型默认的 HTTP 状态码")
 
 
-def _abort_pending_commands() -> None:
+def _abort_pending_commands_in_db(session: Session) -> int:
+    return command_audit_store.abort_pending(session, utcnow())
+
+
+async def _abort_pending_commands() -> None:
     """启动时收尾上一进程留下的 pending 命令（审计页不再永久显示进行中）。
 
     在 lifespan 里调而不是 init_schema：新表的建立归 Alembic（compose 的 migrate
     服务先于应用启动），init_schema 的旧建表阶段它们还不存在。
     """
-    from app.db.session import session_scope
-
-    with session_scope() as session:
-        aborted = command_audit_store.abort_pending(session, utcnow())
+    aborted = await run_with_session(_abort_pending_commands_in_db)
     if aborted:
         log_event("WARNING", "command.aborted-on-startup", "启动时收尾未完成命令", count=aborted)
+
+
+def _probe_database(database: Database) -> None:
+    with database.new_session() as session:
+        session.execute(text("SELECT 1"))
 
 
 def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
@@ -153,8 +161,7 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
         # 数据库是全应用唯一的会话来源；表结构归 Alembic（compose 的 migrate
         # 服务先于应用启动）。探活一次：库打不开/不可写在这里就炸，不拖到首个请求。
         _app.state.database = Database(settings.effective_database_url)
-        with _app.state.database.new_session() as session:
-            session.execute(text("SELECT 1"))
+        await run_in_threadpool(_probe_database, _app.state.database)
         # 间隔任务统一装配：各模块只提供「一轮做什么」，生命周期集中在这一个对象上。
         background.interval("power", power_service.TICK_INTERVAL_S, power_service.tick_once)
         background.interval(
@@ -163,7 +170,7 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
         background.interval("audit-prune", retention.PRUNE_INTERVAL_S, retention.prune_once)
         # 库维护：设备夜间关机后的静默窗口里归还滚动删除留下的空闲页（VACUUM）
         background.interval("maintenance", retention.VACUUM_INTERVAL_S, retention.maybe_vacuum)
-        _abort_pending_commands()
+        await _abort_pending_commands()
         # 设备自动化执行器是会话/电源状态变更的唯一串行边界：先于所有后台任务启动。
         # 续期阈值按设备取（[devices_service.device_caps] 从 facts 换算），上行合同
         # 由组合根装配——未装配时调度器拒绝启动，不静默退回默认值。
