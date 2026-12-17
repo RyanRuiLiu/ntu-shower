@@ -23,7 +23,7 @@ jobs:
   docker:
     permissions:
       contents: read
-    uses: RyanRuiLiu/.github/.github/workflows/docker.yml@db79402b338497a8c88c5cad1b99161dcbf2d31a
+    uses: RyanRuiLiu/.github/.github/workflows/docker.yml@c6e5b43d5bad966db2bab5e9b7db3a8dabac5520
     with:
       tags: |
         type=ref,event=branch
@@ -46,7 +46,7 @@ jobs:
     concurrency:
       group: deploy-ntu-shower
       cancel-in-progress: false
-    uses: RyanRuiLiu/.github/.github/workflows/deploy.yml@db79402b338497a8c88c5cad1b99161dcbf2d31a
+    uses: RyanRuiLiu/.github/.github/workflows/deploy.yml@c6e5b43d5bad966db2bab5e9b7db3a8dabac5520
     with:
       hook: deploy-ntu-shower
       digest: ${{ needs.docker.outputs.digest }}

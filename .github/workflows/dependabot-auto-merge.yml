@@ -10,4 +10,4 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: RyanRuiLiu/.github/.github/workflows/dependabot-auto-merge.yml@db79402b338497a8c88c5cad1b99161dcbf2d31a
+    uses: RyanRuiLiu/.github/.github/workflows/dependabot-auto-merge.yml@c6e5b43d5bad966db2bab5e9b7db3a8dabac5520
