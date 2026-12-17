@@ -10,6 +10,8 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
+    commit-message:
+      prefix: "build(deps)"
     groups:
       uv-patch-minor:
         patterns: ["*"]
@@ -20,6 +22,8 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
+    commit-message:
+      prefix: "build(deps)"
     groups:
       npm-patch-minor:
         patterns: ["*"]
@@ -33,6 +37,8 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
+    commit-message:
+      prefix: "build(deps)"
     groups:
       gradle-patch-minor:
         patterns: ["*"]
@@ -51,6 +57,8 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
+    commit-message:
+      prefix: "build(deps)"
     groups:
       actions-patch-minor:
         patterns: ["*"]
@@ -60,6 +68,8 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
+    commit-message:
+      prefix: "build(deps)"
     groups:
       docker-patch-minor:
         patterns: ["*"]
