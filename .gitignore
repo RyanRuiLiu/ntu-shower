@@ -40,6 +40,8 @@ server/web/dist/
 *.tsbuildinfo
 
 # 服务端运行时数据
+compose.env
+data/
 server/data/
 server/ota_releases/
 
