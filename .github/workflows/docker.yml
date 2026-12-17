@@ -11,10 +11,10 @@ concurrency:
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
+  workflow_dispatch:
 
-# 顶层零权限：docker job 的 packages: write 自行声明；deploy 用不到 GITHUB_TOKEN
+# 顶层零权限：docker job 只申请 contents: read；deploy 用不到 GITHUB_TOKEN
 # （webhook 签名密钥走 secrets），其余 job 一律不领令牌——依赖 Actions 默认值的
 # 继承面是权限审计的盲区，显式声明为零。
 permissions: {}
@@ -23,8 +23,10 @@ jobs:
   docker:
     permissions:
       contents: read
-      packages: write
-    uses: RyanRuiLiu/.github/.github/workflows/docker.yml@1960421b69477bf1c3ae33b1f0d9d1030445755b
+    uses: RyanRuiLiu/.github/.github/workflows/docker.yml@db79402b338497a8c88c5cad1b99161dcbf2d31a
+    with:
+      tags: |
+        type=ref,event=branch
     # registry/namespace 是部署侧私有值（同 compose.env 的 IMAGE）：经
     # secrets 块传入（workflow_call 的 with: 不支持 secrets 上下文），公开文件里
     # 只剩表达式，值由仓库 secrets 持有。共享仓对空值回退合法 local 名——fork PR
@@ -40,9 +42,11 @@ jobs:
   # 健康检查、写发布记录，失败自动回退上一镜像。钩子名见 infra 的 hooks.json。
   deploy:
     needs: docker
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    permissions: {}
-    uses: RyanRuiLiu/.github/.github/workflows/deploy.yml@1960421b69477bf1c3ae33b1f0d9d1030445755b
+    if: github.ref_name == github.event.repository.default_branch && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    concurrency:
+      group: deploy-ntu-shower
+      cancel-in-progress: false
+    uses: RyanRuiLiu/.github/.github/workflows/deploy.yml@db79402b338497a8c88c5cad1b99161dcbf2d31a
     with:
       hook: deploy-ntu-shower
       digest: ${{ needs.docker.outputs.digest }}

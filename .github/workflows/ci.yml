@@ -45,7 +45,7 @@ jobs:
       - run: uv run mypy app --strict
       - run: uv run lint-imports
       - run: uv run pytest -q -n auto --cov=app --cov-fail-under=96 --cov-report=term-missing
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27"
           cache: false
@@ -76,9 +76,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26.13.1"
+          node-version: "26.15.0"
           cache: npm
           cache-dependency-path: server/web/package-lock.json
       - run: npm ci
@@ -118,9 +118,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26.13.1"
+          node-version: "26.15.0"
       - name: Check commit messages
         if: github.event_name == 'pull_request'
         run: >-
@@ -144,7 +144,7 @@ jobs:
           --package @commitlint/config-conventional@21.3.0
           commitlint
           --verbose
-      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: "false"
@@ -178,7 +178,7 @@ jobs:
         run: uvx --from semgrep==1.189.0 semgrep scan --config ../.semgrep.yml .. --error --quiet
       - name: Markdown lint
         run: npx --yes markdownlint-cli2@0.24.2 "*.md" "docs/*.md" "docs/adr/*.md" "deploy/*.md" ".github/*.md"
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27"
           cache: false
