@@ -237,7 +237,7 @@ ssh root@ryanliu.cn 'journalctl CONTAINER_NAME=ntu-shower-ntu-shower-1 -n 40 --n
 ### 设备能力集（capabilities）
 
 规则（设备怎么声明、服务端怎么比对、空数组为什么放行）见 `docs/adr/`「协议与契约」。
-**排查**：若某命令被拒且 `reason_code=device.unsupported_action`，先看设备声明里有没有它：
+**排查**：若某命令被拒且 `reason_code=device.unsupported_action`，首先检查设备声明中是否存在该项：
 
 ```bash
 curl -s -H "Authorization: Bearer <ntushower_密钥>" \
