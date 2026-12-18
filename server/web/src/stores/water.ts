@@ -7,7 +7,7 @@ import { outcomeText, problemText } from '@/shared/outcome'
 import { useDevicesStore } from '@/stores/devices'
 import { WATER_COPY } from '@/features/water/copy'
 
-/** 一块板的状态：waterList 板信息 + F4 B1 配置 + 截断到喷头数的门状态。 */
+/** 一块板的状态：waterList 板信息、F4 B1 配置与截断至喷头数的喷头状态。 */
 interface WaterDoorStatus {
   door_no: number
   status: number
@@ -55,7 +55,7 @@ export const useWaterStore = defineStore('water', {
     },
   },
   actions: {
-    /** 逻辑门号 → 板 + 板内门；只查当前设备最近一次刷新。 */
+    /** 逻辑喷头编号 → 板与板内喷头；仅查询当前设备最近一次刷新结果。 */
     doorFor(doorNo: number): { board: WaterBoard; door: WaterDoorStatus } | null {
       const current = this.forCurrentDevice
       if (!current) return null
@@ -105,7 +105,7 @@ export const useWaterStore = defineStore('water', {
     async close(doorNo: number): Promise<RefreshResult & { status?: number }> {
       return this.control('close', doorNo)
     },
-    /** 授权/断水后重读状态，把"按钮还差一步"这类差别说出来。 */
+    /** 授权或断水后重新读取状态，并展示"按钮操作尚需一步"等差异信息。 */
     async control(
       action: 'open' | 'close',
       doorNo: number,

@@ -110,7 +110,7 @@ ERR_SESSION_SECRET = (
 
 
 class HealthStatus(TypedDict):
-    """存活探针的应答；version 让运维能一眼确认线上跑的是哪一版。"""
+    """存活探针的响应；version 使运维人员可快速确认线上运行版本。"""
 
     status: str
     name: str
@@ -159,7 +159,7 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         # 数据库是全应用唯一的会话来源；表结构归 Alembic（compose 的 migrate
-        # 服务先于应用启动）。探活一次：库打不开/不可写在这里就炸，不拖到首个请求。
+        # 服务先于应用启动）。在此执行一次探活：数据库无法打开或不可写时立即失败，不延后至首个请求。
         _app.state.database = Database(settings.effective_database_url)
         await run_in_threadpool(_probe_database, _app.state.database)
         # 间隔任务统一装配：各模块只提供「一轮做什么」，生命周期集中在这一个对象上。
@@ -190,7 +190,7 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
         await device_automation.stop()
         _app.state.database.dispose()
 
-    # 调试 UI（/docs、/redoc）不对外：对外契约是 /openapi.json（外部调用方拿它
+    # 调试 UI（/docs、/redoc）不对外：对外契约是 /openapi.json（外部调用方以其
     # 生成客户端），调试面没有消费方，暴露它只会泄露接口拓扑（OWASP API8）。
     # info.description 是外部调用方的唯一入口说明：认证方式、密钥签发渠道、
     # 错误形状——openapi.json 的其余部分只描述端点本身，回答不了"拿什么调"。

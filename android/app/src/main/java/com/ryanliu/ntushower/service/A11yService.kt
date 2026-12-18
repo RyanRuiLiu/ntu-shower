@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * - 点击：ACTION_CLICK（API 19 可用的点击方式）
  * - 输入：剪贴板 + ACTION_PASTE（API 18+；ACTION_SET_TEXT 需 API 21 不可用）
- * - 页面变化：事件原样交给 [BathAppPage]，由它筛掉与页面判定无关的那些再重算
+ * - 页面变化：事件交由 [BathAppPage] 处理，由其过滤与页面判定无关的事件后重新计算
  * - 浴室 App 退出守护：阈值与冷却时长都是配置项，决策在 [BathAppGuard]
  *
  * 绑定状态、前台标志与页面变化信令不在本类：它们的使用者横跨 features 与 service，
@@ -94,12 +94,12 @@ class A11yService :
         if (event == null) return
         val pkg = event.packageName?.toString() ?: ""
         // 本应用只有覆盖窗口，没有浴室 App 页面语义：提示窗与遮盖层的窗口/文字事件
-        // 不能被当成浴室 App 退出，也不应推动 BathAppPage 重算。
+        // 不能被判定为浴室 App 退出，也不应触发 BathAppPage 重新计算。
         if (pkg == packageName) return
         windowEventSeen.set(true)
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
-            // 只入队，不在这里算。重算要做同步 IPC，而本回调跑在**主线程**上——真机上正是
-            // 这条路径把主线程按住，让看门狗的广播排不上队、超时后进程被系统以 ANR 杀掉。
+            // 仅入队，不在此处计算。重算需执行同步 IPC，而本回调运行在**主线程**——真机实测正是
+            // 该路径会阻塞主线程，导致看门狗的广播无法及时执行、超时后进程被系统以 ANR 终止。
             // 重算线程算完会经 A11yRuntime.onPageRefreshed 放行等待者。
             //
             // 附带的事件特征只用本地字段（见 ContentEvent）。getSource() 刻意不取：它为拿一个
@@ -115,8 +115,8 @@ class A11yService :
             if (pkg == AppConfig.BATH_APP_PACKAGE) {
                 A11yRuntime.bathAppInForeground = true
                 // 回到前台即清除退出历史与冷却：不论此前是否处于冷却期，
-                // App 能回到前台就说明它自己活过来了。此前只在冷却期清除，
-                // 会让未达阈值的退出记录残留，导致下次退出提前触发冷却。
+                // 回到前台说明应用已恢复正常运行。此前仅在冷却期清除记录，
+                // 会导致未达阈值的退出记录保留，进而使下一次退出提前触发冷却。
                 worker.execute { guard.onForeground() }
             } else if (A11yRuntime.bathAppInForeground) {
                 A11yRuntime.bathAppInForeground = false
@@ -128,11 +128,11 @@ class A11yService :
     /**
      * 浴室 App 退出到 [leftToPackage]：崩溃守护决策（拉起 / 冷却），自动化期间不拉起。
      *
-     * 去向交给守护判断：退到桌面才拉回来，退到别的包是现场人员走调试通道，不碰。
+     * 目标应用交由守护逻辑判断：仅当退出至桌面时重新拉起；退出至其他包表示现场人员使用调试通道，不进行干预。
      */
     private fun handleBathAppExit(leftToPackage: String) {
         val now = Uptime.nowMs()
-        // 阈值钉为常量（生产实测从未改动，2026-11-17 收编）；每次现取构造，
+        // 阈值固定为常量（生产实测从未修改，2026-11-17 合并为常量）；每次使用当前值重新构造，
         // 不依赖服务实例生命周期（构造期固化是曾经的缺陷）
         val params = BathAppGuard.Params(
             windowMs = BATH_EXIT_WINDOW_MS,
@@ -164,9 +164,9 @@ class A11yService :
         worker.execute { deviceLog.lifecycle("a11y.disconnected", "component=A11yService") }
         // 让已排队的日志写完，不再接受新任务；主线程不被文件 IO 占住
         worker.shutdown()
-        // 自动化完全依赖本服务，服务销毁时它不可能还在跑。不复位的话这个标志会停在 true，
+        // 自动化完全依赖本服务，服务销毁后该服务不会继续运行。不复位时该标志会停留在 true，
         // 而 BathAppGuard 据此不再拉起浴室 App——那正是界面能力的自举锚点，
-        // 一次服务重绑就会让设备从此不再自愈。
+        // 一次服务重绑会导致设备此后无法自动恢复。
         A11yRuntime.automationInProgress = false
         super.onDestroy()
     }
@@ -206,7 +206,7 @@ class A11yService :
         return node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
     }
 
-    /** 输入完成后清空剪贴板，防止账密残留（异步）。 */
+    /** 输入完成后清空剪贴板，防止账号与密码残留（异步执行）。 */
     override fun clearClipboard() {
         MainThread.post {
             try {
@@ -238,7 +238,7 @@ class A11yService :
      * 而且重建 Activity 会把导航栏那组 `SYSTEM_UI_FLAG_*` 重设一遍。为什么不直接
      * `startActivity`、为什么要经 root shell，见 [launchBathMainActivity]。
      *
-     * 进程已死或免费名单有改动待生效时走完整通路：前者的主界面入口依赖已初始化的进程，
+     * 进程已终止或免费名单有改动待生效时执行完整启动通路：前者的主界面入口依赖已初始化的进程，
      * `am start` 会返回成功但界面不出现；后者只在启动时读一次名单（见
      * [A11yRuntime.bathFullLaunchPending]）。
      */
@@ -261,7 +261,7 @@ class A11yService :
     /**
      * 完整启动浴室 App：走 LAUNCHER 入口，会重新下载参数并重读免费名单。
      *
-     * 代价是联网超时（见 [launchBathApp]），所以只在冷启动或名单待生效时用。不走
+     * 代价是联网超时（见 [launchBathApp]），因此仅在冷启动或名单待生效时使用。不经过
      * [com.ryanliu.ntushower.features.maintenance.BathAppRestart]：那条路要 `force-stop`，
      * 会中断进行中的会话。
      */

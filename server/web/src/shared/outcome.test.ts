@@ -1,4 +1,4 @@
-/** 命令结果呈现的钉死用例：状态词、前缀组句与问题文案。 */
+/** 命令结果呈现的固定用例：状态词、前缀组句与问题文案。 */
 import { describe, expect, it } from 'vitest'
 
 import { outcomeText, problemText, statusLabel } from './outcome'

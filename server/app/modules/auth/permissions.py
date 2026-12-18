@@ -7,7 +7,7 @@ Cloud IAM 官方的命名模式），动作段取 read/write 与该资源已有�
 密钥的立场：保留但不对新用例发放）。
 
 扩展即加一行字符串：守卫机制固定，既有密钥不受影响；字典与端点映射的对应由
-tests/test_permissions.py 钉住，防止两边各自漂移。
+由 tests/test_permissions.py 校验，防止两端出现偏差。
 """
 
 from enum import StrEnum
@@ -38,7 +38,7 @@ class Scope(StrEnum):
     """免费名单的只读面（设备上的那份，经命令现读）。"""
 
     FREELIST_WRITE = "freelist:write"
-    """免费名单的整份写回。"""
+    """免费名单的完整写回。"""
 
     OTA_READ = "ota:read"
     """发布清单与逐设备安装记录的只读面。"""

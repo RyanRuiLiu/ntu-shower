@@ -151,7 +151,7 @@ afterEach(() => {
 })
 
 describe('视图冒烟测试', () => {
-  it('概览显示喷头统计与门卡', async () => {
+  it('概览显示喷头统计与喷头卡片', async () => {
     const view = await render(OverviewView, false)
     expect(view.text()).toContain('总喷头')
     expect(view.text()).toContain('#1')

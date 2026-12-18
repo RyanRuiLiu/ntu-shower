@@ -38,7 +38,7 @@ export const useStreamStore = defineStore('stream', {
         try {
           this.handle(JSON.parse(event.data) as { type: string; payload: unknown })
         } catch {
-          // 解析失败说明协议对不上了，不是能忽略的小事
+          // 解析失败表明协议不匹配，属于需要关注的问题。
           console.error('推送消息解析失败', event.data)
         }
       }

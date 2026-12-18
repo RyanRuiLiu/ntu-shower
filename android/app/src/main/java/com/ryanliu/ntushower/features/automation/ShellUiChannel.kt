@@ -13,17 +13,17 @@ import com.ryanliu.ntushower.core.shell.RootShell
  * （[A11yUiChannel]），因为中文必须走剪贴板粘贴。分工见
  * `com.ryanliu.ntushower.features.automation.CommandScheduler` 的 `executeUiAction`。
  *
- * 真机上出现过无障碍**整体**失效（总开关被系统置 0 且拒绝写回，恢复办法见
- * `com.ryanliu.ntushower.features.maintenance.A11yGuard`）：那时这几项照常工作，是远程
- * 唯一还能碰到设备界面的手段。
+ * 真机上曾出现无障碍**整体**失效（总开关被系统设为 0 且拒绝写回，恢复方式见
+ * `com.ryanliu.ntushower.features.maintenance.A11yGuard`）：此时以下操作仍可正常执行，是远程
+ * 操作设备界面的唯一可用方式。
  *
  * ## 命令在本 ROM 上的实测结论
  *
- * DS83X / Android 4.4.4。下表第三列的"判据"指**当初怎么验证**这条命令真的生效——看界面
- * 是否真的变了（截图或节点树前后比对），而不是看命令的退出码。早年按退出码判断得出过
+ * DS83X / Android 4.4.4。下表第三列的"判据"指**当时的验证方式**——观察界面
+ * 是否实际变化（截图或节点树前后比对），而非检查命令退出码。早期按退出码判断曾得出
  * "`input keyevent` 无效"的错误结论，原因是在不可滚动的界面上取证据，不是命令本身的问题。
  *
- * 这与 [run] 用退出码判成败不是一回事：那里判的是"命令执行了没有"。
+ * 这与 [run] 使用退出码判定成败属于不同机制：后者判定的是"命令是否执行"。
  *
  * | 命令 | 结论 | 判据 |
  * |---|---|---|
@@ -32,7 +32,7 @@ import com.ryanliu.ntushower.core.shell.RootShell
  * | `input keyevent` | 可用 | 前台 Activity 由设置变为桌面 |
  * | `input text` | 可用（仅 ASCII） | 拨号盘 `digits` 节点文本变为写入值 |
  *
- * `input text` 按字节处理，**非 ASCII 会被写坏**——中文必须走无障碍的剪贴板粘贴
+ * `input text` 按字节处理，**非 ASCII 内容会损坏**——中文必须使用无障碍的剪贴板粘贴
  * （[A11yUiChannel]）。但粘贴在字段的**第二次**插入时会带出一个空格（本 ROM 的
  * widget 行为，两次发送之间必现；单次粘贴的自动化分配不受影响），而按键注入没有
  * 这个问题。因此文本输入在 [typeText]（仅 ASCII）与无障碍粘贴两条通道并存，由
@@ -69,8 +69,8 @@ object ShellUiChannel {
     /**
      * 按键注入文本（仅 ASCII；非 ASCII 由调用方拦截，见 `executeUiAction` 的守卫）。
      *
-     * 整串放进双引号里，shell 元字符先转义——与旧项目 bridge-server 的做法一致，
-     * 那条路在本项目接手前已长期使用。含空格的文本也因此能整体落进去。
+     * 整串放入双引号内，并对 shell 元字符进行转义；与旧项目 bridge-server 的做法一致，
+     * 该路径在本项目接手前已长期使用。包含空格的文本因此可完整传递。
      */
     fun typeText(text: String): Boolean {
         val escaped = text
@@ -84,9 +84,9 @@ object ShellUiChannel {
     /**
      * 执行一条 input 命令。
      *
-     * 判的是**命令有没有执行成功**（shell 退出码），不是"界面是否因此变了"——后者要再做
-     * 一次节点树或截图比对，成本高一个量级，而调用方要的只是"这条命令发出去了且没报错"。
-     * 两者为什么不能用同一个判据，见类注释那张实测表。
+     * 判定依据为**命令是否执行成功**（shell 退出码），而非"界面是否随之改变"；后者需再执行
+     * 一次节点树或截图比对，成本高一个量级，而调用方仅需确认命令已发送且未报错。
+     * 两者不能使用同一判据的原因见类文档中的实测表。
      */
     private fun run(command: String, label: String): Boolean {
         val result = RootShell.control.exec(command)

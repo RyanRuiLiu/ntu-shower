@@ -48,7 +48,7 @@ class GeneratedContractTest {
 
     @Test
     fun `ota version pattern accepts exactly three numeric segments`() {
-        // 形状由服务端发布流程铸造（生成物），版本号参与文件名构造——行为在这里钉住，
+        // 格式由服务端发布流程生成（生成产物），版本号参与文件名构造，行为由此处校验，
         // 与生成来源的逐字节对账（test_contract_sync.py）互补
         val pattern = Regex(OtaContract.VERSION_PATTERN)
         assertTrue(pattern.matches("1.2.3"))

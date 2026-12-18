@@ -1,13 +1,12 @@
 """会话工厂与 FastAPI 依赖。
 
-引擎按 URL 单例缓存：SQLAlchemy 官方模型是"Engine 进程内只创建一次、自持连接
-池"（docs.sqlalchemy.org/tutorial/engine.html）——连接池的生命周期必须与引擎
-一致，按次创建再销毁等于连接池永不生效。URL 变化（测试换库、配置切换）即换库：
-旧引擎归还、新引擎按新 URL 建立。
+引擎按 URL 单例缓存：SQLAlchemy 官方模型为"Engine 在进程内仅创建一次并持有连接
+池"（docs.sqlalchemy.org/tutorial/engine.html），连接池生命周期必须与引擎一致；按次创建并销毁会使连接池无法生效。
+URL 变化（测试换库或配置切换）时更换数据库：归还原引擎，按新 URL 创建新引擎。
 
-`expire_on_commit=False`：提交后对象仍可读。默认 True 会让所有属性在提交后过期，
-序列化响应时再触发一轮 SELECT，把刚写进去的数据又查一遍。
-`autoflush=False`：查询不隐式刷写，写库时机由事务边界决定，不靠框架猜。
+`expire_on_commit=False`：提交后对象仍可读取。默认值 True 会使所有属性在提交后过期，
+序列化响应时再触发一次 SELECT，重新查询刚写入的数据。
+`autoflush=False`：查询不隐式刷新，写入时机由事务边界决定。
 """
 
 from __future__ import annotations
@@ -63,9 +62,10 @@ _database_url: str = ""
 
 
 def _database_for(url: str) -> Database:
-    """按 URL 取随用随取的 Database：同 URL 复用（连接池因此生效），URL 变化
-    （测试换库）即归还旧的、按新 URL 建立。加锁只护住创建窗口，会话的使用
-    在锁外。"""
+    """按 URL 获取对应的 Database 实例。
+
+    相同 URL 复用同一实例（使连接池生效）；URL 变化（测试换库）时归还原实例并按新 URL 建立。
+    加锁仅保护创建过程，会话的使用在锁外进行。"""
     global _database, _database_url
     with _lock:
         if _database is None or _database_url != url:

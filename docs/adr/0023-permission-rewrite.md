@@ -15,7 +15,7 @@ ADR-0019 的 `principals` 将口令、凭据、能力位、设备作用域集中
 - **权限 = `resource:action` 字符串**（AWS IAM / Google Cloud IAM 官方命名模式，RFC 6749 §3.3 的 scope 语义）：16 个 scope + `*` 通配（AWS 官方 Action 通配写法），字典唯一出处 `auth/permissions.py`，端点映射由测试对账 OpenAPI 渲染。
 - **守卫**：FastAPI 官方 `SecurityScopes` 聚合 + 对象级 device_scope 检查（OWASP IDOR 条目）；会话通道视为全权（面板即操作台，权限只存密钥一处）。
 - **失败码对齐 RFC 6750 §3.1**：凭据无效 `invalid-token`、权限不足 `insufficient-scope`（取代 unknown-identity / capability-denied）。
-- **凭据前缀 `ntushower_`**：GitHub `github_pat_` / GitLab `glpat_` 同型——看一眼知道钥的归属，日志与检索不误伤。
+- **凭据前缀 `ntushower_`**：GitHub `github_pat_` / GitLab `glpat_` 同型——可直接识别密钥归属，日志与检索不误伤。
 - **会话生命周期**（OWASP Session CS 三机制，全部服务端强制）：空闲超时（`session_idle_s`，30 天）+ renewal（使用中每过一天重签 Cookie）+ 绝对超时（`session_absolute_s`，90 天）。
 - **限速按调用方分桶**（OWASP API4）：nginx `map` 把持钥请求按密钥分桶、匿名按 IP 分桶；登录端点专用 1 r/s 桶。（后记 2026-12-14：限速移入应用内中间件，按凭据哈希与客户端地址分桶，口径为常规 60 r/s 且 1800/min、登录 5 r/s 且 60/min。）
 - **契约面**：`/openapi.json` 公开（oauth2 scheme + scopes 渲染，即外部对接文档）；`/docs` `/redoc` 关闭（OWASP API8）。

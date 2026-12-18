@@ -106,7 +106,7 @@ def test_link_events_are_ordered_and_bounded(session: Session) -> None:
 
 
 def test_missing_device_is_a_noop(session: Session) -> None:
-    """档案不存在时，所有写操作都不得凭空造出一行。"""
+    """档案不存在时，所有写操作均不得额外创建记录。"""
     assert devices.get(session, "missing") is None
     assert devices.set_name(session, "missing", "x") is False
     assert devices.set_trusted(session, "missing", True) is False

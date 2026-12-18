@@ -89,10 +89,10 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def unhandled(_request: Request, exc: Exception) -> JSONResponse:
-        """未登记异常的最后防线：一律 500，并留完整栈。
+        """未登记异常的最终处理：统一返回 500，并记录完整堆栈。
 
-        没有这一层时，未捕获异常走框架默认 500（{"detail": ...}），栈只在服务器
-        标准输出里闪一次——排障时无从关联到请求。类型统一为 internal，栈进日志。
+        缺少该处理层时，未捕获异常使用框架默认 500 响应（{"detail": ...}），堆栈仅在服务器
+        标准输出中短暂出现，排查时无法关联到具体请求。响应类型统一为 internal，堆栈写入日志。
         """
         from app.core.logging import log_event
 
@@ -108,10 +108,10 @@ def install_error_handlers(app: FastAPI) -> None:
 
 
 def _unregistered(status: int) -> Problem:
-    """框架或第三方抛出的问题：按状态码生成 type，无可分支语义。
+    """处理框架或第三方抛出的问题：按状态码生成 type，无可分支语义。
 
-    文案不区分状态码：404 与 405 都是"请求本身打错了"，逐个状态码维护中文短语
-    只是复刻 HTTP 标准表，状态码本身在 status 成员里。
+    文案不区分状态码：404 与 405 均表示请求无效，逐状态码维护中文短语
+    等同于重复 HTTP 标准表，状态码本身已包含在 status 成员中。
     """
     code = f"http-{status}"
     return Problem(code, status, "请求失败")

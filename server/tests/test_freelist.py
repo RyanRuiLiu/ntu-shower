@@ -145,7 +145,7 @@ def test_write_of_an_empty_list_is_allowed(
 def test_write_rejects_anything_that_is_not_one_student_per_line(
     client: TestClient, admin_headers: dict[str, str], student: str
 ) -> None:
-    """一行一个学号是这份文件的形状：空行与带空白的值写进去会变成一个坏行。"""
+    """每行一个学号是该文件的格式：空行与带空白的值写入后会形成无效行。"""
     response = client.put(
         f"/api/v1/devices/{DEVICE}/freelist",
         headers=admin_headers,

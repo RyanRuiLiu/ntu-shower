@@ -110,7 +110,7 @@ def test_a_failing_job_does_not_stop_the_device_worker() -> None:
         calls: list[str] = []
 
         async def boom(_context: device_automation.JobContext) -> None:
-            msg = "炸"
+            msg = "模拟异常"
             raise RuntimeError(msg)
 
         async def ok(_context: device_automation.JobContext) -> None:

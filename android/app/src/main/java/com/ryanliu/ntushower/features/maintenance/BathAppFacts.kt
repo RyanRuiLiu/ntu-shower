@@ -6,7 +6,7 @@ import com.ryanliu.ntushower.core.shell.ShellChannel
 import java.util.TimeZone
 
 /**
- * 设备本地事实：浴室 App 从 V8 平台拿到、并写进自己 SharedPreferences 的每日开关机
+ * 设备本地事实：浴室 App 从 V8 平台获取并写入自身 SharedPreferences 的每日开关机
  * 时刻、出水与占用阈值，与本机时区偏移。两组语义住同一个文件（浴室 App 的
  * `data.xml`），一次 root 读取全部解析。
  *
@@ -14,10 +14,10 @@ import java.util.TimeZone
  *   按它换算——时刻由设备侧自报，服务端不定任何时刻。来源是
  *   `<string name="autoopentime">10:55</string>` 与 `autoclosetime`。这与 App 启动时
  *   装载、`WelcomeActivity:716` 交给 smdt 布防的是同一份值；`/sdcard/datalook/log/`
- *   下的 `Params_*.txt` 只是下载日志的副本，还会被 `logExpiredDate` 清掉，不作为来源。
+ *   下的 `Params_*.txt` 仅为下载日志副本，且会被 `logExpiredDate` 清除，不作为来源。
  * - **出水与占用阈值**（maxBatchTimeMin/maxInSpaceTimeMin/maxBatchSpaceTimeMin，分钟）：
  *   服务端的段长上限、盲区划断与续期阈值按它取值——同一参数在各楼配置不同
- *   （2026-11-23 生产体检：六楼 30 分钟、其余 20 分钟），写死在服务端会错。
+ *   （2026-11-23 生产检查：六楼 30 分钟、其余 20 分钟），硬编码在服务端会出错。
  *   时刻键与阈值键在文件里形态不同：前者是文本形态（`>10:55</string>`），后者是
  *   属性形态（`value="20"`），解析各按各的来。
  *
@@ -87,8 +87,8 @@ data class BathAppFacts(
         /**
          * 读文件的 shell 命令：路径是常量，单引号包裹防空格与元字符。
          *
-         * 必须是 `cat <路径>`，不能把路径本身下发——root shell 会把它当命令执行，
-         * 一个 `.xml` 只会得到 exit≠0，facts 就永远缺报（0.8.1 的实缺陷）。
+         * 必须使用 `cat <路径>`，不得直接下发路径本身——root shell 会将其作为命令执行，
+         * 对 `.xml` 路径会返回非 0 退出码，导致 facts 持续缺报（0.8.1 的实际缺陷）。
          */
         internal fun readCommand(path: String): String = "cat '" + path.replace("'", "'\\''") + "'"
 

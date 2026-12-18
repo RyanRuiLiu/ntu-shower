@@ -60,23 +60,22 @@ WS_CLOSE_DEVICE_REVOKED = 4403
 
 
 def _db_session(ws: WebSocket) -> Session:
-    """WS 路径的会话来源：应用状态里的 Database，短生命周期。"""
+    """WS 路径的数据库会话来源：使用应用状态中的 Database，短生命周期。"""
     database = cast("Database", ws.app.state.database)
     return database.new_session()
 
 
 async def _call[T](ws: WebSocket, fn: Callable[..., T], *args: object) -> T:
-    """在线程池里执行一个收 `session` 首参的同步服务函数。
+    """在线程池中执行首个参数为 `session` 的同步服务函数。
 
-    WS 帧处理没有请求上下文，设备域服务已改为显式注入；这里是 WS 侧唯一的
+    WS 帧处理没有请求上下文，设备域服务已改为显式注入；此处是 WS 侧唯一的
     会话来源，等价于路由层的 `Depends(get_db)`。
 
-    会话在**线程函数内部**开、内部关（铁律：会话在哪个线程里生，就在哪个线程里
-    关）。此前会话在事件循环线程上开、交给线程池用、回到循环线程上关——调用方
-    取消（门户关闭、客户端断连）时，`run_in_threadpool` 的取消不会停掉线程函数，
-    with 块却在线程函数仍在执行 SQL 的情况下收线：同一连接被两条线程并发触碰，
-    正是 background.py 记载的 SQLite 原生崩溃（测试并行时的 worker segfault）
-    的残留通路。整个会话生命周期待在线程函数里后，与取消语义解耦。
+    会话在线程函数内部创建并关闭（约束：会话必须在创建它的线程中关闭）。此前会话在事件循环线程中创建、
+    交给线程池使用、回到事件循环线程关闭；调用方取消（门户关闭、客户端断开）时，
+    `run_in_threadpool` 的取消不会终止线程函数，with 块却在线程函数仍执行 SQL 时结束会话：
+    同一连接被两条线程并发访问，正是 background.py 记载的 SQLite 原生崩溃（测试并行时的 worker segfault）
+    的残留路径。将会话完整生命周期置于线程函数内后，与取消语义解耦。
     """
 
     def _run() -> T:
@@ -88,12 +87,12 @@ async def _call[T](ws: WebSocket, fn: Callable[..., T], *args: object) -> T:
 
 @router.websocket("/gateway/device")
 async def device_gateway(ws: WebSocket) -> None:
-    """一条设备连接的一生：握手 → 验凭据 → 帧循环 → 收尾。
+    """管理单条设备连接的完整生命周期：握手、凭据校验、帧循环与收尾。
 
-    凭据校验放在 accept 之后：握手前拒绝在 ASGI 下只能回 HTTP 403，客户端拿不到
-    WebSocket 关闭码，设备端就无法把「凭据被拒」与普通断连区分开、也就不会触发
-    自注册。accept 之后以 1008 关闭是 RFC 6455 给策略拒绝定的关闭码，客户端的
-    `onClosed(1008)` 能收到，据此清凭据重走 claim 注册。
+    凭据校验位于 accept 之后：握手前拒绝在 ASGI 下只能返回 HTTP 403，客户端无法获得
+    WebSocket 关闭码，设备端无法区分"凭据被拒"与普通断连，因而不会触发自注册。
+    accept 之后以 1008 关闭是 RFC 6455 定义的策略拒绝关闭码，客户端可通过
+    `onClosed(1008)` 接收，据此清除凭据并重新执行 claim 注册。
     """
     await ws.accept()
     allowed, token_device_id = await _verify_device_token(ws)
@@ -107,8 +106,8 @@ async def device_gateway(ws: WebSocket) -> None:
             return
         device_id, trusted, _ip = hello_state
 
-        # 立刻主动锚定一轮，不等周期锚定（PING_INTERVAL_S）：设备刚连上时手上还没有时间锚点，而
-        # 它采集的每一帧都要带采集时刻——越早把服务端时刻交给它，最初那几帧时刻越准。
+        # 立即主动执行一轮锚定，不等待周期锚定（PING_INTERVAL_S）：设备刚连接时尚未持有时间锚点，
+        # 而其采集的每帧均需携带采集时刻；尽早将服务端时刻提供给设备可提高最初数帧的时刻精度。
         await ws.send_text(protocol.envelope(LINK_PING, {"sender_time": now_rfc3339()}))
 
         await _call(ws, devices_service.publish_device_update, device_id)
@@ -120,8 +119,8 @@ async def device_gateway(ws: WebSocket) -> None:
                 await ws.send_text(protocol.error(reason_codes.BAD_JSON.code, "收到的帧不是合法 JSON 对象"))
                 continue
             if msg.get("v") != protocol.PROTOCOL_VERSION:
-                # 版本不符等于双方说的是两套协议：回错后断开（1002）。不静默丢帧——
-                # 那会让新协议设备表现为"连着但什么都不动"，比明确拒绝更难排查。
+                # 版本不符表示双方使用不同协议版本：返回错误后断开（1002）。不得静默丢帧，
+                # 否则新协议设备会表现为"连接正常但无响应"，比明确拒绝更难排查。
                 log_event(
                     "WARNING",
                     "gateway.version-mismatch",
@@ -139,13 +138,13 @@ async def device_gateway(ws: WebSocket) -> None:
                 )
                 await ws.close(code=1002)
                 break
-            # 未知类型只回错不断开：这是协议的前向扩展点
+            # 未知类型仅返回错误不断开，该行为作为协议的前向扩展点。
             await _handle_frame(ws, msg, device_id, trusted)
     except WebSocketDisconnect:
-        # 设备离线是常态（移动网络/重启），不作为异常处理
+        # 设备离线属于常态（移动网络切换、设备重启），不作为异常处理。
         pass
     except Exception as exc:
-        # 其他异常必须留痕：静默会让设备莫名掉线无从追查
+        # 其他异常必须记录日志，避免设备异常掉线后无法追踪。
         log_event(
             "WARNING",
             "gateway.session-failed",
@@ -158,31 +157,31 @@ async def device_gateway(ws: WebSocket) -> None:
         if ping_task is not None:
             ping_task.cancel()
         if device_id:
-            # 只有我这条连接确实是当前那条才算一次真离线。重连是新连接顶替旧连接，
-            # 被顶替的那条随后走这里收尾——那一刻设备仍在线，不该记 offline。
-            # 掉线原因由设备在重连后的 hello 里自报（last_offline_reason），服务端
+            # 仅当本连接仍是当前连接时才视为真正离线。重连时新连接替换旧连接，
+            # 被替换的连接随后在此收尾；此时设备仍在线，不应记录 offline。
+            # 掉线原因由设备在重连后的 hello 中上报（last_offline_reason），服务端
             # 不再自行推断。
             if manager.unregister(device_id, ws):
                 await _call(ws, devices_service.record_link_event, device_id, LINK_OFFLINE, "")
             await _call(ws, devices_service.set_device_offline, device_id)
-            log_event("INFO", "gateway.device-disconnected", "设备断开", device_id=device_id)
+            log_event("INFO", "gateway.device-disconnected", "设备连接已断开", device_id=device_id)
             await _call(ws, devices_service.publish_device_update, device_id)
 
 
 async def _verify_device_token(ws: WebSocket) -> tuple[bool, str | None]:
-    """握手前的设备凭据校验：返回 (放行, 令牌绑定的设备)。
+    """握手前的设备凭据校验，返回（是否放行，令牌绑定的设备标识）。
 
-    未开启校验时返回 (True, None)；开启后凭据必须有效，无效则回 1008 并拒绝。
-    令牌绑定的设备标识交给握手阶段与 hello 自报比对——否则一枚合法令牌
-    就能冒充任意一台设备。
+    未开启校验时返回 (True, None)；开启后凭据必须有效，无效则返回 1008 并拒绝。
+    令牌绑定的设备标识交由握手阶段与 hello 上报值比对，否则单个合法令牌
+    可冒充任意设备。
     """
     if not settings.require_device_token:
         return True, None
     token = extract_bearer(ws.headers.get("authorization"))
     token_device_id: str | None = None
     if token is not None:
-        # 会话生在死在线程函数里（WS 全路径的唯一例外面不在这里——与本文件
-        # _call 的线程纪律一致）：事件循环上不开库
+        # 会话必须在线程函数中创建（本处为 WS 全路径的唯一例外，与本文件
+        # _call 的线程约束一致）：事件循环线程不打开数据库会话。
         def _authenticate() -> str | None:
             with ws.app.state.database.new_session() as auth_session:
                 return devices_crud.authenticate_device(auth_session, token)
@@ -266,14 +265,14 @@ async def _accept_hello(ws: WebSocket, token_device_id: str | None) -> tuple[str
     connected_at = now_rfc3339()
     old_ws = manager.register(device_id, ws, connected_at)
     if old_ws is not None:
-        # 被顶替的旧连接必须关掉：校园网静默丢包时旧处理协程挂在 receive_text()
-        # 上永不返回（TCP 层没有 FIN/RST，ASGI 层不抛 WebSocketDisconnect）。
-        # 关闭旧 WS 让 receive_text() 当场抛，旧协程的 finally 才能执行——
-        # 记 offline、刷 last_seen、写 device-disconnected 日志全在那一处。
+        # 被替换的旧连接必须关闭：校园网静默丢包时旧处理协程阻塞在 receive_text()
+        # 上且永不返回（TCP 层没有 FIN/RST，ASGI 层不抛出 WebSocketDisconnect）。
+        # 关闭旧 WS 使 receive_text() 立即抛出异常，旧协程的 finally 得以执行：
+        # 记录 offline、刷新 last_seen 与写入 device-disconnected 日志均在该处完成。
         with contextlib.suppress(Exception):
             await old_ws.close(code=WS_CLOSE_GOING_AWAY)
-    # 载入上次记下的钟偏差。从上线到首次 pong 之间有一小段窗口，不载入的话那段时间
-    # 读到的是 0（等于不平移）——而刚接手、那边还被占着恰恰最常落在窗口里。
+    # 载入上次记录的时钟偏差。从上线到首次 pong 之间存在短暂窗口，若不载入，该时间段内
+    # 偏差读数为 0（等价于不平移）；而刚接管且原会话仍占用的情况最常出现在该窗口内。
     await _call(ws, devices_service.load_clock_skew, device_id)
     await _call(ws, devices_service.record_link_event, device_id, LINK_ONLINE, last_offline_reason)
     log_event(
@@ -293,8 +292,8 @@ async def _accept_hello(ws: WebSocket, token_device_id: str | None) -> tuple[str
             {
                 "trusted": trusted,
                 "server_time": connected_at,
-                # 只给设备端消费的键（effective 再按 scope 过滤）：服务端自己的键
-                # 不占设备的解析路径，两条下发的路（这里与 config.update）给的键集要一致。
+                # 仅向设备端消费的键（effective 再按 scope 过滤）：服务端自身的键
+                # 不进入设备解析路径，两条下发路径（此处与 config.update）提供的键集必须一致。
                 "config": await _call(ws, config_store.device_effective, device_id),
                 "upgrade": await _call(ws, ota_crud.latest_for, device_id, version_code),
             },
@@ -310,22 +309,22 @@ async def _handle_frame(
     device_id: str,
     trusted: bool,
 ) -> None:
-    """分发一帧入站报文。未信任设备只放行链路层消息，业务帧静默忽略。"""
+    """分发单帧入站报文；未受信设备仅放行链路层消息，业务帧静默忽略。"""
     mtype = text_of(msg, "type")
     frame_id = text_of(msg, "id")
     payload = payload_of(msg)
 
-    # 存活证据的唯一实现：任何入站帧都刷新 last_seen（帧入口一处，不按帧类型各写）。
-    # 锚点 ping 的周期（PING_INTERVAL_S）是空闲时刷新的上界。
+    # 存活证据的唯一实现：任意入站帧均刷新 last_seen（仅在帧入口处理，不按帧类型分别写入）。
+    # 锚点 ping 周期（PING_INTERVAL_S）为空闲时刷新间隔的上界。
     await _call(ws, devices_service.touch_seen, device_id)
 
     if mtype == LINK_PONG:
-        # 用设备带回来的墙上时刻更新钟偏差。那个偏差把帧里的 open_time / in_time
-        # 平移到服务端时间轴——那两个字段是"这次会话从什么时候开始"的唯一线索
-        # （见 core/device_clock）。空闲时段偏差的维持全靠这条通路。
+        # 使用设备返回的墙上时刻更新时钟偏差。该偏差用于将帧中的 open_time / in_time
+        # 平移至服务端时间轴；这两个字段是判断"本次会话起始时刻"的唯一线索
+        # （见 core/device_clock）。空闲时段的偏差维持依赖该通路。
         #
-        # `received_at` 在这一层取一次就往下传：函数执行已经晚于报文到达，让下游再取
-        # 一次只会白添一个调用栈的误差。
+        # `received_at` 在此层获取一次后向下传递：函数执行已晚于报文到达，下游再次获取
+        # 只会额外引入一个调用栈延迟的误差。
         await _call(
             ws,
             devices_service.update_clock_skew,
@@ -338,12 +337,12 @@ async def _handle_frame(
     elif mtype == DOOR_SNAPSHOT:
         if not trusted:
             return
-        # 帧自己带着"采集那一刻的设备钟读数"，与 captured_at 同刻——比 pong 那条通路准得多
-        # （pong 的两个读数隔着一个网络往返，是秒级）。所以偏差在**帧粒度**上刷新，会话起点
-        # 才有可能精确；pong 只负责在空闲时段把已经稳住的偏差维持住。
+        # 帧携带"采集时刻的设备钟读数"，与 captured_at 对应同一时刻，精度显著高于 pong 通路
+        # （pong 的两个读数相隔一个网络往返，误差为秒级）。因此偏差按帧粒度刷新，使会话起点
+        # 具备所需精度；pong 仅负责在空闲时段维持已稳定的偏差。
         #
-        # 与 link.pong 分支对称：两处都只是把"设备报的时刻"和"服务端那一刻"交给同一个
-        # update_clock_skew。缺任一个就跳过——设备还没锚上时 captured_at 本来就没有。
+        # 与 link.pong 分支对称：两处均将"设备上报时刻"与"服务端对应时刻"交给同一个
+        # update_clock_skew；任一缺失则跳过，设备尚未锚定时 captured_at 本身不存在。
         device_clock_text = payload.get("device_clock")
         captured_at = payload.get("captured_at")
         if isinstance(device_clock_text, str) and isinstance(captured_at, str):
@@ -354,13 +353,13 @@ async def _handle_frame(
                 device_clock_text,
                 captured_at,
             )
-        # 回执语义：**收到 ack ⇔ 帧已受理**。派生的失败已在 service 内部止住并照常返回
-        # ok：回执让设备删掉发件箱那一行，队列继续流动，失败记入 doors.snapshot-derive-failed。
-        # 扣下回执救不回什么——重发同一条帧不会得到不同的结果，漏掉的边沿由下一帧补上。
+        # 回执语义：收到 ack 等价于帧已受理。派生失败已在 service 内部终止并照常返回
+        # ok：回执使设备删除发件箱中的对应行，队列继续流转，失败记录至 doors.snapshot-derive-failed。
+        # 扣留回执无法改变结果：重发同一帧不会得到不同结果，遗漏的边沿由下一帧补全。
         started = time.perf_counter()
         await _call(ws, _process_snapshot_with_caps, device_id, payload)
-        # 帧处理完成即回执，不等待调度重算（ADR-0029）：帧处理与调度解耦，设备发件箱
-        # 不被后台计算拖住。
+        # 帧处理完成即回执，不等待调度重算（ADR-0029）：帧处理与调度解耦，避免设备发件箱
+        # 被后台计算阻塞。
         await ws.send_text(
             protocol.envelope(
                 DOOR_SNAPSHOT_ACK,
@@ -372,26 +371,28 @@ async def _handle_frame(
         log_event(
             "DEBUG" if current else "INFO",
             "gateway.frame-processed",
-            "门帧已处理" if current else "门帧是重放的旧帧，已受理但不驱动后台动作",
+            "喷头帧已处理" if current else "喷头帧是重放的旧帧，已受理但不驱动后台动作",
             device_id=device_id,
             duration_ms=int((time.perf_counter() - started) * 1000),
             replay=not current,
         )
         if current:
-            # 帧是后台任务的心跳：门刚被占用、刚被释放，都只能从帧看出来。调度器据此重算这台
-            # 设备每个喷头的"下一个到点"，并把待补的那次分配接上——**不轮询**。
+            # 帧是后台任务的触发来源：喷头刚被占用或刚被释放均只能从帧观测到。调度器据此重新计算该设备
+            # 每个喷头的下一触发时刻，并推进待补分配；不采用轮询。
             sessions_scheduler.schedule_on_frame(device_id)
-            # 电源计划：hold 施加的钟跳会清空喷头，这里按施加瞬间记下的"谁在哪个喷头"把名单
-            # 内的人重分配回原喷头。它同步返回，真正的分配在后台任务里跑——帧的处理路径上不能等命令
+            # 电源计划：hold 施加的时钟跳变会清空喷头，此处根据施加瞬间记录的"用户与喷头"映射将
+            # 名单内用户重新分配回原喷头。该函数同步返回，实际分配在后台任务中执行；帧处理路径不得等待命令。
             power_service.on_frame(device_id)
     elif mtype == DEVICE_COMMAND_RESULT:
         if not trusted:
             return
         if not device_actions.resolve(text_of(msg, "reply_to"), payload):
-            # 回执找不到对应的在途命令（多半是命令已超时收尾）：回错误帧保持
-            # 协议完整性反馈，设备端只记日志，不产生副作用。
+            # 回执未匹配到进行中的命令（通常为命令已超时收尾）：返回错误帧以维持
+            # 协议完整性反馈，设备端仅记录日志，不产生副作用。
             await ws.send_text(
-                protocol.error(reason_codes.UNKNOWN_COMMAND_ID.code, "没有与该结果对应的待办命令", reply_to=frame_id)
+                protocol.error(
+                    reason_codes.UNKNOWN_COMMAND_ID.code, "未找到与该结果对应的待处理命令", reply_to=frame_id
+                )
             )
     elif mtype == DEVICE_LOG_UPLOAD:
         if not trusted:
@@ -399,12 +400,12 @@ async def _handle_frame(
         kind = text_of(payload, "kind")
         content = payload.get("content")
         if kind not in ("device", "crash", "ota") or not isinstance(content, str):
-            await ws.send_text(protocol.error(reason_codes.BAD_JSON.code, "日志上送形状不对", reply_to=frame_id))
+            await ws.send_text(protocol.error(reason_codes.BAD_JSON.code, "日志上送数据格式无效", reply_to=frame_id))
             return
         if len(content.encode("utf-8")) > 64 * 1024:
             await ws.send_text(protocol.error(reason_codes.BAD_JSON.code, "日志内容超过 64 KiB", reply_to=frame_id))
             return
-        # 落库即回执（无需回帧）：失败回执反而让设备重发同一份大内容；真失败时下一轮
+        # 写入数据库即返回回执（无需回帧）：失败回执反而使设备重发同一份大内容；真实失败时下一轮
         # 握手会重新上送，日志是幂等的现态读数，不是队列
         await _call(ws, devices_service.record_log_upload, device_id, kind, content)
         log_event("INFO", "gateway.log-uploaded", "设备日志已上送", device_id=device_id, kind=kind)
@@ -413,7 +414,7 @@ async def _handle_frame(
             return
         # 设备上报自己的电源计划事实：从浴室 App 参数文件读到的平台开关机时刻，
         # 与本机时区偏移。它们是 hold 触发/恢复换算的唯一来源——服务端不定任何
-        # 时刻，全部自适应。落库即回执（无需回帧）；形状不对回错误帧
+        # 时刻，全部自适应。写入数据库即返回回执（无需回帧）；形状无效时返回错误帧。
         # （与 device.log_upload 同一处置）。
         close = payload.get("auto_close_time")
         open_at = payload.get("auto_open_time")
@@ -466,7 +467,7 @@ async def _handle_frame(
             return
         # 设备自更新的进度上报（一次性流程，设备端 AgentService 的 onProgress 发出）：
         # installing 通知电源计划的布防可见性（随后的进程重启掉线是预期表现，豁免），
-        # 其余只记日志。它不落库——进度是一次性的中间态，收完即失效；"是否已安装"由
+        # 其余仅记录日志。不写入数据库：进度为一次性中间状态，接收完成后即失效；"是否已安装"由
         # hello 的 version_code 回答（ota_release_install）。协议里有 Schema 而此前
         # 没有分支，设备的每一帧进度都会收到 proto.unknown_type 错误帧，两侧日志均
         # 记录对方的错误。
@@ -496,7 +497,7 @@ async def _handle_frame(
 #: 锚点 ping 周期（秒）：把服务端时刻交给设备刷新时间锚点。周期取 5 分钟——
 #: 锚龄内的偏差只有单调钟晶振漂移（8.5 秒/天，5 分钟漂 0.02 秒），远小于秒级
 #: 刻度；链路判活不在此列，由 uvicorn 的 WS 协议层 ping 承担（默认 20 秒）。
-#: 曾是配置键（运维从未改过，2026-11-17 精简收编为常量）。
+#: 曾为配置项（运维未修改，2026-11-17 精简为常量）。
 PING_INTERVAL_S = 300
 
 
@@ -519,7 +520,7 @@ def _captured_on_current_connection(device_id: str, captured_at: object) -> bool
 
 
 def _process_snapshot_with_caps(session: Session, device_id: str, payload: JsonObject) -> int:
-    """门帧处理 + 该设备的浴室 App 参数上限。
+    """喷头帧处理与设备的浴室 App 参数上限。
 
     doors 域不读 devices 域（业务模块零引用的上行合同），caps 在组合根换算后传入：
     facts 缺报回退 fleet 默认（contracts.DeviceCaps 的回退值）。
@@ -529,19 +530,18 @@ def _process_snapshot_with_caps(session: Session, device_id: str, payload: JsonO
 
 
 async def _anchor_ping_loop(ws: WebSocket, device_id: str) -> None:
-    """按固定周期向设备发锚点 ping：把服务端时刻交给设备刷新时间锚点。
+    """按固定周期向设备发送锚点 ping，将服务端时刻提供给设备以刷新时间锚点。
 
-    ping 里带着服务端此刻的时刻，设备收到就更新自己的时间锚点
-    （core/clock/ServerClock），它采集的每一帧都带上那个时刻。这是 link.ping
-    的唯一职责——链路判活由 uvicorn 的 WS 协议层 ping 承担（ws_ping_interval
-    默认 20 秒、pong 超时断连），app 层不再重复判活。
+    ping 携带服务端当前时刻，设备收到后更新其时间锚点（core/clock/ServerClock），
+    其采集的每帧均携带该时刻。link.ping 的唯一职责即此；链路保活由 uvicorn 的 WS 协议层
+    ping 负责（ws_ping_interval 默认 20 秒，pong 超时断连），应用层不重复保活。
 
-    发送失败（含 TCP 静默丢包后的 WS 关闭）时主动关闭 WS：让 handler 的
-    receive_text() 当场抛 WebSocketDisconnect、finally 正常收尾——否则
-    handler 挂在死连接上永不返回（校园网静默丢包不发 FIN/RST）。
+    发送失败（包括 TCP 静默丢包后的 WS 关闭）时主动关闭 WS：使 handler 的 receive_text()
+    立即抛出 WebSocketDisconnect 并正常执行 finally 收尾；否则 handler 会永久阻塞在失效连接上
+    （校园网静默丢包时不发送 FIN/RST）。
     """
     while True:
-        # 先等满一个周期再发首个 ping：刚握手成功的连接已在 hello_ack 里拿到锚点
+        # 先等待完整周期再发送首个 ping：刚完成握手的连接已在 hello_ack 中获得锚点。
         await asyncio.sleep(PING_INTERVAL_S)
         try:
             await ws.send_text(protocol.envelope(LINK_PING, {"sender_time": now_rfc3339()}))
@@ -553,8 +553,8 @@ async def _anchor_ping_loop(ws: WebSocket, device_id: str) -> None:
                 device_id=device_id,
                 error=str(exc),
             )
-            # 关闭 WS 让 handler 的 receive_text() 解除阻塞——不关的话 handler
-            # 永远等不到下一个帧（网络静默丢包，TCP 层没有 FIN/RST）
+            # 关闭 WS 使 handler 的 receive_text() 解除阻塞；否则 handler
+            # 无法等到下一帧（网络静默丢包，TCP 层没有 FIN/RST）。
             with contextlib.suppress(Exception):
                 await ws.close(code=WS_CLOSE_GOING_AWAY)
             return

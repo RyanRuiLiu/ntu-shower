@@ -2,7 +2,7 @@
 
 迁移是表结构的唯一事实来源（生产由 compose 的 migrate 服务 `alembic upgrade head`
 应用），但"模型改了、迁移忘了生成"没有任何其他门禁能发现——migrate 只负责把
-已有迁移跑完，不会提示模型又变了。Django 用 `makemigrations --check` 拦同类漂移；
+已有迁移全部执行后，不会提示模型又发生变化。Django 用 `makemigrations --check` 拦截同类漂移；
 这里用 Alembic 的 `check` 命令做同一件事。
 """
 
@@ -24,7 +24,7 @@ def _config(database_url: str) -> Config:
 
 
 def test_migrations_reproduce_the_models(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """从零跑完迁移后，库的形状必须与模型定义一致（无待生成的差异）。"""
+    """从零执行全部迁移后，数据库结构必须与模型定义一致（无待生成的差异）。"""
     url = f"sqlite:///{(tmp_path / 'mig.db').as_posix()}"
     cfg = _config(url)
     command.upgrade(cfg, "head")

@@ -53,7 +53,7 @@ class ConfigGroupOption(TypedDict):
 class ConfigSpecCatalog(TypedDict):
     """`GET /config/spec` 的读模型：分区、分组与登记表明细，配置页一次装载。
 
-    客户端据此渲染整页控件，不在前端另抄一份键表。
+    客户端据此渲染完整页面控件，不在前端重复维护配置键清单。
     """
 
     sections: list[ConfigSectionOption]

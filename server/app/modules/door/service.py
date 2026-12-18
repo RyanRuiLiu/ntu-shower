@@ -1,101 +1,98 @@
-"""喷头状态派生与洗浴后台任务：`t_doorlist` 解析规则的单一来源。
+"""喷头状态派生与洗浴后台任务，是 `t_doorlist` 解析规则的唯一来源。
 
-## 时刻只有一个来源
+## 时间基准
 
-落库的每一个时刻都表达在**服务端时间轴**上。取值按可信度分三种：
+写入数据库的时间均位于服务端时间轴，按可信度分为三级：
 
-- **帧的采集时刻**（`captured_at`，设备锚在服务端时间上，见设备侧 core/clock/ServerClock）
-  ——它在库变化那一刻就定了，不受积压与重发影响；
-- **设备钟平移**：设备报的 `openTime`（整场会话不变，就是分配那一刻）与 `in_time`
-  （本次开阀时刻），各自加上当时的钟偏差（core/device_clock）；
-- 拿不到偏差时退回帧时刻，并如实标明那只是观测下界。
+- **帧采集时刻**（`captured_at`）：设备锚定至服务端时间，见设备侧 core/clock/ServerClock。
+  该值在数据库变化时确定，不受积压与重发影响。
+- **设备时钟平移**：设备上报的 `openTime`（整场会话保持不变，即分配时刻）与 `in_time`
+  （本次开阀时刻）分别加上当时的时钟偏差（core/device_clock）。
+- 无法获取时钟偏差时使用帧采集时刻，并标记为观测下界。
 
-设备那口钟的**绝对值**不可信：自然漂移 8.5 秒/天，还会被人为回拨一小时（代价是把自动
-释放推后），100 天里 16.6% 的时间锚点落在被改过的时段。但**偏差在一次会话的 20 分钟
-窗口里是常量**（20 分钟里的漂移只 0.03 秒），所以平移成立。跳变的常规来源只有
-23:5x 一处（自动校时或运维写准），而那时设备 23:53 已释放全部喷头、23:58 断主电，
-任何一场会话都不会跨过它。**例外是 hold**：延长服务故意把墙钟拨过 23:53/23:58
-（docs/adr/0025-single-arming-hold.md），跨跳的会话与段由下面的三条自洽检验与
-AB 交叉校验拦下，退回观测口径——三条判据存在的理由之一正在于此。
+设备时钟的绝对值不可信：每日自然漂移约 8.5 秒，且可能被人工回拨一小时（导致自动释放延后）；
+100 天内 16.6% 的时间锚点位于被修改的时段。但在单次会话的 20 分钟窗口内，时钟偏差可视为常量
+（20 分钟漂移约 0.03 秒），因此平移有效。时钟跳变通常仅发生在 23:5x（自动校时或人工校准），
+此时设备已于 23:53 释放全部喷头、23:58 断开主电源，正常会话不会跨越该时刻。
+例外情况为 hold：延长服务会主动将墙钟拨过 23:53/23:58（docs/adr/0025-single-arming-hold.md），
+跨越跳变的会话与时段由以下三项自洽检验及 AB 交叉校验拦截，并回退至观测口径。
 
 ## 七态
 
-判据自上而下，先命中先返回：repair > disabled > bathing > paused > waiting >
-selected > free。"有人" = `cardno ≠ 0` **或** `accno` 既非空串也非 `"0"`。
-**占用者标识**取 `certno`，为空时退回 `accno`（见 [_occupant]）。
+判据自上而下匹配，先命中先返回：repair > disabled > bathing > paused > waiting >
+selected > free。"有人"定义为 `cardno ≠ 0` 或 `accno` 既非空字符串也非 `"0"`。
+**占用者标识**取 `certno`，为空时使用 `accno`（见 [_occupant]）。
 
-分两组：占用组 `{waiting, bathing, paused}` 必然有人，空闲组
+状态分为两组：占用组 `{waiting, bathing, paused}` 必然有人；空闲组
 `{free, selected, repair, disabled}` 必然无人。
 
-**这是对任意输入的满射**：设备的 `status` 会报出 0/1/2/3 之外的值，规则让 1 与 3 之外
-的任何值都落到"非报修非停用"那条路上，最终仍落在七态之内——不存在算不出状态的门读数。
-1、2 两条排在占用之前，是因为 `ntu-bathapp-reverse/notes/2026-06-21-doorlist-schema.md`
-写明报修会清空占用字段；两者本不该同时出现，排前面是为了在它们意外同时出现时站在安全的一侧。
+该规则对任意输入构成满射：设备的 `status` 可能上报 0/1/2/3 以外的值，除 1 与 3 之外的值
+均归入"非报修、非停用"分支，最终仍位于七种状态之内，不存在无法计算状态的喷头读数。
+规则 1、2 优先于占用状态，原因在于 `ntu-bathapp-reverse/notes/2026-06-21-doorlist-schema.md`
+说明报修会清空占用字段；二者正常情况下不会同时出现，优先匹配用于在异常同时出现时采取安全侧判定。
 
 ## 五条规则（相邻两帧的划分，互斥且穷尽）
 
-一个门在相邻两帧之间能被观测到的只有状态与占用者两样，拼起来恰好 58 种转换：
+单个喷头在相邻两帧之间仅可观测到状态与占用者两项，共 58 种转换：
 
 | 规则 | 命中条件 | 数量 | 处理 |
 |---|---|---|---|
-| R1 不动会话 | 两端都在空闲组 | 16 | 状态变了才记事件 |
-| R2 开会话 | 空闲 → 占用 | 12 | 记事件 + 开会话 |
-| R3 结束会话 | 占用 → 空闲 | 12 | 记事件 + 结束会话 |
-| R4 推进 | 都在占用组、**同一人** | 9 | 推进 `last_seen_at` 与 `total_flow_s` |
-| R5 换人 | 都在占用组、**不同人** | 9 | 结旧账 + 开新账 |
+| R1 不动会话 | 两端都在空闲组 | 16 | 状态变更时记录事件 |
+| R2 创建会话 | 空闲 → 占用 | 12 | 记录事件并创建会话 |
+| R3 结束会话 | 占用 → 空闲 | 12 | 记录事件并结束会话 |
+| R4 推进 | 均在占用组且为同一人 | 9 | 更新 `last_seen_at` 与 `total_flow_s` |
+| R5 换人 | 均在占用组且为不同人 | 9 | 结算原会话并创建新会话 |
 
-**只有"有人→有人"那 9 对会分裂成两种**——只有那种情形下"是不是同一个人"才有意义。
-`waiting→waiting` 在状态矩阵里看不出任何异常，但若是两个人，那是两笔账。
+仅"有人→有人"的 9 对转换会分为两种，只有该情形需要判断是否为同一人。
+`waiting→waiting` 在状态矩阵中不显示异常，但涉及两人时须记为两笔独立记录。
 
-实测 100 天发生 **13 次换人**，其中 10 次的形态是"前一个人在暂停态、后一个人直接分配
-覆盖了他的占用字段"。**换人判据用证件号而不是卡号**：这台设备无卡，实测 235270 个门帧
-里 `cardno` 非 0 的一个都没有，比它等于没比，那 13 次会全部漏检。
+100 天实测发生 13 次换人，其中 10 次为"前一人处于暂停状态，后一人直接分配并覆盖其占用字段"。
+换人判据使用证件号而非卡号：该设备无卡，实测 235270 个喷头帧中 `cardno` 非 0 的记录为 0，
+使用卡号无法检出该 13 次换人。
 
-这不是"列举异常"，而是把合法空间穷举干净——异常不是空间外的东西，是空间里稀有的格子
-（例如 `free→bathing`，跳过等待开阀直接淋浴，实测 3 次）。
+该划分完整穷举合法状态空间，而非仅列举异常；异常属于状态空间中的低频组合，
+例如 `free→bathing`（跳过等待开阀直接淋浴），实测出现 3 次。
 
 ## 首帧与两条帧结构规则
 
-首次见到某个门时没有前态：占用态就开会话（`assigned_at` 由 [_assigned_at] 给出，
-能平移就是真实分配时刻，否则是观测下界），空闲态不动。**首帧不记 `door_state_event`**
-——没有"从哪来"，记一条来源不明的 `from_state` 会污染转换统计。
+首次观测到某个喷头时没有前一状态：若为占用状态则创建会话（`assigned_at` 由 [_assigned_at] 计算，
+可平移时为真实分配时刻，否则为观测下界），空闲态不处理。首帧不记录 `door_state_event`，
+因为不存在来源状态，记录来源不明的 `from_state` 会污染转换统计。
 
-- 同一帧内重复门号取**最后一条**（见 `_clean` 的调用点）；
-- 门在后续帧里消失时**保留原状态**，不判成空闲——漏报一个门不等于那个门空了。
+- 同一帧内重复喷头编号取最后一条（见 `_clean` 调用点）。
+- 喷头在后续帧中消失时保留原状态，不判定为空闲；漏报一个喷头不代表该喷头为空闲。
 
-## 三条输入清洗（都在派生之前）
+## 三条输入清洗（均在派生之前执行）
 
-见 [_clean] 与 [_as_door_no]：门号必须严格整数且在 `1..DOOR_MAX`；`card_no` 取非负、
-`bath_time_s` 夹进合法域；不可解析的时间字段置空。**收敛而不是丢整帧**——坏掉的通常
-只是某几个字段，其余仍有意义。
+见 [_clean] 与 [_as_door_no]：喷头编号必须为严格整数且位于 `1..DOOR_MAX`；`card_no` 取非负值；
+`bath_time_s` 限制在合法范围内；不可解析的时间字段置空。处理方式为收敛而非丢弃整帧，
+因为无效字段通常仅占少数，其余字段仍有效。
 
-## 设备字段的语义
+## 设备字段语义
 
-`inTime` 是本次开阀时刻，暂停时清空、恢复时重新填入。它的**值**经偏差平移到服务端时间
-轴后就是那一段的出阀起点（见 [_maintain_segment]），但**不能**当会话起点——跟着它走会把
-起点拽到最后一次恢复那一刻。`bathTime` 只在暂停那一刻累加本次出水，出水期间不动，释放时
-整体归零；它是**时长不是时刻**，与钟的读数无关，所以可靠。
+`inTime` 为本次开阀时刻，暂停时清空，恢复时重新填入。其值经偏差平移至服务端时间轴后
+表示该段的出阀起点（见 [_maintain_segment]），但不得作为会话起点，否则起点会偏移至最近一次恢复时刻。
+`bathTime` 仅在暂停时累加本次出水时长，出水期间保持不变，释放时整体归零；它表示时长而非时刻，
+与时钟读数无关，因此可靠。
 
-一段出水算不算"一次使用"，看它有没有进 `usage_segment`——设备在离线期间完成的
-"开阀→结算"我们两个帧都收不到，只见得到结算后的 free，那时 `in_time` 已清零；但那段水
-仍会在 `bath_time_s` 里留下秒数，于是能从"关阀时刻减累计秒数"推回来（见
-[_derive_segment]）。那是推导、不是观测，来源标 `derived`。
+一段出水是否计为"一次使用"，取决于是否写入 `usage_segment`。设备在离线期间完成的
+"开阀→结算"两个帧均无法接收，仅能观测到结算后的 free 状态，此时 `in_time` 已清零；
+但该段出水仍计入 `bath_time_s`，因此可由"关阀时刻减累计秒数"反推（见 [_derive_segment]）。
+该结果属于推导值而非观测值，来源标记为 `derived`。
 
-## 算不出来的三样
+## 无法确定的三项信息
 
-在注释中如实声明，不做无依据的推断：
+以下内容在注释中明确说明，不作无依据推断：
 
-- **会话因何结束**——主动出门与四种超时释放用的是同一套清零语句，数据库层面完全同形
-  （见 [_close]）；
-- **盲区内的出水秒数**——那段既没进 `bathTime`、也没被我们看见。它若在设备那边结算过，
-  会体现在 `device_flow_s` 与段之和的差额上；而那个差额本身没有形状，还原不出它是几次、
-  各多长；
-- **第二次暂停之后的首次开阀时刻**——设备只在暂停那一刻留下"关阀时刻"与"累计出水秒数"，
-  两者相减得到本段起点；多段之后那个和已经混了，无从分辨（见 [_derive_segment]）。
+- **会话结束原因**：主动离开与四种超时释放使用同一套清零语句，数据库层面完全一致
+  （见 [_close]）。
+- **盲区内的出水秒数**：该段既未计入 `bathTime`，也未被服务端观测。若设备侧已结算，
+  会体现在 `device_flow_s` 与时段之和的差额中；该差额无法还原为次数与各段时长。
+- **第二次暂停之后的首次开阀时刻**：设备仅在暂停时保留"关阀时刻"与"累计出水秒数"，
+  二者相减可得到本段起点；多段累加后该和值混合多段信息，无法分辨（见 [_derive_segment]）。
 
-另外两件不归本模块管：**设备什么时候在线**由 `device_link_event` 回答（帧是事件驱动
-的，空闲时不上报，"没消息"无法区分"没人用"与"离线"）；**用了多少水、花了多少钱**只有
-设备端才有。
+以下两项不属于本模块职责：**设备在线状态**由 `device_link_event` 提供（帧为事件驱动，
+空闲时不上报，"无消息"无法区分"无人使用"与"设备离线"）；**用水量与费用**仅设备端具备。
 """
 
 import threading
@@ -125,80 +122,79 @@ RAW_STATUS_REPAIR = 1
 RAW_STATUS_SELECTED = 2
 RAW_STATUS_DISABLED = 3
 
-#: 一次会话（一个门从被占到被释放）的物理上限，秒 = 浴室 App 配置 maxbatchtime。
+#: 单次会话（一个喷头从被占用到被释放）的物理上限（秒），取自浴室 App 配置 maxbatchtime。
 #:
-#: 设备满这个时长会强制关阀释放，所以"一次占用超过它"本身不成立。它在这里的作用是
-#: 判"两帧之间的出水断没断"：间隔超过它，中间必然发生过一次我们没看见的释放，那段
-#: 出水没有任何证据，不并入时长。
+#: 设备达到该时长会强制关阀释放，因此"单次占用超过该上限"不成立。该值用于判断
+#: "两帧之间的出水是否连续"：间隔超过该值时，期间必然发生过一次未被观测到的释放，
+#: 该段出水缺少证据，不计入时长。
 #:
-#: **这个值变过、且各楼不同**：2026-05 之前是 1800 秒，换系统时改成 1200（四处互相
-#: 独立的数据指到同一处断崖）。2026-11-23 生产体检：六楼有 12 条设备轴差与观测差仅差
-#: 1-2 秒的 21~28 分钟段（两个独立测量吻合）——它的 maxbatchtime 配置仍是 30 分钟。
-#: 因此判定值按设备取（[contracts.DeviceCaps]，组合根从 facts 换算传入），本模块的
-#: [DEFAULT_SESSION_CAP_S] 只是 facts 缺报时的回退。
-SESSION_MAX_S = DEFAULT_SESSION_CAP_S  # 文档化别名：回退值，判定一律走 [contracts.DeviceCaps]
+#: 该值曾发生变更且因楼栋而异：2026-05 之前为 1800 秒，更换系统后改为 1200 秒
+#: （四项独立数据均指向同一下降点）。2026-11-23 生产环境核对：六楼存在 12 条设备轴差与观测差仅相差
+#: 1–2 秒的 21–28 分钟时段（两项独立测量吻合），其 maxbatchtime 配置仍为 30 分钟。
+#: 因此判定值按设备取值（[contracts.DeviceCaps]，由组合根根据 facts 换算后传入），本模块的
+#: [DEFAULT_SESSION_CAP_S] 仅作为 facts 缺报时的回退值。
+SESSION_MAX_S = DEFAULT_SESSION_CAP_S  # 文档化别名：回退值，实际判定使用 [contracts.DeviceCaps]。
 
-#: 浴室 App"连续无水就释放"的门槛，秒：未开阀是 `maxinspacetime`、关阀后是
-#: `maxbatchspacetime`（现场实测同为 5 分钟）。后台任务用它划断"同一串会话"：喷头空着
-#: 超过这么久，说明那个人的占用真的结束了（浴室端早释放了他、之后没人接手），预约续期
-#: 的次数从头数。判定值随设备取（见 [contracts.DeviceCaps]），这里是回退值。
+#: 浴室 App"连续无水即释放"的阈值（秒）：未开阀为 `maxinspacetime`，关阀后为
+#: `maxbatchspacetime`（现场实测均为 5 分钟）。后台任务据此划分"同一串会话"：喷头空闲
+#: 超过该时长，说明该用户的占用已实际结束（浴室端已提前释放且无人接手），预约续期
+#: 次数重新计数。判定值按设备取值（见 [contracts.DeviceCaps]），此处为回退值。
 NO_WATER_RELEASE_S = DEFAULT_IN_SPACE_CAP_S
 
-#: 交叉校验的容差，秒。段长的两种来源相差不超过它时采信设备轴差。
+#: 交叉校验容差（秒）。时段长度的两种来源相差不超过该值时采用设备轴差。
 #:
-#: 它换的是"钟漂不被误判成拨钟"：两个来源天然差着一个"我们看见关阀"的延迟（帧间隔
-#: 量级，1 秒上下），而 20 分钟窗口里的自然漂移只有 0.03 秒。代价是**拨钟量小于这个
-#: 容差时系统看不出来**——那几秒会被当成真实时长。这是容差的固有边界，不是能调掉的
-#: 东西：调小会把正常段的延迟误判成拨钟，调大则放过更多。
+#: 该容差用于避免将时钟漂移误判为拨钟：两种来源天然相差一个"服务端观测到关阀"的延迟
+#: （帧间隔量级，约 1 秒），而 20 分钟窗口内的自然漂移约为 0.03 秒。其代价是**拨钟量小于该
+#: 容差时系统无法识别**，该几秒会被视为真实时长。这是容差的固有边界，无法通过调整消除：
+#: 减小容差会将正常段的延迟误判为拨钟，增大容差则会放过更多异常。
 AB_TOLERANCE_S = 3
 
-#: 喷头数上限 = 设备的 `DoorCount`（共享配置实测 48；本机 waterList 只装了 7 个，
-#: 从 1 开始编号）。
+#: 喷头数上限，取自设备的 `DoorCount`（共享配置实测为 48；本机 waterList 仅配置 7 个，
+#: 编号从 1 开始）。
 DOOR_MAX = 48
 
-#: `bath_time_s` 的上界。取一天而不是设备上限：那个上限由设备侧服务器下发、随时可能
-#: 变大，拿它当闸门会误伤真实数据；而一天以上的单次出水不存在。
+#: `bath_time_s` 的上界。取一天而非设备上限：设备上限由设备侧服务器下发且可能变更，
+#: 将其作为限制条件会误判真实数据；单次出水时长不可能超过一天。
 MAX_BATH_S = 86400
 
-#: 帧来源：浴室 App 写库触发，状态真的变了。
+#: 帧来源：浴室 App 写入数据库时触发，表示状态实际发生变更。
 SOURCE_DB_WATCH = "db_watch"
 
-#: 帧来源：重连或开机后推的一遍全貌，与状态是否变化无关。
+#: 帧来源：重连或开机后上报的全量快照，与状态是否变更无关。
 #:
-#: 它与另外一种的区别只在**能不能用来记事件**：它回答的是"当前是什么样"，不是"刚刚
-#: 发生了什么"，拿它写 `door_state_event` 会记出一串从未在那一刻发生的迁移——离线期间
-#: 的变化会被记到重连这一刻。**会话照常派生**：那一帧带着设备当时的完整读数，占用中的
-#: 门能从 `open_time` 平移出真实起点（见 [_assigned_at]），空闲的门能把开着的那场结掉。
-#: 曾经连会话一起跳过，代价是"重连时正有人洗着"的那一场整场消失——2026-10-02 门 4
-#: 就是这么丢的。
+#: 该来源与 SOURCE_DB_WATCH 的区别仅在于是否可用于记录事件：它描述"当前状态"而非
+#: "刚发生的变更"，写入 `door_state_event` 会记录大量未在对应时刻发生的迁移，导致离线期间
+#: 的变更被记录到重连时刻。**会话仍照常派生**：该帧包含设备当时的完整读数，占用中的
+#: 喷头可由 `open_time` 平移得到真实起点（见 [_assigned_at]），空闲喷头可结束进行中的会话。
+#: 曾因同时跳过会话派生而导致"重连时正在进行的会话"整体丢失（2026-10-02 4 号喷头事例）。
 SOURCE_STARTUP = "startup"
 
-#: 会话起点的来源：由设备报的 `open_time` 加上钟偏差平移而来——那是真实的分配时刻。
+#: 会话起点的来源：由设备上报的 `open_time` 加时钟偏差平移得到，表示真实分配时刻。
 SESSION_ASSIGNED_INFERRED = "inferred"
 
-#: 会话起点的来源：我们首次观测到它占着的时刻。**真实起点更早**，这只是下界。
-#: 设备还没回过 pong（偏差无从谈起）、或 `open_time` 缺失时落到这里。
+#: 会话起点的来源：服务端首次观测到该喷头被占用的时刻。**真实起点更早**，该值仅为下界。
+#: 设备尚未返回 pong（无法计算偏差）或 `open_time` 缺失时使用该来源。
 SESSION_ASSIGNED_OBSERVED = "observed"
 
 
 def list_doors(session: Session, device_id: str | None = None) -> list[DoorView]:
-    """喷头现态列表。两个列表端点与 `door.update` 推送都走这里。
+    """返回喷头现态列表；两个列表端点与 `door.update` 推送均使用该函数。
 
-    行只含门域事实；设备域的事实（在线、名称）由设备资源回答（GET /devices 与
-    device.update 推送），客户端不在门数据里找它们——同一事实只出现一处，两份
-    数据源打架的问题在契约层就不成立。
+    返回行仅包含喷头领域事实；设备域事实（在线状态、名称）由设备资源提供（GET /devices 与
+    device.update 推送），客户端不得从喷头数据中读取。同一事实仅保留一个来源，避免
+    多数据源不一致。
     """
     return crud.list_doors(session, device_id)
 
 
 # ── 供会话域取数 ──────────────────────────────────────────────────────────
-# 别的领域不读本域的表：门与喷头的形状、"哪些态算占用"、"哪些态可分配"、串的划断
-# 规则都在本文件里，出去的是答案而不是行对象——持久化层的行形状是存储细节。
+# 其他领域不读取本域数据表：喷头结构、占用状态集合、可分配状态集合以及连续会话的划分规则
+# 规则均定义在本文件，对外仅返回结果而非行对象，持久化层行结构属于存储实现细节。
 
 
 @dataclass(frozen=True)
 class OpenSession:
-    """这台设备上一个未结束的会话，判据要的那几个字段。"""
+    """设备上未结束的会话及其判定所需字段。"""
 
     session_id: int
     door_no: int
@@ -208,14 +204,14 @@ class OpenSession:
 
 @dataclass(frozen=True)
 class LiveDoor:
-    """一个喷头此刻的现态：状态取值与本次关阀时刻。"""
+    """单个喷头的当前状态与本次关阀时刻。"""
 
     state: str
     close_time: str
 
 
 def live_doors(session: Session, device_id: str) -> dict[int, LiveDoor]:
-    """这台设备每个喷头此刻的现态（门号 → 现态）。
+    """这台设备每个喷头此刻的当前状态（喷头编号 → 当前状态）。
 
     `state` 是 [derive_state] 落在 `door_live` 上的结果。**调用方读它，不要自己再推
     一遍**——"这个喷头现在什么状态"只有一处判据。
@@ -227,7 +223,7 @@ def live_doors(session: Session, device_id: str) -> dict[int, LiveDoor]:
 
 
 def open_sessions(session: Session, device_id: str) -> list[OpenSession]:
-    """这台设备上全部未结束的会话。"""
+    """返回该设备全部未结束的会话。"""
     return [
         OpenSession(
             session_id=as_int(row["id"]),
@@ -240,19 +236,17 @@ def open_sessions(session: Session, device_id: str) -> list[OpenSession]:
 
 
 def run_started_at(session: Session, device_id: str, door_no: int, cert_no: str, limit_s: int) -> str:
-    """这一串的第一场是什么时候分配的；一场都没有时给空串。
+    """返回该串第一场的分配时刻；不存在时返回空字符串。
 
-    串由浴室 App 那条无水释放门槛划断——门槛随设备取（[contracts.DeviceCaps] 的
-    无水释放线），调用方按设备传入。
+    串由浴室 App 的无水释放阈值划分；该阈值随设备取值（[contracts.DeviceCaps] 的无水释放线），由调用方按设备传入。
     """
     return crud.run_started_at(session, device_id, door_no, cert_no, limit_s)
 
 
 def can_assign(session: Session, device_id: str, door_no: int) -> tuple[bool, str] | None:
-    """这个喷头此刻能不能被分配；从未上报过该喷头时给 None。
+    """返回该喷头当前是否可分配及其当前状态；从未上报过该喷头时返回 None。
 
-    返回（可以与否，它此刻的状态取值）——后者用于把拒绝的原因如实说出去。可分配的
-    判据只有 [ASSIGNABLE_STATES] 一处。
+    返回值第二项为当前状态原始值，用于在拒绝时说明原因。可分配判据仅由 [ASSIGNABLE_STATES] 定义。
     """
     row = crud.get_door_live(session, device_id, door_no)
     if row is None:
@@ -261,24 +255,24 @@ def can_assign(session: Session, device_id: str, door_no: int) -> tuple[bool, st
     try:
         state: DoorState | None = DoorState(raw)
     except ValueError:
-        # 设备报了本端不认识的状态：不分配，也不去猜它是什么意思
+        # 设备上报了本端无法识别的状态：不分配，也不推断其含义。
         state = None
     return state in ASSIGNABLE_STATES, raw
 
 
 def open_session_door(session: Session, device_id: str, cert_no: str) -> int | None:
-    """这个学号在这台设备上未结束的会话占着几号喷头；没有则 None。"""
+    """返回该学号在该设备上未结束会话占用的喷头编号；不存在时返回 None。"""
     row = crud.get_active_by_cert(session, device_id, cert_no)
     return None if row is None else as_int(row["door_no"])
 
 
 def is_occupied(session: Session, device_id: str, cert_no: str) -> bool:
-    """这个学号在这台设备上有没有占用中的喷头（[OCCUPIED_STATES]）。"""
+    """判断该学号在该设备上是否存在占用中的喷头（[OCCUPIED_STATES]）。"""
     return crud.get_occupied_by_cert(session, device_id, cert_no) is not None
 
 
 def derive_state(door: JsonObject) -> DoorState:
-    """由一帧派生喷头状态（判据见模块注释）。"""
+    """根据单帧数据派生喷头状态（判据见模块文档）。"""
     status = as_int(door.get("status_raw"))
     card_no = as_int(door.get("card_no"))
     acc_no = str(door.get("acc_no") or "")
@@ -304,10 +298,10 @@ def derive_state(door: JsonObject) -> DoorState:
 
 
 def _as_door_no(value: object) -> int | None:
-    """门号：接受整数、能精确表示的浮点、以及纯数字字符串，其余一律 None。
+    """将输入规范化为喷头编号；接受整数、可精确表示的浮点数及纯数字字符串，其余返回 None。
 
-    **不做截断。** `3.7` 截成 `3` 会把一条坏数据伪装成 3 号喷头的真实读数，脏账记到
-    别人头上——别的数值字段可以宽容，门号不行，它决定"这是哪个喷头"。
+    **不执行截断。** 将 `3.7` 截断为 `3` 会将无效数据视为 3 号喷头的真实读数，
+    导致错误数据归属到其他喷头。其他数值字段可适当宽容，喷头编号决定喷头身份，不得宽容。
     """
     if isinstance(value, bool):
         return None
@@ -323,10 +317,10 @@ def _as_door_no(value: object) -> int | None:
 
 
 def _occupant(door: JsonObject) -> tuple[int, str]:
-    """占用者标识：证件号，为空时退回账户号。
+    """返回占用者标识：优先使用证件号，为空时使用账户号。
 
-    实测两者始终同时有值，退回这一步只覆盖极端输入——但少了它，一条只有 `acc_no`
-    的帧会被当成"无人认领"，按人统计时多出一个空身份。
+    实测两者始终同时存在；该回退仅用于覆盖极端输入，否则仅含 `acc_no` 的帧会被视为无占用者，
+    按用户统计时产生空身份。
     """
     cert_no = str(door.get("cert_no") or "")
     return as_int(door.get("card_no")), cert_no or str(door.get("acc_no") or "")
@@ -335,42 +329,41 @@ def _occupant(door: JsonObject) -> tuple[int, str]:
 def _assigned_at(
     door: JsonObject, at: str, device_id: str, previous: DoorLiveView | None, caps: DeviceCaps
 ) -> tuple[str, str]:
-    """会话起点与它的来源，一起返回。
+    """返回会话起点及其来源。
 
-    **优先**：把设备报的 `open_time` 加上钟偏差平移过来。那是**分配那一刻**设备写下的，
-    而它在整场会话里不变——暂停与恢复都不改它，只有释放才整体清零。所以无论中间暂停过
-    几次，它都还是同一个值，平移回来就是真实的会话起点。
+    **优先方案**：将设备上报的 `open_time` 加上时钟偏差平移至服务端时间轴。该值由设备在
+    分配时写入，整场会话保持不变，暂停与恢复均不修改，仅释放时整体清零。因此无论暂停次数如何，
+    该值保持为同一分配时刻，平移后即为真实会话起点。
 
-    平移所需的钟偏差来自设备回的 pong（见 core/device_clock）。它之所以成立，是因为
-    一次会话压在 20 分钟以内、而 20 分钟里的钟漂移只有 0.03 秒。hold 期间的墙钟跳变
-    是故意的（docs/adr/0025-single-arming-hold.md），跨跳的起点会被下面的判据拦下。
+    平移所需的时钟偏差来自设备返回的 pong（见 core/device_clock）。该方案成立的前提是
+    单次会话不超过 20 分钟，且 20 分钟内的时钟漂移约为 0.03 秒。hold 期间的墙钟跳变是
+    有意设计（docs/adr/0025-single-arming-hold.md），跨越跳变的起点会被以下判据拦截。
 
-    **退路**：设备还没回过 pong、或这一帧没带 `open_time`、或格式解析不了——退回本帧
-    时刻，并如实标成观测下界（真实起点更早）。两种来源的强度不同，统计时必须分得清：
-    `inferred` 的跨度可以用，`observed` 的天然偏小。
+    **回退方案**：设备尚未返回 pong、该帧缺少 `open_time` 或格式无法解析时，使用本帧时刻，
+    并标记为观测下界（真实起点更早）。两类来源可信度不同，统计时必须区分：`inferred` 的时长可直接使用，
+    `observed` 的时长天然偏小。
 
-    **不要改退到同帧的 `in_time`**：两个读数出自同一口钟，钟被改过时它们一起偏，用哪个
-    都一样偏；而"本帧时刻"来自服务端钟，是这里唯一不依赖设备钟的锚。退回它是**有意的**，
-    不是将就——`tests/test_derivation_edges.py` 的 `test_start_far_from_in_time_is_not_adopted`
-    锁着这条。代价是"看见"那一场的时刻可能远晚于真实开阀（2026-07-02 实测晚一小时零五秒，
-    跨过午夜落进"凌晨"），而 `observed` 这个标记就是在说这件事。
+    **不得回退至同帧的 `in_time`**：两个读数来自同一设备时钟，时钟被修改时会产生相同偏差；
+    本帧时刻来自服务端时钟，是此处唯一不依赖设备时钟的基准。回退至本帧时刻是有意设计，
+    由 `tests/test_derivation_edges.py` 中的 `test_start_far_from_in_time_is_not_adopted` 测试约束。
+    其代价是观测到的时刻可能显著晚于真实开阀时刻（2026-07-02 实测晚 1 小时 5 秒，
+    跨过午夜进入凌晨），`observed` 标记即用于说明该情况。
 
-    ## 平移值要先过自洽检验
+    ## 平移值的自洽检验
 
-    偏差是**一个数**，而 `open_time` 是设备在**写下它的那一刻**用**当时那口钟**写的——
-    两者分属不同时刻。只要中间设备钟被改过而我们没跟上，算出来的起点就会偏掉整个偏差。
-    2026-10-02 实测：断连期间有人分配，重连前设备钟被拨快一小时，算出来的起点 `11:01`
-    比开阀还早一小时。
+    时钟偏差是一个标量，而 `open_time` 由设备在写入时刻使用当时的设备时钟生成，二者对应不同时刻。
+    若期间设备时钟被修改且服务端未同步，计算得到的起点会偏移整个偏差量。2026-10-02 实测：
+    断连期间有人分配，重连前设备时钟被拨快一小时，计算得到的起点 `11:01` 比开阀时刻早一小时。
 
-    三条判据，任一不成立就退回观测下界（真实起点只会更晚，标成下界是诚实的）：
+    以下三项判据任一不成立时回退至观测下界（真实起点只会更晚，标记为下界符合事实）：
 
-    1. 起点不晚于本帧——分配不可能发生在我们看见它之后；
-    2. 起点不早于**上次看见这个门**的时刻——更早的会话我们已经见过了；
-    3. 与同帧 `in_time` 的平移值相差不超过设备占用上限（[contracts.DeviceCaps]）——
-       两个读数出自同一口钟，而一次占用压在它之内。
+    1. 起点不晚于本帧时刻，分配不可能发生在本项目观测到该帧之后；
+    2. 起点不早于上次观测到该喷头的时刻，更早的会话已经被观测过；
+    3. 与同帧 `in_time` 平移值之差不超过设备占用上限（[contracts.DeviceCaps]），
+       两个读数来自同一设备时钟，且单次占用不超过该上限。
 
-    第 3 条是**唯一能识破"拨钟时我们离线"**的：那时第 2 条没有参照（前一帧可能远在
-    几小时前、或根本不存在），只剩它。
+    第 3 项是唯一能识别"拨钟时服务端离线"的判据：此时第 2 项缺少参照（前一帧可能间隔数小时或不存在），
+    仅有该值可用。
     """
     shifted = device_clock.to_server(door.get("open_time"), device_id)
     if shifted is None or not _start_readings_agree(shifted, door, at, device_id, previous, caps):
@@ -386,10 +379,10 @@ def _start_readings_agree(
     previous: DoorLiveView | None,
     caps: DeviceCaps,
 ) -> bool:
-    """`open_time` 平移出的起点，与同一帧里其他读数是否自洽（判据见 [_assigned_at]）。
+    """判断由 `open_time` 平移得到的起点是否与同帧其他读数自洽（判据见 [_assigned_at]）。
 
-    与 `in_time` 那一条用 [seconds_between]，它把"结束早于开始"归零——换人时新人的
-    `open_time` 晚于仍在延续的前人那一段，那是对的，不该被这条判成坏值。
+    与 `in_time` 的比较使用 [seconds_between]，该函数将"结束早于开始"归零：换人时新用户的
+    `open_time` 晚于前一段仍在延续的会话，属于正常情况，不应判定为无效值。
     """
     if start > at:
         return False
@@ -400,10 +393,10 @@ def _start_readings_agree(
 
 
 def _dt(value: object) -> datetime | None:
-    """RFC 3339 文本 → UTC datetime；空串或解析不了给 None（可空列的空值语义）。
+    """将 RFC 3339 文本转换为 UTC datetime；空字符串或无法解析时返回 None（对应可空列的空值语义）。
 
-    服务层全程持有 RFC 3339 文本（判据、比对、展示都吃文本），datetime 只在
-    持久化边界出现——转换只在这一处，不散在调用点。
+    服务层全程使用 RFC 3339 文本（判据、比较与展示均以文本进行），datetime 仅出现在
+    持久化边界；转换统一在此处完成，不分散于调用点。
     """
     if not isinstance(value, str) or not value:
         return None
@@ -411,24 +404,23 @@ def _dt(value: object) -> datetime | None:
 
 
 def _moment(value: object) -> datetime:
-    """必填时刻列的转换：空缺是调用方的 bug，宁可炸在边界也不写半个空值进库。"""
+    """转换必填时刻列；缺失表示调用方错误，应在边界处立即失败，不得将空值写入数据库。"""
     moment = _dt(value)
     assert moment is not None, f"必填时刻缺失：{value!r}"
     return moment
 
 
 def _clean(raw_door: JsonObject) -> JsonObject | None:
-    """把一条门读数收敛到合法域；收敛不了的整条丢弃。
+    """将单条喷头读数规范化为合法取值；无法规范化时丢弃整条记录。
 
-    **收敛而不是丢整帧**：坏掉的通常只是某几个字段，其余仍有意义。
+    处理原则为字段级收敛，而非直接丢弃整帧：无效字段通常仅占少数，其余字段仍然有效。
 
-    - 门号必须严格整数且在 `1..DOOR_MAX`（理由见 [_as_door_no]）。
-    - `card_no` 取非负：负卡号不是合法卡号，而占用判据是"卡号非 0"，放行会记出一个
-      并不存在的占用者。
-    - `bath_time_s` 夹到 `[0, MAX_BATH_S]`：负值与天文数字都只可能是脏数据。
-    - 三个时间字段不可解析即置空：原样留着会一路显示到网页上，看起来像"设备在某个
-      不存在的时刻开了阀"。它们的**值**不参与推导，但"有没有"参与——坏值不清掉，
-      一条乱码就会被读成"正在出水"。
+    - 喷头编号必须为严格整数且位于 `1..DOOR_MAX`（原因见 [_as_door_no]）。
+    - `card_no` 取非负值：负卡号不是合法卡号，而占用判据为"卡号非 0"，保留负值会产生
+      不存在的占用者。
+    - `bath_time_s` 限制在 `[0, MAX_BATH_S]`：负值与超大数值均属于无效数据。
+    - 三个时间字段无法解析时置空：保留原值会传递至网页显示，表现为"设备在不存在的时刻开阀"。
+      其值不参与推导，但是否存在参与判定；无效值未清空时，异常字符串会被判定为"正在出水"。
     """
     door_no = _as_door_no(raw_door.get("door_no"))
     if door_no is None:
@@ -445,9 +437,9 @@ def _clean(raw_door: JsonObject) -> JsonObject | None:
     return cleaned
 
 
-#: 每台设备一把锁：同一设备的帧必须串行处理。两帧并发进入会让双方读到同一份旧现态，
-#: 于是同一次迁移被记两遍、或同一段时间被开出两条会话。跨设备互不影响，所以按设备
-#: 分锁而不是共用一把。
+#: 每台设备对应一把锁，同一设备的帧必须串行处理。两帧并发进入时可能读取同一份旧状态，
+#: 导致同一次迁移被记录两次，或同一时段生成两条会话。跨设备互不影响，因此按设备分锁，
+#: 而非全局共用一把锁。
 _device_locks: dict[str, threading.Lock] = {}
 _device_locks_guard = threading.Lock()
 
@@ -462,43 +454,43 @@ def _device_lock(device_id: str) -> threading.Lock:
 
 
 def process_snapshot(session: Session, device_id: str, payload: JsonObject, caps: DeviceCaps | None = None) -> int:
-    """处理一帧并返回合法门读数数量；同一设备的帧串行（理由见 [_device_lock]）。
+    """处理单帧数据并返回合法喷头读数数量；同一设备的帧串行处理（原因见 [_device_lock]）。
 
-    caps 是这台设备的浴室 App 参数上限（[contracts.DeviceCaps]）：组合根从 facts 换算
-    传入；缺省（facts 缺报）回退 fleet 通用值。
+    caps 为该设备的浴室 App 参数上限（[contracts.DeviceCaps]），由组合根根据 facts 换算后
+    传入；缺省（facts 缺报）时使用 fleet 通用值。
 
-    锁覆盖整段：派生读的是刚写下的现态，把读放到锁外会读到别的帧的写入。
+    锁覆盖完整流程：派生过程读取刚写入的当前状态，若读取位于锁外，可能读到其他帧的写入结果。
     """
     with _device_lock(device_id):
         return _apply_snapshot(session, device_id, payload, caps or DeviceCaps())
 
 
 def _apply_snapshot(session: Session, device_id: str, payload: JsonObject, caps: DeviceCaps) -> int:
-    """一帧的完整处理：派生状态、diff 记事件、更新现态、维护会话。
+    """完整处理单帧：派生状态、按差异记录事件、更新当前状态、维护会话。
 
-    帧时刻取设备锚定的采集时刻（`captured_at`）——它在库变化那一刻就定了，不受积压
-    与重发影响；设备尚未建立锚点时退回本机接收时刻。**这是本系统唯一的时间来源**：
-    设备报的时间字段不落库，它们的**值**只在推导时刻时经偏差平移使用。
+    帧时刻使用设备锚定的采集时刻（`captured_at`）：该值在数据库变化时确定，不受积压
+    与重发影响；设备尚未建立时间锚点时使用本机接收时刻。**这是本系统唯一的时间来源**：
+    设备上报的时间字段不写入数据库，其值仅在推导时刻时经偏差平移后使用。
 
-    ## 回执语义：收到 ack ⇔ 帧已受理
+    ## 回执语义：收到 ack 等价于帧已受理
 
-    派生的任何失败在此止住并照常返回 ok：回执让设备删掉发件箱那一行，队列继续流动，
-    失败本身记入日志。扣下回执只会让设备重发同一条——派生由相邻帧 diff 驱动，漏掉的
-    边沿由下一帧补上（时刻略迟），重发不会补回更多。
+    派生过程中的任何失败均在此终止并照常返回 ok：回执使设备删除发件箱中的对应行，队列继续流转，
+    失败本身记录日志。扣留回执只会导致设备重发同一帧；派生由相邻帧差异驱动，遗漏的
+    边沿由下一帧补全（时刻略有延迟），重发无法补回更多信息。
 
-    空的一帧不是错误：设备读库失败时会照送一条空的（见 DoorSnapshotSender），那本身
-    就是一条事实。派生跳过即可——回错误会让设备端不删发件箱那一行，把整个队列堵死。
+    空帧不视为错误：设备读取数据库失败时会发送空帧（见 DoorSnapshotSender），该事件本身
+    构成事实。派生流程直接跳过；返回错误会导致设备端不删除发件箱中的该行，进而阻塞整个队列。
     """
     received_at = now_rfc3339()
     captured_at = text_of(payload, "captured_at")
-    # 采集时刻不规范就退回接收时刻：宁可差一个网络往返，也不能把坏值放进时间轴
+    # 采集时刻格式无效时使用接收时刻：允许存在一个网络往返的误差，不得将无效值写入时间轴。
     occurred_at = captured_at if parse_rfc3339(captured_at) is not None else received_at
 
     doors = payload.get("doors")
     raw_doors = [d for d in doors if isinstance(d, dict)] if isinstance(doors, list) else []
     try:
         return _derive_snapshot(session, device_id, text_of(payload, "source"), raw_doors, occurred_at, caps)
-    except Exception:  # noqa: BLE001 —— 派生可以以任何方式失败，而这一帧已经收下了
+    except Exception:  # noqa: BLE001 —— 派生过程可能以任意方式失败，且该帧已经受理。
         log_event(
             "ERROR",
             "doors.snapshot-derive-failed",
@@ -517,14 +509,14 @@ def _derive_snapshot(
     occurred_at: str,
     caps: DeviceCaps,
 ) -> int:
-    """派生半场：diff 记事件、维护会话、刷新现态、发布推送。"""
+    """执行派生流程：按差异记录事件、维护会话、刷新当前状态并发布推送。"""
     prev_live = crud.get_all_live(session, device_id)
-    # 全貌帧只刷新现态，不派生状态迁移流水（判据与理由见 SOURCE_STARTUP）。
+    # 全量快照帧仅刷新当前状态，不派发状态迁移事件（判据与原因见 SOURCE_STARTUP）。
     snapshot_only = source == SOURCE_STARTUP
 
-    # 先收敛、再按门号去重：同一帧里重复的门号取最后一条——设备按门号整行读取，重复
-    # 只可能来自拼装错误，取后者与"后来者覆盖"的直觉一致。收敛发生在派生之前，后面
-    # 几处用的都是干净值。
+    # 先规范化，再按喷头编号去重：同一帧内重复的喷头编号取最后一条。设备按喷头编号整行读取，重复
+    # 仅可能来自组装错误，取后一条符合"后写覆盖先写"的语义。规范化在派生之前执行，
+    # 后续处理均使用已规范化的值。
     by_door: dict[int, JsonObject] = {}
     for raw_door in raw_doors:
         cleaned = _clean(raw_door)
@@ -551,9 +543,9 @@ def _derive_snapshot(
                 as_int(door.get("bath_time_s")),
             )
 
-        # 先派生、再落现态：后台任务要读**上一帧**的状态与时刻，而 `upsert_door_live`
-        # 会把它们覆盖掉。全貌帧同样要维护会话——它挡住的只是状态迁移流水，跳过会话
-        # 维护会丢掉重连时正在进行的那一场。
+        # 先派生会话，再写入当前状态：后台任务需要读取上一帧的状态与时刻，而 `upsert_door_live`
+        # 会覆盖这些值。全量快照帧同样需要维护会话：它仅阻止状态迁移事件，跳过会话
+        # 维护会导致重连时正在进行的会话丢失。
         _maintain_session(
             session,
             device_id,
@@ -565,17 +557,16 @@ def _derive_snapshot(
             caps=caps,
         )
 
-        # 现态对外的三个时间字段是**服务端轴**的：设备那口钟的读数不落库
-        # （为什么对外不能出现设备轴，见 docs/architecture.md 的「两条时间轴」）。
+        # 对外提供的三个时间字段均位于服务端时间轴：设备时钟读数不写入数据库
+        # （原因见 docs/architecture.md 中「两条时间轴」）。
         view = dict(door)
         for key in ("open_time", "in_time", "close_time"):
             view[key] = _to_server_or_empty(door.get(key), device_id)
-        # 已暂停：设备在关阀那一刻把 `inTime` 清空了（`bathTime` 的累加与清空 `inTime`
-        # 是同一条 SQL），帧里于是没有开阀时刻，上面那一轮平移只能得到空串。但暂停会一直
-        # 持续到结算，关阀之后每一帧都还要答得出这一段是什么时候开的——`in_time` 的含义
-        # 就是"当前这一段的开阀时刻"，与阀此刻开着还是关着无关（"此刻在不在出水"由
-        # `state` 回答）。那一段我们记过，段表里就有它：上面那几行先跑的就是
-        # `_maintain_session`，本帧的段到这会儿已经维护好了。
+        # 已暂停状态：设备在关阀时清空 `inTime`（`bathTime` 的累加与清空 `inTime` 由
+        # 同一条 SQL 完成），帧中不含开阀时刻，上述平移仅能得到空字符串。但暂停状态会持续
+        # 至结算，关阀之后每帧仍需返回该段的开阀时刻——`in_time` 表示当前段的开阀时刻，
+        # 与阀门当前是否开启无关（当前是否出水由 `state` 表示）。该段已有记录且段表中存在对应行：
+        # 前述逻辑中 `_maintain_session` 优先执行，本帧的段此时已维护完成。
         if state == DoorState.PAUSED:
             view["in_time"] = crud.latest_segment_opened_at(session, device_id, door_no)
         crud.upsert_door_live(
@@ -595,9 +586,9 @@ def _derive_snapshot(
         )
         processed += 1
 
-    # 载荷是该设备的完整现态行，与 GET /doors 同一 service 路径产出（构造上同源）。
-    # WS 单连接有序投递，数据承载推送是行业标准（Supabase/Firebase 同型）：客户端
-    # 收到后直接应用，请求量与事件量解耦；无变化的上报也照发，充当状态再同步。
+    # 载荷为该设备的完整当前状态行，与 GET /doors 通过同一 service 路径生成（构造上同源）。
+    # WebSocket 单连接有序投递；通过数据承载推送属于行业标准做法（与 Supabase/Firebase 同型）：
+    # 客户端收到后直接应用，请求量与事件量解耦；无变化的上报同样发送，用于状态再同步。
     events.publish(
         events.DOOR_UPDATE, {"device_id": device_id, "at": occurred_at, "doors": list_doors(session, device_id)}
     )
@@ -605,53 +596,54 @@ def _derive_snapshot(
 
 
 def _to_server_or_empty(value: object, device_id: str) -> str:
-    """设备轴时刻 → 服务端轴；没有值或换算不出来时给空串。
+    """将设备轴时刻转换为服务端轴时刻；无值或无法换算时返回空字符串。
 
-    换算不出来的情形只有一种：这台设备还没有任何偏差记录（刚上线，帧比首次 pong 先到）。
-    那时给空串而**不是原值**——原值在设备轴上，对外不能出现设备轴。
+    无法换算的情形仅有设备尚无偏差记录（刚上线，帧早于首次 pong 到达）。
+    此时返回空字符串而非原值，因为原值位于设备轴，对外不得暴露设备轴时刻。
     """
     return device_clock.to_server(value, device_id) or ""
 
 
 def _gap(previous: DoorLiveView | None, at: str) -> int:
-    """上一帧到本帧的秒数。没有上一帧时给 -1——它与任何"不超过上限"的判断都不成立，
-    调用方本来就该靠"有没有上一帧"另行判断首帧。"""
+    """返回上一帧到本帧的秒数。
+
+    没有上一帧时返回 -1；调用方必须通过"是否存在上一帧"单独判断首帧。"""
     if previous is None:
         return -1
     return seconds_between(str(previous["reported_at"]), at)
 
 
 def _close_segment(session: Session, segment: DoorSegmentView, door: JsonObject, at: str, caps: DeviceCaps) -> None:
-    """关掉一段出水，定下它的长度与来源。
+    """结束一段出水，并确定其时长与来源。
 
-    **A**（设备轴）：`close_time − in_time`。两个读数取自设备的同一口钟，偏差在里面
-    相减抵消——这是唯一**不经过换算**的段长来源。
+    **A**（设备轴）：`close_time − in_time`。两个读数来自同一设备时钟，偏差在相减时抵消，
+    是唯一不经过换算的时长来源。
 
-    **B**（服务端轴）：本帧到段起点，纯观测，含"我们看见关阀"的那点延迟。
+    **B**（服务端轴）：本帧时刻减去段起点，纯观测值，包含服务端观测到关阀的延迟。
 
-    两者相差不超过 [AB_TOLERANCE_S] 就采信 A：说明这一段从头到尾都在同一段偏差里，
-    设备自己结算的那个值就是真相。**分歧则退回 B**——分歧只有两种来历：段内钟被拨
-    （OTA 重启把无 RTC 的盒子送回出厂钟面、hold 拨钟落在段内），此时 A 带着整个跳变
-    量、B 不受影响；或段起点是观测值、B 的起点退回了帧时刻而偏小。后者代价是帧延迟
-    （秒级），前者是小时级虚增——分歧时宁取 B。**不得用 A 的原值跨越分歧**：2026-11-22
-    生产实证，OTA 重启的钟跳段 A=7131 秒被原样入库，而观测 B 只有 257 秒。
+    两者相差不超过 [AB_TOLERANCE_S] 时采用 A：说明该段全程处于同一偏差范围内，
+    设备自身结算的值即为真实值。**存在分歧时回退至 B**：分歧仅有两类来源：段内时钟被调整
+    （OTA 重启使无 RTC 设备恢复出厂时钟、hold 拨钟发生在段内），此时 A 包含完整跳变量而 B 不受影响；
+    或段起点为观测值，B 的起点回退至帧时刻而偏小。后者误差为帧延迟（秒级），前者为小时级虚增，
+    分歧时应采用 B。**不得直接使用 A 跨越分歧**：2026-11-22 生产实例中，OTA 重启的时钟跳变段
+    A=7131 秒被直接写入数据库，而观测值 B 仅为 257 秒。
 
-    B 越过一次占用的物理上限时截断并标 `capped`：截断过的段与"它真的洗了那么久"
-    必须分得开，否则统计会把"我们不知道有多长"当成"就那么长"。
+    B 超过单次占用的物理上限时截断并标记 `capped`：被截断的时段必须与实际持续该时长的时段区分，
+    否则统计会将"时长未知"视为"实际时长"。
 
-    `close_time` 缺失（释放帧把整行清零）时 A 无从谈起，只能走 B。
+    `close_time` 缺失（释放帧清空整行）时 A 不可用，仅使用 B。
     """
     in_raw = str(segment["opened_raw"])
     close_value = door.get("close_time")
-    # 只在它**真的是字符串**时才当读数：载荷里"键不存在"是常态，而 `str(None)` 得到的是
-    # 字符串 "None"——非空，于是"没有关阀时刻"被当成有值，两个读数之差算出来是 0，
-    # 还标成 measured。这是本文件里最贵的一类错误：不报错，只是数字变成 0。
+    # 仅当其为字符串时作为读数：载荷中键缺失属于常态，而 `str(None)` 会得到字符串 "None"，
+    # 非空，导致缺少关阀时刻被视为有值，两个读数之差计算为 0 并标记为 measured。
+    # 这类错误不会报错，只会将数值变为 0，影响尤为严重。
     close_raw = close_value if isinstance(close_value, str) else ""
     a = seconds_between(in_raw, close_raw) if in_raw and close_raw else None
-    # `seconds_between` 把负值归零，所以这里的 0 有两种来历：两个读数真的是同一秒，或者
-    # 关阀**早于**开阀（段内设备钟被往回拨过）。后者正是上面注释警告的那类错误——不报错，
-    # 数字变成 0，而它会被标成最强的一档 `measured`，统计随后把它当真相。两个**不同**的
-    # 读数不可能差 0 秒，据此把归零值当"没有 A"退回 B。
+    # `seconds_between` 将负值归零，因此结果 0 有两种来源：两个读数确实位于同一秒，或
+    # 关阀早于开阀（段内设备时钟被回拨）。后者正是上述错误：不会报错，数值变为 0，
+    # 且会被标记为可信度最高的 `measured`，统计随后将其视为真实值。两个不同读数
+    # 不可能相差 0 秒，因此将归零值视为无 A 并回退至 B。
     if a == 0 and in_raw != close_raw:
         a = None
     b = seconds_between(str(segment["opened_at"]), at)
@@ -667,25 +659,25 @@ def _close_segment(session: Session, segment: DoorSegmentView, door: JsonObject,
 def _derive_segment(
     session: Session, device_id: str, door_no: int, session_id: int, assigned_at: str, door: JsonObject, at: str
 ) -> None:
-    """从设备留下的痕迹推回一段已经结束的出水（冷启动接手用）。
+    """根据设备保留的数据反推已结束出水的时段（用于冷启动接管）。
 
-    我们上线时门已经在暂停态：`in_time` 被清空，但设备留下了"关阀时刻"与"累计出水
-    秒数"——从前者往前数那么多秒，就是那一段的开阀时刻。
+    服务端上线时喷头已处于暂停状态：`in_time` 被清空，但设备保留了"关阀时刻"与"累计出水秒数"，
+    由关阀时刻向前减去该秒数即得到该段的开阀时刻。
 
-    **减法在服务端轴上做**：`bath_time_s` 是秒数、与钟的读数无关，所以"时刻 − 秒数"
-    换算到哪条轴上都成立；但若在设备轴上减完、把结果直接当服务端轴用，推出来的时刻会
-    落到未来、被下面的区间检查丢掉，结果是这一段整个消失**且不报错**。
+    **减法在服务端时间轴上执行**：`bath_time_s` 表示秒数，与时钟读数无关，因此"时刻减秒数"
+    在任一时间轴上均成立；若在设备轴上相减后直接将结果作为服务端轴使用，推导出的时刻会
+    位于未来并被以下区间检查丢弃，导致该段完全丢失且不产生错误。
 
-    **只在这是全场第一次暂停时才成立**：第二段之后 `bath_time_s` 是多段之和，退出来
-    会落在会话起点之前或本帧之后。那个区间检查同时也挡住了"`bath_time_s` 被拨钟放大"
-    ——拨大之后退回来的时刻会跑到未来。
+    **仅在整场会话首次暂停时成立**：第二段之后 `bath_time_s` 为多段之和，反推结果
+    会早于会话起点或晚于本帧时刻。区间检查同时可拦截"`bath_time_s` 因拨钟被放大"的情形：
+    调大后反推得到的时刻会落入未来。
     """
     if crud.segments_of_session(session, session_id):
         return
     bath_s = as_int(door.get("bath_time_s"))
     close_value = door.get("close_time")
-    # 只在它**真的是非空字符串**时才当读数：载荷里"键缺失"是常态，而 `str(None)` 会得到
-    # 字符串 "None"，非空，于是"没有关阀时刻"被当成有值，算出来是个 0。
+    # 仅当其为非空字符串时作为读数：载荷中键缺失属于常态，而 `str(None)` 会得到
+    # 字符串 "None"（非空），导致缺少关阀时刻被视为有值并计算为 0。
     if not isinstance(close_value, str) or not close_value or bath_s <= 0:
         return
     closed = device_clock.to_server(close_value, device_id)
@@ -700,11 +692,11 @@ def _derive_segment(
 
 
 def _segments_complete(segments: list[DoorSegmentView], device_flow_s: int) -> bool:
-    """我们的段之和与设备累计值是否一致。
+    """判断服务端时段之和是否与设备累计值一致。
 
-    **有 derived 段时恒为假**：那一段的长度就是从设备那个值推出来的，等式必然成立，
-    拿它当"完整"的证据是循环论证。而设备那个值本身可能被拨钟放大——100 天里那 8 次
-    冷启动接手，设备的说法与真实可能差出十倍。
+    **存在 derived 段时恒为 False**：该段时长由设备累计值推导而来，等式必然成立，
+    以其作为"完整"证据属于循环论证。此外设备值可能因时钟调整被放大：100 天中的 8 次
+    冷启动接管里，设备值与真实值的差异可达十倍。
     """
     if any(str(s["source"]) == "derived" for s in segments):
         return False
@@ -721,15 +713,15 @@ def _maintain_session(
     previous: DoorLiveView | None,
     caps: DeviceCaps,
 ) -> None:
-    """维护会话与段：开、推进与收尾。
+    """维护会话与出水时段：创建、推进与结束。
 
-    `assigned_at` 与它的来源由 [_assigned_at] 一起给出：优先把设备报的 `openTime` 加上
-    钟偏差平移回真实分配时刻，拿不到偏差时退回本帧时刻并如实标明那只是观测下界。
+    `assigned_at` 及其来源由 [_assigned_at] 一并返回：优先将设备上报的 `openTime` 加时钟偏差
+    平移回真实分配时刻；无法获取偏差时回退至本帧时刻，并标记为观测下界。
 
-    **先看盲区**：相邻两帧隔得超过一次占用的物理上限（设备值，[contracts.DeviceCaps]）时，盲区前后
-    的状态不能当成连续。前一场在我们**最后看见它的时刻**收尾，本帧若仍占着就另起一场
-    ——否则库里的陈旧占用（浴室 App 停了、人早走了）会被当成"它还被占着"，那场会话永不
-    结束、起点还落在几小时前。
+    **优先检查盲区**：相邻两帧间隔超过单次占用的物理上限（设备值，[contracts.DeviceCaps]）时，
+    盲区前后的状态不可视为连续。前一会话在服务端最后观测到它的时刻结束，本帧仍占用时则新建会话；
+    否则数据库中的过期占用（浴室 App 停止、人员已离开）会被视为持续占用，导致会话永不结束、
+    起点位于数小时前。
     """
     gap = _gap(previous, at)
 
@@ -739,11 +731,11 @@ def _maintain_session(
             _close(session, stale, door, str(previous["reported_at"]), True, caps)
 
     if state not in OCCUPIED_STATES:
-        # 空闲态：只有上一帧还占着，才可能有会话要结。这一判据让绝大多数帧省掉一次查询
-        # ——一帧里有几个门就要问几次，而空闲帧占大头。等价性是靠"每帧都处理"保证的：
-        # 会话不可能在两次观测之间被开出来又没人结（开它的那一帧就会把会话写下）。
+        # 空闲状态：仅当上一帧仍为占用态时才可能存在需结束的会话。该条件使大部分帧免于查询，
+        # 因为每帧包含多个喷头且空闲帧占多数。等价性由"每帧均处理"保证：会话不会在两次观测之间
+        # 被创建且无人关闭，因为创建会话的帧会写入会话记录。
         #
-        # 跨盲区也覆盖得到：那时上一帧仍是占用态，照样会问。
+        # 该条件同样覆盖跨盲区情形：此时上一帧仍为占用态，仍会执行查询。
         if previous is not None and str(previous["state"]) in OCCUPIED_STATES:
             open_session = crud.get_open_session(session, device_id, door_no)
             if open_session is not None:
@@ -758,10 +750,9 @@ def _maintain_session(
         assigned, source = _assigned_at(door, at, device_id, previous, caps)
         session_id = crud.open_session(session, device_id, door_no, card_no, cert_no, _moment(assigned), source)
     elif not continued:
-        # 换人：先结旧账再开新账。新账的起点同样能平移（新人刚分配，`open_time` 是他
-        # 写下的）。换人判据用证件号而不是卡号——这台设备无卡，实测 235270 个门帧里
-        # cardno 非 0 的一个都没有，拿卡号比等于没比（那 13 次换人会全漏）。
-        #
+        # 换人：先结束原会话，再创建新会话。新会话起点同样可平移得到（新用户刚分配，`open_time` 由其写入）。
+        # 换人判据使用证件号而非卡号：该设备无卡，实测 235270 个喷头帧中 cardno 非 0 的记录为 0，
+        # 使用卡号比较无法检出任何换人（13 次换人将全部漏检）。
         _close(session, open_session, door, at, False, caps)
         assigned, source = _assigned_at(door, at, device_id, previous, caps)
         session_id = crud.open_session(session, device_id, door_no, card_no, cert_no, _moment(assigned), source)
@@ -783,15 +774,15 @@ def _maintain_segment(
     at: str,
     caps: DeviceCaps,
 ) -> None:
-    """维护当前出水段：开一段、关一段、或从设备痕迹推回一条。
+    """维护当前出水时段：开启时段、结束时时段，或根据设备数据反推时段。
 
-    - **在出水**（`in_time` 非空）且没有在途段：开一段。起点优先由设备报的 `in_time`
-      平移而来——正在出水时它就是本段起点，平移回来让时长自然算成"两个读数之差"，
-      不必知道中间暂停过几次。它越界就退回本帧：开阀不可能早于分配，也不可能晚于
-      我们看见它的这一刻。
-    - **不在出水**（`in_time` 被清空）而还有在途段：设备把这一段结算完了，可以定长
+    - **正在出水**（`in_time` 非空）且不存在进行中的时段：创建时段。起点优先由设备上报的
+      `in_time` 平移得到；出水期间该值即为本段起点，平移后时长可直接由两个读数之差计算，
+      无需知道期间暂停次数。若平移结果越界则回退至本帧时刻：开阀不可能早于分配，也不可能晚于
+      服务端观测到该帧的时刻。
+    - **不在出水**（`in_time` 被清空）且存在进行中的时段：设备已完成本段结算，可确定时长
       （见 [_close_segment]）。
-    - **不在出水**且本会话还没有任何段：从设备的痕迹推回（见 [_derive_segment]）。
+    - **不在出水**且本会话尚无任何时段：根据设备数据反推（见 [_derive_segment]）。
     """
     segment = crud.get_open_segment(session, device_id, door_no)
     if door.get("in_time"):
@@ -817,17 +808,17 @@ def _advance_session(
     gap: int,
     caps: DeviceCaps,
 ) -> None:
-    """把会话推进到本帧。
+    """将会话推进至本帧。
 
-    `total_flow_s` 是**已结束段之和，加上在途的那一截**：会话总时长由段累加而来，不再另造一条
-    合成通路——段是唯一记过出水的地方。在途的那一段还没结束、没有最终长度，但"从开阀到
-    现在"这段是**观测到的事实**；不计的话正在淋浴的人时长为 0。上界取一次出水的物理上限，
-    越过的部分没有证据。
+    `total_flow_s` 为已结束时段之和加上进行中时段的当前时长：会话总时长由各时段累加得到，
+    不另行构造合成数据；时段是唯一记录出水的数据。进行中的时段尚未结束、没有最终长度，
+    但"从开阀到当前时刻"属于已观测事实；若不计入，正在淋浴的用户时长将为 0。上界取单次出水的
+    物理上限，超出部分缺少证据，不予计入。
 
-    `device_flow_s` 取设备累计值（它在暂停那一刻累加、释放时归零，所以由 MAX 收敛）。
+    `device_flow_s` 取设备累计值（在暂停时累加、释放时归零，因此通过 MAX 收敛）。
 
-    `observed_span` 单向：`gap` 超过一次占用的上限就永久标上——断开一次之后，后面接上
-    的连续观测补不回失去的那一段。
+    `observed_span` 为单向标记：`gap` 超过单次占用上限时永久置位；断开一次之后，后续的
+    连续观测无法补回丢失的时段。
     """
     segments = crud.segments_of_session(session, session_id)
     open_segment = crud.get_open_segment(session, device_id, door_no)
@@ -853,20 +844,20 @@ def _close(
     gap: bool,
     caps: DeviceCaps,
 ) -> None:
-    """结束一次会话：先把这一帧的段收干净，再收尾。
+    """结束一次会话：先完成本帧的时段收尾，再结束会话。
 
-    `gap` 表示这次收尾是因为发现了一个盲区（而不是看见喷头空了）。它要落进
-    `observed_span`：那颗标记只增不减，事后谁看这条记录都该知道中间有一段是空的。
+    `gap` 表示本次结束源于发现盲区（而非观测到喷头空闲）。该值写入 `observed_span`：
+    该标记只增不减，后续查看记录时应明确期间存在缺失观测。
 
-    结束这一帧本身可能还带着出水证据——"开着阀直接出门"时设备的 `inTime` 已经清零、
-    释放又把 `bathTime` 一并归零，那一次出水留下的痕迹是**我们上一帧还看见它在出水**，
-    而那要靠"有没有在途段"才认得出来（见 [_maintain_segment] 的第二种情形）。
+    结束帧本身可能仍包含出水证据："开阀状态下直接离开"时设备的 `inTime` 已清零，
+    释放又将 `bathTime` 一并归零；该次出水的唯一痕迹是服务端上一帧仍观测到正在出水，
+    这需要根据是否存在进行中的时段识别（见 [_maintain_segment] 的第二种情形）。
 
-    `last_seen_at` 在这里**不动**：它记的是最后一次确认还占着的时刻，而这一帧恰恰证明
-    它已经不是占用了。两者的差值就是这次观测盲区的大小。
+    `last_seen_at` 在此处保持不变：它记录最后一次确认仍被占用的时刻，而本帧恰好证明
+    已不再占用。两者之差即本次观测盲区的大小。
 
-    不记结束原因：浴室 App 在主动出门与超时释放下写的是同一套清零语句，服务端没有依据
-    区分，硬分就是编造。
+    不记录结束原因：浴室 App 在主动离开与超时释放时执行同一套清零语句，服务端没有依据
+    区分，强行区分属于编造数据。
     """
     session_id = int(open_session["id"])
     device_id = str(open_session["device_id"])

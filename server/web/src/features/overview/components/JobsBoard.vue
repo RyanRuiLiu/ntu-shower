@@ -11,11 +11,11 @@ import { problemText } from '@/shared/outcome'
 import { fmtDateTime, fmtDuration, fmtFullDateTime } from '@/shared/time'
 
 /**
- * 后台任务看板：四个任务各一段（开关与名单、下次执行倒计时、每条在等的动作明细）；
- * power 段是 hold 现状（状态判据只有服务端 hold.state 一处）。
+ * 后台任务看板：四个任务各一段（开关与名单、下次执行倒计时、等待中的动作明细）；
+ * power 段展示 hold 当前状态（判据仅来自服务端 hold.state）。
  *
- * 只报告状态、不做判断：判据在服务端只有一处出处，这里把它显示出来。
- * 倒计时是锚点——每秒走字，其余一切安静；数据 30 秒重拉一次。
+ * 仅报告状态，不执行判断：判据在服务端仅有一处定义，此处仅负责展示。
+ * 倒计时以锚点为准，每秒更新，其余内容保持静止；数据每 30 秒重新拉取一次。
  */
 const status = ref<JobsStatus | null>(null)
 const loadError = ref('')
@@ -171,7 +171,7 @@ function holdFlags(hold: JobsStatus['holds'][number]): string {
                 <span v-html="deviceCell(row.device_id, 'job-dev')" />
                 <span>#{{ row.door_no }}</span>
                 <span class="mono">{{ row.cert_no || PLACEHOLDER }}</span>
-                <span class="job-at">下次动手 {{ fmtDateTime(row.at) }}</span>
+                <span class="job-at">下次执行时间 {{ fmtDateTime(row.at) }}</span>
               </div>
               <div v-if="row.run_started_at" class="job-sub" v-html="chainOf(row)" />
             </div>

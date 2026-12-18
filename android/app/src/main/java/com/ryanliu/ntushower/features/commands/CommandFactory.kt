@@ -19,9 +19,9 @@ object CommandFactory {
     /**
      * 解析一条入队执行的命令；不属于此类返回 null。
      *
-     * 必填参数直接用 `optInt` 取：它们在服务端的请求模型里就是必填，缺了根本发不下来，设备端
-     * 再判一次只是把同一个结论写两遍。可空参数（`to_x` / `to_y`）必须用 `has()` 判——`optInt`
-     * 的默认值是 0，而 0 是合法坐标，与"未提供"分不开。
+     * 必填参数通过 `optInt` 读取：在服务端请求模型中为必填，缺失时服务端不会下发，设备端
+     * 重复校验会形成第二处相同结论。可空参数（`to_x` 与 `to_y`）必须使用 `has()` 判断：`optInt`
+     * 默认值为 0，而 0 为合法坐标，无法与"未提供"区分。
      */
     fun create(action: String, params: JSONObject, commandId: String): CommandScheduler.Command? = when (action) {
         SupportedActions.SESSION_ASSIGN -> CommandScheduler.Command.Assign(
@@ -62,7 +62,7 @@ object CommandFactory {
     }
 
     /**
-     * 水控板动作单独成组：服务端只给逻辑门号；板/板内门号由设备端 waterList 解析。
+     * 水控板动作单独成组：服务端仅提供逻辑喷头编号；板卡与板内喷头编号由设备端 waterList 解析。
      * 从主 `when` 里拆出来只为让每个函数的复杂度保持在阈值内，分支本身没有变化。
      */
     private fun waterCommand(action: String, params: JSONObject, commandId: String): CommandScheduler.Command? =

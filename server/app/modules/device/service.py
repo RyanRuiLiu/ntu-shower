@@ -61,7 +61,7 @@ def set_order(session: Session, device_ids: list[str]) -> None:
 
 
 def to_summary(record: DeviceRecord) -> DeviceSummary:
-    """完整档案裁剪为精简视图（字段收口于此，用户面与推送共用）。"""
+    """将完整档案裁剪为精简视图（统一在此定义字段，用户面与推送共用）。"""
     return {
         "device_id": record["device_id"],
         "name": record["name"],
@@ -203,12 +203,12 @@ def load_clock_skew(session: Session, device_id: str) -> None:
 
 #: 设备钟跳变阈值（秒）：单次观测与当前值的差超过它，说明设备钟被动了（重启归零、
 #: 被手动改钟），直接采信新值而不平滑——继续平滑会让之后几次映射都按错误的偏差算。
-#: 曾是配置键（运维从未改过，2026-11-17 精简收编为常量）。
+#: 曾为配置项（运维未修改，2026-11-17 精简为常量）。
 CLOCK_JUMP_THRESHOLD_S = 60
 
 
 def update_clock_skew(session: Session, device_id: str, device_time: object, received_at: str) -> None:
-    """用设备回 pong 时带的墙上时刻更新钟偏差，并落库。"""
+    """使用设备返回 pong 时携带的本地时钟时刻更新时钟偏差，并写入数据库。"""
     threshold = CLOCK_JUMP_THRESHOLD_S
     skew = device_clock.update(device_id, device_time, received_at, threshold)
     crud.set_clock_skew(session, device_id, skew)
@@ -219,10 +219,10 @@ def rename_device(session: Session, device_id: str, name: str) -> bool:
 
 
 def set_trusted(session: Session, device_id: str, trusted: bool) -> bool:
-    """改信任位（只落库）。
+    """修改受信状态（仅写入数据库）。
 
     **信任只在那条连接的 hello 握手时判定一次**：库里这个位变了，已经建立的连接不会
-    跟着变——新标记的设备若恰好在线，它的业务帧与命令结果会被当作未信任设备静默丢弃，
+    随之变化——新标记的设备若恰好在线，其业务帧与命令结果会被视为未受信设备静默丢弃，
     表现是「设备在线、功能全坏」（2026-10-06 首台新设备入网实测）。所以调用方（信任
     路由）改完必须**断开现有连接**让设备重新握手，见 `routes.patch_device`。
     """
@@ -230,7 +230,7 @@ def set_trusted(session: Session, device_id: str, trusted: bool) -> bool:
 
 
 def set_retired(session: Session, device_id: str, retired: bool) -> bool:
-    """停用/恢复（只落库）。
+    """停用或恢复（仅写入数据库）。
 
     执行语义在网关与自注册：握手与 enroll 即刻拒绝。调用方改完必须断开现有
     连接——在线设备的业务帧不会因这个位自动停下（与信任位同一处置）。

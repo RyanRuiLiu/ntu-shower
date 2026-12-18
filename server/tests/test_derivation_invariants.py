@@ -4,7 +4,7 @@
 可判红的断言能守住。旧系统没有这些——它那 100 天的时长算错过、会话也并错过人，直到
 重放才发现。
 
-用一串刻意覆盖 R2→R5 各类转换的帧跑完，再对库里的结果逐条验。
+用一组覆盖 R2→R5 各类转换的帧完整执行流程，再对数据库中的结果逐条验证。
 """
 
 from __future__ import annotations
@@ -130,7 +130,7 @@ def test_invariants_over_a_frame_sequence(fresh_db: str) -> None:
     first_frame_occupied = 1  # 门2 在它第一次出现的那一帧就已经被占着
     handovers = 1  # 甲 → 乙
     assert len(sessions) == entered + first_frame_occupied + handovers, (
-        f"会话数对不上：分配 {entered} + 首帧即占用 {first_frame_occupied} + 换人 {handovers}"
+        f"会话数不一致：分配 {entered} + 首帧即占用 {first_frame_occupied} + 换人 {handovers}"
     )
 
 

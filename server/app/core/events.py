@@ -58,7 +58,7 @@ def unsubscribe(sid: int) -> None:
 
 
 def publish(event_type: str, payload: JsonObject) -> None:
-    """非阻塞广播；队列满则丢弃并继续（推送是尽力而为，现态可经 REST 获取）。"""
+    """非阻塞广播；队列已满时丢弃并继续（推送为尽力而为，当前状态可通过 REST 获取）。"""
     message = json.dumps({"type": event_type, "payload": payload}, separators=(",", ":"), ensure_ascii=False)
     with _lock:
         subscribers = list(_subscribers.items())
@@ -66,7 +66,7 @@ def publish(event_type: str, payload: JsonObject) -> None:
         try:
             sub.loop.call_soon_threadsafe(_offer, sub.queue, message)
         except RuntimeError:
-            # 订阅者的事件循环已关闭（连接早已消失）：清理该订阅，不影响其余订阅者
+            # 订阅者的事件循环已关闭（连接已不存在）：移除该订阅，不影响其他订阅者。
             unsubscribe(sid)
 
 

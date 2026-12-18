@@ -79,12 +79,12 @@ class DnsResolver(
             try {
                 udp?.close()
             } catch (ignored: Exception) {
-                // socket 已死，无需处理
+                // socket 已关闭，无需处理
             }
             try {
                 tcp?.close()
             } catch (ignored: Exception) {
-                // socket 已死，无需处理
+                // socket 已关闭，无需处理
             }
         }
     }

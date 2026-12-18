@@ -1,16 +1,16 @@
-"""应用日志装配：stdout JSON 事件流，字段名照 OpenTelemetry Log Data Model。
+"""应用日志装配：stdout JSON 事件流，字段名遵循 OpenTelemetry Log Data Model。
 
-显式配置是必须的：uvicorn 只配置它自己的 logger，应用 logger 没有 handler 时
-INFO 级日志被静默丢弃。按 Twelve-Factor 写 stdout 不写文件，收集与归档由
-运行环境（生产为 Docker 的 json-file 日志驱动）负责。
+显式配置为必需项：uvicorn 仅配置其自身的 logger，应用 logger 缺少 handler 时
+INFO 级日志会被静默丢弃。遵循 Twelve-Factor 约定将日志写入 stdout 而非文件，收集与归档由
+运行环境（生产环境为 Docker 的 json-file 日志驱动）负责。
 
-每行一个 JSON 对象，键名取 OpenTelemetry Logs Data Model 的官方字段名
+每行一个 JSON 对象，键名使用 OpenTelemetry Logs Data Model 的官方字段名
 （opentelemetry.io/docs/specs/otel/logs/data-model）：timestamp（RFC 3339，
 OWASP 要求的国际化时刻格式）、severity_text、body、event_name、trace_id、
 attributes（全部标量属性，含 request_id 关联标识）、resource（service.name，
 OTel 语义约定的官方键）、exception（exception.stacktrace 官方键）。
 
-stdout 日志不写口令、令牌、完整学号与身份标识；审计表的凭据脱敏与访问控制见
+stdout 日志不记录口令、令牌、完整学号与身份标识；审计表的凭据脱敏与访问控制见
 docs/architecture.md 的安全章节与 ADR-0014。
 """
 
@@ -39,7 +39,7 @@ _SCALARS = (str, int, float, bool)
 
 
 class JsonFormatter(logging.Formatter):
-    """一条日志一行 JSON；键名取 OTel Logs Data Model 官方字段名。"""
+    """单条日志输出为一行 JSON；键名采用 OTel Logs Data Model 官方字段名。"""
 
     def format(self, record: logging.LogRecord) -> str:
         attributes: dict[str, Any] = {}
@@ -50,8 +50,8 @@ class JsonFormatter(logging.Formatter):
         if isinstance(attrs, dict):
             attributes.update(attrs)
         if record.exc_info:
-            # 异常进 attributes 的官方键（OTel 语义约定 exception.stacktrace），
-            # 多行堆栈压成一行可检索。
+            # 异常写入 attributes 的官方键（OTel 语义约定 exception.stacktrace），
+            # 将多行堆栈压缩为一行以便检索。
             attributes["exception.stacktrace"] = self.formatException(record.exc_info).replace("\n", " | ")
         entry: dict[str, Any] = {
             "timestamp": now_rfc3339(),
@@ -71,10 +71,10 @@ class JsonFormatter(logging.Formatter):
 
 
 def configure_logging(level: str = "INFO") -> None:
-    """给应用 logger 装配 stdout handler。幂等：应用工厂可能被多次执行。"""
+    """为应用 logger 装配 stdout handler；幂等，应用工厂可能被多次执行。"""
     root = logging.getLogger(ROOT_LOGGER_NAME)
     root.setLevel(level.upper())
-    # 自带 handler 后不再向根 logger 冒泡，避免与 uvicorn 的 handler 重复输出
+    # 配置自有 handler 后不再向根 logger 冒泡，避免与 uvicorn 的 handler 重复输出。
     root.propagate = False
     if root.handlers:
         return
@@ -84,11 +84,11 @@ def configure_logging(level: str = "INFO") -> None:
 
 
 def log_event(level: str, event: str, message: str, /, **attrs: Any) -> None:  # noqa: ANN401
-    """按稳定事件名写一条结构化日志。
+    """按稳定事件名写入结构化日志。
 
-    `event` 是给机器检索的稳定代号（kebab-case，OTel EventName 概念），`message`
-    是给人读的中文（OTel Body 概念），两者分开，改文案不破坏检索。属性必须全是
-    标量：嵌套结构无法检索，展开成平铺的键值才查得动。签名收 Any 是设计本身，
+    `event` 为供机器检索的稳定标识（kebab-case，对应 OTel EventName 概念），`message`
+    为面向人工阅读的中文文本（对应 OTel Body 概念）；两者分离，修改文案不影响检索。属性必须全部为
+    标量：嵌套结构无法检索，需展开为扁平键值。签名接收 Any 属于设计选择，
     约束在运行时执行。
     """
     for key, value in attrs.items():
@@ -100,11 +100,12 @@ def log_event(level: str, event: str, message: str, /, **attrs: Any) -> None:  #
 
 
 def exc_info_text() -> str:
-    """当前异常的单行摘要：给结构化日志的 `exception.stacktrace` 属性，多行堆栈
-    压成一行可检索。
+    """返回当前异常的单行摘要。
 
-    它是日志设施的一部分而不是某个调用方的：凡是把异常写进日志的地方都需要它。
-    此前它住在 `core/audit`，那是它第一个用处的所在，而不是它该在的地方——第二个
-    调用方出现时就会变成两处实现。
+    该摘要供结构化日志的 `exception.stacktrace` 属性使用，将多行堆栈压缩为一行以便检索。
+
+    该函数属于日志设施，不归属于单个调用方；所有记录异常日志的位置均需使用。
+    此前位于 `core/audit`，该位置仅是首个使用处而非合适归属；出现第二处调用方时
+    会导致重复实现。
     """
     return traceback.format_exc(limit=8).replace("\n", " | ")

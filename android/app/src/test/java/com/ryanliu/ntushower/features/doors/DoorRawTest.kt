@@ -127,7 +127,7 @@ class DoorRawTest {
 
     @Test
     fun toPayload_omitsUnparsableTime() {
-        // 脏时间宁可不上报，也不要给出一个猜测的时间戳
+        // 无效时间不得上报，不得提供推测的时间戳。
         val row = DoorRaw.parseRow("1|0|c|a|not-a-time|||0|0")
 
         assertNull(row?.toPayload()?.opt("open_time"))

@@ -22,7 +22,7 @@ def _registry() -> Registry:
     return registry
 
 
-# 消息类型清单取自生成登记表（唯一出处 = protocol/schema 文件名），不再手抄；
+# 消息类型清单取自生成登记表（唯一来源为 protocol/schema 文件名），不再人工同步；
 # frozenset 直接参数化会让 xdist 各 worker 收集顺序不同——排序后固定
 KNOWN_TYPES = sorted(_ALL)
 

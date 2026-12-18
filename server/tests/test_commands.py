@@ -198,7 +198,7 @@ def test_same_channel_queues_second_command(fresh_db: str, monkeypatch: pytest.M
     """同通道的第二条命令排队等待，不拒绝：它进了队列、第一条收尾后被真实下发。
 
     收尾全部用确定性事件（resolve + 条件等待），不与真实时钟赛跑：以前第一条靠
-    0.5 秒超时收尾、第二条的预算与它赛跑，第一条的审计落库在慢机上一慢，
+    0.5 秒超时收尾、第二条的预算与它同时运行，第一条的审计写入数据库在慢机器上延迟时，
     第二条就在拿到锁前耗尽预算、根本不下发（CI 实际输过两次）。预算 5 秒只作
     挂死保护；"无人应答收 timeout"由 test_silent_device_timeout_keeps_registry_reason 覆盖。
     """
@@ -305,7 +305,7 @@ def test_cancel_while_sending_releases_channel(fresh_db: str, monkeypatch: pytes
 
 
 def test_exec_data_is_audited_but_media_is_not(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """命令审计只记不可重现的文本结果：exec 输出落库，媒体 base64 不落。"""
+    """命令审计仅记录不可重现的文本结果：exec 输出写入数据库，媒体 base64 不写入。"""
     fake = _online(monkeypatch, "dev-exec")
 
     async def flow() -> dict[str, Any]:
@@ -376,7 +376,7 @@ def test_terminal_message_from_device_is_preserved(fresh_db: str, monkeypatch: p
 
     with _svc_session() as session:
         rows = command_audit.list_commands(session, device_id="dev-msg")
-    assert rows[0]["terminal_message"] == "喷头 3 不存在"  # 设备原话入审计行
+    assert rows[0]["terminal_message"] == "喷头 3 不存在"  # 设备原始消息写入审计记录。
 
 
 def test_config_push_ack_round_trip(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:

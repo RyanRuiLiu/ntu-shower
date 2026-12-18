@@ -75,18 +75,20 @@ export interface paths {
         put?: never;
         /**
          * 设备自注册（claim 换凭据）
-         * @description 设备自注册：APK 构建期内置一枚全队共享的 claim 令牌，设备首次连接以此
-         *     换取自身专属的接入凭据（AWS IoT fleet provisioning by claim 同型）。
+         * @description 设备自注册。
          *
-         *     - 通道开关在服务端配置（`DEVICE_ENROLL_TOKEN`）：留空即 fail closed，一律 401；
-         *     - 注册仅证明「来自本系统的客户端」，**不等于信任**——信任位仍由管理员在
-         *       设备档案上设置（ADR-0007 模型不变），未信任设备的注册响应仍为
-         *       `trusted=false`，业务帧仍被网关拒绝；
-         *     - 每次注册先吊销该设备旧凭据再签发新凭据：重装 APK、凭据丢失均可自助恢复，
-         *       轮换语义与 `--token-output` 签发的一致；
-         *     - 已在册设备的档案字段照常刷新，trusted 位保持不变。
+         *     APK 构建期内置全队共享的 claim 令牌，设备首次连接时以此换取自身专属接入凭据
+         *     （与 AWS IoT fleet provisioning by claim 同型）。
          *
-         *     凭据明文只出现在本次响应；服务端以哈希后常量时间比较，不暴露时序。
+         *         - 通道开关在服务端配置（`DEVICE_ENROLL_TOKEN`）：留空即严格拒绝（fail closed），一律 401；
+         *         - 注册仅证明「来自本系统的客户端」，**不等于信任**——信任位仍由管理员在
+         *           设备档案上设置（ADR-0007 模型不变），未信任设备的注册响应仍为
+         *           `trusted=false`，业务帧仍被网关拒绝；
+         *         - 每次注册先吊销该设备旧凭据再签发新凭据：重装 APK、凭据丢失均可自助恢复，
+         *           轮换语义与 `--token-output` 签发的一致；
+         *         - 已在册设备的档案字段照常刷新，trusted 位保持不变。
+         *
+         *         凭据明文只出现在本次响应；服务端以哈希后常量时间比较，不暴露时序。
          */
         post: operations["devices_enroll"];
         delete?: never;
@@ -191,7 +193,7 @@ export interface paths {
         put?: never;
         /**
          * 远程执行 shell 命令
-         * @description 远程调试：在设备上以 root 执行 shell 命令并取回输出（审计留痕）。
+         * @description 远程调试：在设备上以 root 执行 shell 命令并返回输出，操作写入审计记录。
          */
         post: operations["devices_exec"];
         delete?: never;
@@ -485,16 +487,16 @@ export interface paths {
          * 读免费名单
          * @description 读取设备上的免费名单。
          *
-         *     读不到（文件不在、读不出）时如实回报 status 与原因码，students 留空——**不以
-         *     HTTP 错误代替**：「设备在线但名单文件缺失」与请求本身故障是两类问题，排查
-         *     的方向完全不同。
+         *     读取失败（文件不存在或无法读取）时如实返回 status 与原因码，students 为空，
+         *     **不以 HTTP 错误代替**："设备在线但名单文件缺失"与请求本身故障属于两类问题，
+         *     排查方向完全不同。
          */
         get: operations["devices_freelist_get"];
         /**
-         * 整份写回免费名单
-         * @description 整份写回免费名单。
+         * 完整替换免费名单
+         * @description 完整替换免费名单。
          *
-         *     名单在浴室 App **下次启动**时生效（它启动时读取一次），故本接口不附带重启：
+         *     名单在浴室 App **下次启动**时生效（启动时读取一次），因此本接口不附带重启操作：
          *     重启会中断进行中的会话，而名单变更无需在数十秒内生效。
          */
         put: operations["devices_freelist_put"];
@@ -514,16 +516,16 @@ export interface paths {
         };
         /**
          * 今晚延长服务状态
-         * @description 今晚延长服务的只读现状：不在 hold 中时 404。纯读——登记意图走 POST /hold。
+         * @description 返回今晚延长服务的只读状态；不在 hold 中时返回 404。该接口为纯读取操作，意图登记使用 POST /hold。
          */
         get: operations["power_hold_status"];
         put?: never;
         /**
          * 今晚延长服务（hold）
-         * @description 建立今晚的 hold 意图：对账器在触发窗内施加偏置。
+         * @description 建立今晚的 hold 意图，由对账器在触发窗内施加偏置。
          *
-         *     已在 hold 中时幂等返回现状。触发与恢复全部按设备上报的平台计划换算，
-         *     本端点不定任何时刻。
+         *     已处于 hold 中时幂等返回当前状态。触发与恢复均依据设备上报的平台计划换算，
+         *     本端点不设置固定时刻。
          */
         post: operations["power_hold"];
         delete?: never;
@@ -543,12 +545,12 @@ export interface paths {
         put?: never;
         /**
          * 恢复常规电源计划
-         * @description 把墙钟写回真实时刻、清 hold 列，回到 following_schedule。
+         * @description 将墙钟写回真实时刻、清除 hold 列，恢复 following_schedule 状态。
          *
-         *     成功族返回 `ResumeResult`：applied 写回钟并清状态、pending 零命令取消、本来
-         *     不在延长中三种幂等结果。失败（正在写入设备、布防已写入但拨钟未完成、事实缺失、
-         *     设备离线/超时/失败）一律 problem+json；`hold-applying` 与 `hold-arming-pending`
-         *     带 Retry-After。
+         *     成功类结果通过 `ResumeResult` 返回：applied 表示写回时钟并清除状态，pending 表示不发送命令直接取消，
+         *     原本不在延长中三种幂等结果。失败情形（正在写入设备、已写入布防但拨钟未完成、事实缺失、
+         *     设备离线、超时或失败）一律返回 problem+json；`hold-applying` 与 `hold-arming-pending`
+         *     响应携带 Retry-After。
          */
         post: operations["power_resume"];
         delete?: never;
@@ -566,9 +568,9 @@ export interface paths {
         };
         /**
          * 配置登记表
-         * @description 配置登记表：每个键的类型、范围、默认值、归属、分组与说明。
+         * @description 返回配置登记表，包括各配置键的类型、范围、默认值、归属、分组与说明。
          *
-         *     客户端据此渲染控件（布尔用开关、整数输入框带上下限），不硬编码第二份键表。
+         *     客户端据此渲染控件（布尔值使用开关，整数使用带上下限的输入框），不硬编码配置键清单。
          */
         get: operations["config_spec_get"];
         put?: never;
@@ -612,10 +614,10 @@ export interface paths {
         };
         /**
          * 单台设备配置
-         * @description 该设备的有效配置与它自己的覆盖项（区分「已单独覆盖」与「跟随全局」）。
+         * @description 返回该设备的有效配置及其覆盖项，用于区分"已单独覆盖"与"跟随全局"。
          *
-         *     `revision` 是**这台设备自身的覆盖修订号**，没有覆盖时为 0；它与全局修订号
-         *     各自独立计数，不可相互比较。全局有效值见 `GET /api/v1/config`。
+         *     `revision` 为该设备自身覆盖项的修订号，无覆盖时为 0；与全局修订号各自独立计数，
+         *     不可相互比较。全局有效值见 `GET /api/v1/config`。
          */
         get: operations["device_config_get"];
         /**
@@ -701,9 +703,9 @@ export interface paths {
          * 发布新版本
          * @description 上传新版本 APK 并登记发布（target='all' 表示全部设备，或逗号分隔的 device_id 列表）。
          *
-         *     编排三步：闸门链与登记在线程池上跑（同步重活，会话在 service.publish_release
-         *     内部开、内部关）；推送在线目标设备在事件循环上（要 await 连接表）；最后落
-         *     终局日志——它包含送达台数，只能在推送之后。
+         *     流程分三步：校验链与登记在线程池中执行（同步阻塞操作，会话在 service.publish_release
+         *     内部创建与关闭）；推送到在线目标设备在事件循环中执行（需要 await 连接表）；最后写入
+         *     终态日志，日志包含送达设备数量，必须在推送完成后记录。
          */
         post: operations["ota_release_upload"];
         delete?: never;
@@ -1011,7 +1013,7 @@ export interface paths {
          * 后台任务看板
          * @description 后台任务的当前态：开关与名单、hold 中的设备、调度器的即时计划。
          *
-         *     纯只读的组合：三处（全局配置、power 的落库状态、调度器内存里的定时器）
+         *     纯只读组合：三处（全局配置、power 的持久化状态、调度器内存中的定时器）
          *     各自公开自己的只读读数，这里不做任何判断——判据只有一个出处，看板只报告状态。
          */
         get: operations["jobs_status_get"];
@@ -1075,7 +1077,7 @@ export interface paths {
          * @description 读取该设备 waterList 中每块板的配置与状态。
          *
          *     结果 `data.boards[]`：waterList 的板信息、`F4 B1` 的 `door_num/bath_min`、
-         *     只含 `waterList.nozzlenumber` 条的 `doors[]`。板上多出的门不返回。
+         *     只含 `waterList.nozzlenumber` 条的 `doors[]`。板卡多出的喷头不返回。
          */
         get: operations["water_status"];
         put?: never;
@@ -1187,7 +1189,7 @@ export interface components {
          * @description 一行调用审计（`GET /audit/calls` 的行）。
          *
          *     列即 api_call 表的列；可空字段对应"本行没有该事实"（如匿名调用没有 actor）。
-         *     `request_body`/`response_body` 是 JSON 体原文（业主裁定如实落库），数据重型
+         *     `request_body` 与 `response_body` 为 JSON 体原文（经负责人决定按原样写入数据库），数据量大
          *     响应为占位说明（见 infrastructure/audit.store_body）。
          */
         ApiCallRecord: {
@@ -1381,7 +1383,7 @@ export interface components {
          * ConfigKind
          * @description 取值类型。
          *
-         *     `StrEnum`（3.11+）：成员即字符串值，登记表下发与校验都按取值消费。
+         *     `StrEnum`（Python 3.11+）：成员值即字符串值，登记表下发与校验均按字符串值处理。
          * @enum {string}
          */
         ConfigKind: "int" | "bool" | "text_map";
@@ -1403,7 +1405,7 @@ export interface components {
         };
         /**
          * ConfigScope
-         * @description 归属：键由哪一端消费。
+         * @description 归属：配置键由哪一端消费。
          * @enum {string}
          */
         ConfigScope: "device" | "server";
@@ -1421,7 +1423,7 @@ export interface components {
          * ConfigSpecCatalog
          * @description `GET /config/spec` 的读模型：分区、分组与登记表明细，配置页一次装载。
          *
-         *     客户端据此渲染整页控件，不在前端另抄一份键表。
+         *     客户端据此渲染完整页面控件，不在前端重复维护配置键清单。
          */
         ConfigSpecCatalog: {
             /** Sections */
@@ -1464,7 +1466,7 @@ export interface components {
         };
         /**
          * ConfigUpdateRequest
-         * @description 配置改动。允许只提交变化的键；与默认值相同的项会被忽略，不固化成覆盖。
+         * @description 配置改动；允许仅提交变更的键，与默认值相同的项会被忽略，不固化为覆盖项。
          */
         ConfigUpdateRequest: {
             /** Config */
@@ -1790,7 +1792,7 @@ export interface components {
         };
         /**
          * DoorAssignment
-         * @description hold 施加瞬间记下的"谁在哪个喷头"。
+         * @description hold 施加瞬间记录的用户与喷头对应关系。
          */
         DoorAssignment: {
             /** Door No */
@@ -1808,7 +1810,7 @@ export interface components {
          * DoorView
          * @description 一个喷头的现态：door_states 全列 + 上次使用。
          *
-         *     只回答**门域**的问题（这扇门什么状态、上次谁用的）；设备域的事实（在不在线、
+         *     仅回答**喷头领域**的问题（该喷头处于何种状态、上次由谁使用）；设备域事实（是否在线、
          *     叫什么、能对它做什么）由设备资源回答：GET /devices 与 device.update 推送。
          *     同一事实只出现在一个接口里，客户端不用调和两份数据源。
          *
@@ -1816,7 +1818,7 @@ export interface components {
          *     直接结算"那种从没出过水的会话说不出任何一段。
          *
          *     **三个时间字段都在服务端轴上**。为什么对外不能出现设备轴，见
-         *     docs/architecture.md 的「两条时间轴」——设备报的原话不落库。
+         *     docs/architecture.md 的「两条时间轴」：设备上报的原始值不写入数据库。
          */
         DoorView: {
             /** Device Id */
@@ -1851,9 +1853,9 @@ export interface components {
         };
         /**
          * FreelistRequest
-         * @description 整份替换免费名单。
+         * @description 完整替换免费名单。
          *
-         *     空列表是合法输入：名单为空即无免费人员，这是设备上原件的既有语义（不是「未填写」）。
+         *     空列表为合法输入：名单为空表示无免费人员，与设备原始文件的既有语义一致（并非"未填写"）。
          */
         FreelistRequest: {
             /**
@@ -1911,7 +1913,7 @@ export interface components {
         };
         /**
          * HealthStatus
-         * @description 存活探针的应答；version 让运维能一眼确认线上跑的是哪一版。
+         * @description 存活探针的响应；version 使运维人员可快速确认线上运行版本。
          */
         HealthStatus: {
             /** Status */
@@ -1923,10 +1925,10 @@ export interface components {
         };
         /**
          * HoldState
-         * @description hold 的派生状态（不落库，由 hold 三列现算）。
+         * @description hold 的派生状态；不写入数据库，由 hold 三列实时计算。
          *
-         *     - `pending`：意图已建、尚未发任何命令；取消它不碰设备。
-         *     - `arming`：整夜覆盖布防已写入、拨钟未完成；取消会留下布防，只能等对账补完。
+         *     - `pending`：意图已建立、尚未发送任何命令；取消该状态不操作设备。
+         *     - `arming`：整夜覆盖布防已写入、拨钟未完成；取消会遗留布防，只能等待对账补完。
          *     - `applied`：偏置已施加；恢复必须写回墙钟。
          * @enum {string}
          */
@@ -1935,10 +1937,10 @@ export interface components {
          * HoldStatus
          * @description hold 中的设备：派生状态、来源、施加时刻、恢复时刻、布防截止与重分配进度。
          *
-         *     `state` 是唯一的状态判据（见 [HoldState]），前端不再自行用 `offset_s` 是否为
-         *     空推断。`resume_at` 只在 `applied` 时有值：恢复时刻 = 施加时刻 + 偏移。
-         *     恢复条件两项（`past_close` 真实时间已过恢复时刻、`idle` 喷头全部空闲）逐项
-         *     给出：两项齐了之后的一轮对账（`TICK_INTERVAL_S` 内）就会恢复。
+         *     `state` 为唯一状态判据（见 [HoldState]），前端不再通过 `offset_s` 是否为空推断。
+         *     `resume_at` 仅在 `applied` 时有值：恢复时刻等于施加时刻加偏移。
+         *     恢复条件包含两项（`past_close` 表示真实时间已过恢复时刻，`idle` 表示喷头全部空闲），
+         *     两项均满足后，下一轮对账（`TICK_INTERVAL_S` 内）执行恢复。
          */
         HoldStatus: {
             /** Device Id */
@@ -1967,11 +1969,11 @@ export interface components {
         };
         /**
          * JobRun
-         * @description 一行后台任务记录：配置好的任务自动替谁做了什么、为什么。
+         * @description 一行后台任务记录：已配置任务的执行对象、执行内容与原因。
          *
-         *     `reason` 是没动手时的中文原因（"不在名单里"这类）；`threshold_s` 是当时生效的
-         *     阈值——存进这一行，是为了事后不必去找当时的配置就能看懂"为什么是这一刻"。
-         *     `occurred_at` 是服务端轴：与 `command_audit.created_at` 对照即知这次动作发了哪条命令。
+         *     `reason` 是未执行操作时的中文原因（"不在名单中"等）；`threshold_s` 是当时生效的
+         *     阈值——记录在该行中，以便事后无需查询历史配置即可确认该次触发时刻的依据。
+         *     `occurred_at` 是服务端轴：与 `command_audit.created_at` 对照即可确定该次动作发送的命令。
          */
         JobRun: {
             /** Id */
@@ -2016,7 +2018,7 @@ export interface components {
          * @description 后台任务的当前态（概览页看板）。
          *
          *     纯只读的组合，三个部分各自来自自己的域：开关与名单是全局配置，hold 是
-         *     电源计划域的落库状态，已排定是调度器内存里的定时器。
+         *     电源计划域的持久化状态，已排定任务为调度器内存中的定时器。
          */
         JobsStatus: {
             /** Jobs */
@@ -2293,7 +2295,7 @@ export interface components {
          * ReleaseRemovalResult
          * @description 下架结果（紧急止损，如终止 OTA 循环）。
          *
-         *     与身份撤销的 204 不同——下架要回报注册行与 APK 文件是否真的删了，
+         *     与身份撤销的 204 不同——下架需报告注册行与 APK 文件是否实际删除，
          *     `deleted` 是那次调用实际发生的事实。
          */
         ReleaseRemovalResult: {
@@ -2306,14 +2308,14 @@ export interface components {
          * ResumeOutcome
          * @description 恢复常规电源计划的结果（成功族）。
          *
-         *     失败不走本枚举：设备离线、超时、事实缺失、正在写入设备、布防已写入但拨钟未完成
-         *     一律抛 problem+json，由 HTTP 状态码与 problem type 表达。
+         *     失败不在此枚举中：设备离线、超时、事实缺失、正在写入设备、布防已写入但拨钟未完成
+         *     均抛出 problem+json，通过 HTTP 状态码与 problem type 表达。
          * @enum {string}
          */
         ResumeOutcome: "resumed" | "cancelled" | "not-holding";
         /**
          * ResumeResult
-         * @description `POST /resume` 的成功报告：动作前状态、结果与是否真的写回了墙钟。
+         * @description `POST /resume` 的成功报告：动作前状态、结果以及是否实际写回墙钟。
          */
         ResumeResult: {
             /** Device Id */
@@ -2327,7 +2329,7 @@ export interface components {
          * ScheduledAction
          * @description 调度器已排定的下一次动作：在等谁、等到什么时候、为什么是这一刻。
          *
-         *     `state` 是门现态，`started_at` 是这条判据的起算时刻（分配时刻或关阀时刻，随功能
+         *     `state` 是喷头当前状态，`started_at` 是该判据的起算时刻（分配时刻或关阀时刻，随功能
          *     而定），`threshold_s` 是当时生效的阈值；`run_started_at` 与 `max_duration_s` 是
          *     本轮续期链的起点与上限（无上限的功能给 null）——面板据此能回答"什么时候到头"。
          */

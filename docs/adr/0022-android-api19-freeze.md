@@ -19,8 +19,8 @@ AndroidX/support 库；`android.useAndroidX=false` 维持构建语义与现网�
 ## 决策
 
 - `android.useAndroidX=false`：构建语义冻结，见上。
-- okhttp 钉 3.12.13：API 19 上可用的最后一条线（PR #19 据此关闭）。
-- conscrypt-android 钉 2.5.x（当前 2.5.3，PR #33）：TLS 供应商兼容线，2.6 起不可用。
+- okhttp 固定于 3.12.13：API 19 上可用的最后版本（PR #19 据此关闭）。
+- conscrypt-android 固定于 2.5.x（当前 2.5.3，PR #33）：TLS 提供方兼容版本，2.6 起不可用。
 - 升级上限由 `dependabot.yml` 的 ignore 规则编码（okhttp `>=3.13`、conscrypt `>=2.6`），
   机器执行，不靠口头约定。
 
@@ -33,7 +33,7 @@ AndroidX/support 库；`android.useAndroidX=false` 维持构建语义与现网�
 ## 后果
 
 - 正面：依赖行为与现网设备二进制一致；升级噪音被 ignore 规则消音（不再重复开 PR）。
-- 负面：与 Android 生态主线存在经记录的偏离；钉死的版本不再有上游安全更新——
+- 负面：与 Android 生态主线存在经记录的偏离；固定版本不再获得上游安全更新——
   缓解面是设备端单机使用、不处理不可信网络输入（TLS 供应商已由 conscrypt 提供 AEAD）。
 - 需要监控的风险：设备换型/ROM 升级、真机出现 TLS 或兼容性事故——任一发生即重启本决策。
 

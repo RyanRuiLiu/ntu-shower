@@ -14,7 +14,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * 水控板 TCP 链路：真实回环连接，服务端按请求回放帧。
  *
  * 覆盖的不只是"能连上"：请求字节、packid 过滤、多帧、坏 CRC、整轮截止时间与
- * 连接失败映射都在这里。板子的真实回包格式已由 [WaterFrameTest] 的抓包向量钉住。
+ * 连接失败映射均在此验证。板卡真实回包格式已由 [WaterFrameTest] 的抓包向量固定校验。
  */
 class WaterBoardClientTest {
 

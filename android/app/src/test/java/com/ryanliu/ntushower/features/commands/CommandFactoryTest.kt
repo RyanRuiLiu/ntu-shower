@@ -14,7 +14,7 @@ import org.junit.Test
  * action → Command 的映射。
  *
  * 这是服务端与设备端之间唯一的一层"协议参数怎么落到命令上"，参数取错
- * 会让命令带着空值执行（例如喷头编号恒为 0），因此逐个字段都钉住。
+ * 会导致命令携带空值执行（例如喷头编号恒为 0），因此逐个字段校验。
  */
 class CommandFactoryTest {
 
@@ -78,7 +78,7 @@ class CommandFactoryTest {
     @Test
     fun `touch keeps zero as a real coordinate`() {
         // 0 是合法坐标。若用 optInt 的默认值来判断"有没有传"，
-        // 原点会被当成"未提供"，点击落到无意义的位置
+        // 原点会被视为"未提供"，点击落到无意义的位置。
         val touch = create(SupportedActions.UI_TOUCH, """{"x":0,"y":0}""") as CommandScheduler.Command.UiTouch
 
         assertEquals(0, touch.x)
@@ -146,7 +146,7 @@ class CommandFactoryTest {
     @Test
     fun `every action has a handler on the device`() {
         // 上一个测试只查「工厂认不认」，而这些走的是绕开工厂的独立路径。
-        // 这里把它们也钉住：任何一个漏掉，设备收到它都会回 proto.unknown_action——
+        // 此处同样逐一校验：任一动作遗漏，设备收到后均会返回 proto.unknown_action——
         // 那说明能力集合（设备对服务端的自我声明）已经和实现脱节了。
         val maintenance = setOf(
             SupportedActions.DEVICE_EXEC,
@@ -175,7 +175,7 @@ class CommandFactoryTest {
         // 不进命令分发；服务端发出即返回，不等答复。
         val bridge = setOf(SupportedActions.BRIDGE_OPEN, SupportedActions.BRIDGE_CLOSE)
         bridge.forEach { action ->
-            assertFalse("$action 不该被当成维护命令", DeviceMaintenance.handles(action))
+            assertFalse("$action 不得被视为维护命令", DeviceMaintenance.handles(action))
             assertNull("$action 不该入队", create(action))
         }
 

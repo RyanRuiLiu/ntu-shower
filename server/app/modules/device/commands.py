@@ -1,20 +1,20 @@
-"""设备命令与配置推送的统一传输通道：排队、下发、审计、Future 回填。
+"""设备命令与配置推送的统一传输通道：排队、下发、审计与 Future 回填。
 
-独立成模块的原因：sessions 的领域入口（分配/结算）、power 的钟面与布防、
-devices 的远程操作共用同一条「下发并等结果」的路径。传输是设备
-I/O，归属设备域；此前放在 sessions 使 devices 的守卫反向依赖 sessions（包级
-循环），下沉后依赖方向单一：业务模块 → 本模块。
+独立为模块的原因：sessions 的领域入口（分配与结算）、power 的钟面与布防、
+devices 的远程操作共用同一"下发并等待结果"路径。传输属于设备 I/O，归属设备域；
+此前位于 sessions 导致 devices 的校验逻辑反向依赖 sessions（包级循环），
+下沉后依赖方向单一：业务模块 → 本模块。
 
-排队语义：设备端把命令分到几条互不阻塞的执行通道（core/actions 的执行通道），
-服务端按同一划分排队——同一通道内每台设备串行，跨通道并行；限流只针对过载，
-不针对串行——串行由通道锁承担。
+排队语义：设备端将命令分配至数条互不阻塞的执行通道（core/actions 的执行通道），
+服务端按同一划分排队：同一通道内每台设备串行，跨通道并行；限流仅针对过载，
+不用于串行，串行由通道锁负责。
 
-时间预算只有一份：等锁与等结果共用同一个截止时刻。排队等待是命令延迟的真实
-组成部分，把它排除在超时之外会让"等了 29 秒锁 + 只剩 1 秒执行"的命令必然超时
-却按满额预算投递。
+时间预算只有一份：等锁与等结果共用同一截止时刻。排队等待属于命令延迟的实际
+组成部分，将其排除在超时之外会导致"等待 29 秒锁后仅余 1 秒执行"的命令必然超时
+却按完整预算投递。
 
-拒绝语义只有两档：预检拒绝（能力集不含、通道排满）在命令未下发时就确定结局，
-登记即收尾；执行期结局（超时、失败、成功）由 [COMMAND_DISPATCH] 统一收尾。
+拒绝语义仅有两档：预检拒绝（能力集不含、通道已满）在命令未下发时即确定结果，
+登记后立即收尾；执行期结果（超时、失败、成功）由 [COMMAND_DISPATCH] 统一收尾。
 """
 
 import asyncio
@@ -49,9 +49,9 @@ class ConfigPushResult(TypedDict, total=False):
 
 
 def _with_message(outcome: CommandOutcome) -> CommandOutcome:
-    """设备没给中文说明时用登记表补齐，保证 terminal_message 可直接显示。
+    """设备未提供中文说明时使用登记表补齐，确保 terminal_message 可直接显示。
 
-    只在为空时补：设备端给的具体说法比登记表的通用说法更有用。
+    仅在为空时补齐：设备端提供的具体说明比登记表的通用说明更具参考价值。
     """
     if outcome["terminal_message"] or not outcome["reason_code"]:
         return outcome
@@ -64,11 +64,11 @@ def _with_message(outcome: CommandOutcome) -> CommandOutcome:
 
 
 def reject_overloaded(outcome: CommandOutcome) -> CommandOutcome:
-    """通道排队满时把拒绝转成领域异常（调用方 HTTP 层转 409）。
+    """通道队列已满时将拒绝结果转换为领域异常（调用方 HTTP 层转换为 409）。
 
-    这不是"设备忙"：同通道的先后命令会排队执行，只有队满才拒。前者说明设备正忙、
-    等一会就好；后者说明积压已多、该换个时间再来。判定只有这一处——要改语义，
-    所有「下发并等结果」的调用方一起改。
+    该状态不同于"设备忙"：同通道的先后命令会排队执行，仅在队列已满时拒绝。前者表示设备正忙、
+    稍后可重试；后者表示积压过多、需稍后再试。判定逻辑仅在此处实现，修改语义时
+    所有"下发并等待结果"的调用方需同步调整。
     """
     if outcome.get("status") == outcomes.REJECTED.value:
         raise ApiProblemError(SERVER_OVERLOADED, f"原因码：{outcome.get('reason_code')}")
@@ -104,7 +104,7 @@ def _set(future: asyncio.Future[JsonObject], value: JsonObject) -> None:
 # command_id → 挂起中的命令结果
 _pending: dict[str, PendingResult] = {}
 
-# 通道排队状态。设备端把命令分到几条互不阻塞的路径（见 core/actions 的执行通道），
+# 通道排队状态。设备端将命令分配至数条互不阻塞的路径（见 core/actions 的执行通道），
 # 服务端按同一划分排队：同一通道内每台设备串行，跨通道并行。
 #: (device_id, channel) → 正在等这条通道的命令数（含正在执行的那条）。
 _channel_waiting: dict[tuple[str, str], int] = {}
@@ -112,25 +112,25 @@ _channel_waiting: dict[tuple[str, str], int] = {}
 #: (device_id, channel) → 串行锁。同通道的命令在这里排队。
 _channel_locks: dict[tuple[str, str], asyncio.Lock] = {}
 
-#: 同通道允许排队的命令数上限。无限增长时后排命令必然已超客户端超时，不如立刻
-#: 告知调用方过载，让它换个时间再试。
+#: 同通道允许排队的命令数上限。队列无限增长时，后续命令必然超过客户端超时，
+#: 应立即告知调用方过载，使其稍后重试。
 #:
 #: 取值依据：喷头最多的设备在同一帧状态迁移中可能产生 8 条分配或结算命令；
-#: 低于它，正常的批量会话操作会被当成过载拒掉。与设备端
-#: SerialCommandQueue.DEFAULT_MAX_PENDING 同值。
+#: 低于该值会导致正常的批量会话操作被视为过载并拒绝。与设备端
+#: SerialCommandQueue.DEFAULT_MAX_PENDING 取值一致。
 CHANNEL_QUEUE_MAX = 8
 
-# device_id → 挂起中的配置确认（一设备同时至多一个待确认推送，后到覆盖先到）
+# device_id → 挂起中的配置确认（每台设备同时至多一个待确认推送，后到覆盖先到）
 _config_pending: dict[str, tuple[PendingResult, int]] = {}
 
 
 def is_device_busy(device_id: str, channel: str) -> bool:
-    """该设备在该通道上是否正在执行命令。仅用于观测与测试；限流靠排队实现。"""
+    """判断该设备在该通道上是否正在执行命令；仅用于观测与测试，限流通过排队实现。"""
     return _channel_waiting.get((device_id, channel), 0) > 0
 
 
 def _lock_for(device_id: str, channel: str) -> asyncio.Lock:
-    """取该设备该通道的串行锁，没有就建一个。"""
+    """获取该设备该通道的串行锁，不存在时创建。"""
     key = (device_id, channel)
     lock = _channel_locks.get(key)
     if lock is None:
@@ -310,7 +310,7 @@ async def _send_and_wait(
     deadline = loop.time() + timeout_s
     try:
         # 等锁计入同一份预算。wait_for 自 3.12 起以 asyncio.timeout 重实现
-        # （Python 官方文档 Changed in version 3.12），取消与超时的边界不再吞取消，
+        # （Python 官方文档 Changed in version 3.12），取消与超时的边界不再忽略取消，
         # 无需手写获取任务管理；取消时锁不会被持有（Lock.acquire 被取消即不入锁）。
         await asyncio.wait_for(_lock_for(device_id, channel).acquire(), timeout=deadline - loop.time())
         try:
@@ -442,10 +442,10 @@ async def _dispatch(
 def audit_data(action: str, data: object) -> dict[str, object] | None:
     """命令结果里进审计的 data：只记不可重现的文本结果。
 
-    device.exec 的输出是不可重现的运维事实，必须留痕，体积由设备端固定的
+    device.exec 的输出是不可重现的运维事实，必须记录，体积由设备端固定的
     输出上限（AgentService.DEVICE_EXEC_MAX_OUTPUT_BYTES）约束；
     媒体（截图、拍照的 base64）与 ui.dump 的 XML 属于数据重型且可重取，不落。
-    分配与结算的参数由 HTTP 审计的请求体留痕，命令审计只记结果。
+    分配与结算的参数由 HTTP 审计的请求体记录，命令审计只记录结果。
     """
     if action != actions.DEVICE_EXEC or not isinstance(data, dict):
         return None

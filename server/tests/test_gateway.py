@@ -114,7 +114,7 @@ def test_unknown_type_gets_error_but_stays_connected(client: TestClient, fresh_d
 
 
 def test_device_pong_updates_clock_skew(client: TestClient, admin_headers: dict[str, str], fresh_db: str) -> None:
-    """设备回 pong 时带上自己的墙上时刻，服务端据此算出钟偏差并落库。
+    """设备返回 pong 时携带本地时钟时刻，服务端据此计算钟偏差并写入数据库。
 
     偏差（符号是「服务端时刻 − 设备时刻」）是把帧里的 `open_time` / `in_time` 平移到
     服务端时间轴的依据——那两个字段是"这次会话从什么时候开始"的唯一线索，而设备钟的
@@ -135,7 +135,7 @@ def test_device_pong_updates_clock_skew(client: TestClient, admin_headers: dict[
         _settle(ws)
         skew_past = _skew(device_id)
         assert skew_past > 100, "设备报的是两分钟前，偏差随之变大"
-        assert skew_past > skew_now, "落库的确实是新算出来的那个"
+        assert skew_past > skew_now, "确认写入数据库的值为新计算结果。"
 
 
 def _settle(ws: WebSocketTestSession) -> None:
@@ -154,7 +154,7 @@ def _settle(ws: WebSocketTestSession) -> None:
 def test_device_pong_without_device_time_keeps_the_previous_skew(
     client: TestClient, admin_headers: dict[str, str], fresh_db: str
 ) -> None:
-    """pong 没带时刻（或带了个坏值）时偏差不动——一次坏观测不该污染已经稳住的值。"""
+    """pong 未携带时刻（或值无效）时偏差不变；单次无效观测不得污染已稳定的偏差值。"""
     device_id = "dev-pong-no-time"
     with device_link.trusted_online(client, device_id, admin_headers) as ws:
         ws.send_text(frames.frame("link.pong", {"device_time": now_rfc3339()}))
@@ -419,7 +419,7 @@ def test_device_initiated_ping_gets_unknown_type(client: TestClient, fresh_db: s
 
 
 def test_trust_flow_and_device_listing(client: TestClient, admin_headers: dict[str, str], fresh_db: str) -> None:
-    """待认领 → 信任 → 上线：信任位热生效并出现在运维档案里。"""
+    """待登记 → 受信 → 上线：受信状态即时生效并出现在运维档案中。"""
     device_id = "test-device-0001"
     with client.websocket_connect("/gateway/device") as ws:
         ws.send_text(frames.hello_frame(device_id))
@@ -621,7 +621,7 @@ def test_unexpected_frame_error_is_logged(
     fresh_db: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """帧处理里的未预期异常必须留痕后重新抛出；断开是常态不按异常处理。"""
+    """帧处理中的未预期异常必须记录后重新抛出；断开连接属于正常情况，不按异常处理。"""
     from app.gateway import routes as gateway_routes
 
     records: list[dict[str, Any]] = []
@@ -666,7 +666,7 @@ def test_anchor_loop_sends_periodic_pings_and_keeps_the_link(
     pong 超时断连），设备端由 OkHttp pingInterval 承担——app 层不再重复判活，
     不回 pong 的连接也保持打开。
     """
-    # 间隔给 0.2 秒：两个完整周期亚秒级跑完，行为与真实间隔无关
+    # 间隔设为 0.2 秒：两个完整周期在亚秒级完成，行为与真实间隔无关。
     monkeypatch.setattr("app.gateway.routes.PING_INTERVAL_S", 0.2)
     device_id = "dev-anchor-loop"
     with client.websocket_connect("/gateway/device") as ws:
@@ -682,7 +682,7 @@ def test_anchor_loop_sends_periodic_pings_and_keeps_the_link(
 
 
 def test_anchor_loop_closes_a_dead_link(monkeypatch: pytest.MonkeyPatch) -> None:
-    """ping 发送失败（TCP 静默丢包后的死连接）：主动关闭让 handler 的 receive_text() 解除阻塞。"""
+    """ping 发送失败（TCP 静默丢包导致的失效连接）：主动关闭使 handler 的 receive_text() 解除阻塞。"""
     from app.gateway import routes as gateway_routes
 
     monkeypatch.setattr(gateway_routes, "PING_INTERVAL_S", 0.01)

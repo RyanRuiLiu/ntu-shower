@@ -4,7 +4,7 @@
 这里只收两条**已经有出处**的不变量，让它们从样本覆盖变成通用断言：
 
 - `derive_state` 对任意输入的满射与报修/停用优先级——出处：`doors/service.py`
-  模块注释（"对任意输入的满射……不存在算不出状态的门读数"、优先级原因）与
+  模块注释（"对任意输入的满射……不存在无法判定状态的门读数"、优先级原因）与
   `docs/architecture.md` 的不变量节；
 - `app/core/clock.py` 的规范化往返与非负时长——出处：模块注释（"统一时间：服务端
   对外输出的时间一律为 UTC RFC 3339 毫秒精度"；"结果恒为非负"）。
@@ -49,7 +49,7 @@ DOORS = st.fixed_dictionaries(
     }
 )
 
-#: 带时区的时刻：naive 时刻 + 整分钟偏移在测试体内合成。不走 st.datetimes(timezones=…)：
+#: 带时区的时刻：naive 时刻 + 整分钟偏移在测试体内合成。不使用 st.datetimes(timezones=…)：
 #  那条路径要对 datetime 边界反复过滤重试，是文档标注的昂贵策略，在 CI 的追踪下会
 #  拖垮单测 5 秒上限（2026-11-10 实测：gw1 被硬杀）。
 AWARE_DATETIMES = st.tuples(st.datetimes(), st.integers(-14 * 60, 14 * 60)).map(
@@ -60,7 +60,7 @@ AWARE_DATETIMES = st.tuples(st.datetimes(), st.integers(-14 * 60, 14 * 60)).map(
 @settings(deadline=None, max_examples=50)
 @given(DOORS)
 def test_derive_state_is_total(door: dict) -> None:
-    """满射：任何一帧都落在七态之内，不存在算不出状态的门读数。"""
+    """满射：任何一帧均落在七态之内，不存在无法判定状态的门读数。"""
     assert derive_state(door) in set(DoorState)
 
 

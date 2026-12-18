@@ -1,4 +1,4 @@
-"""门域：现态、状态流水、会话与出水段。
+"""喷头领域：当前状态、状态流水、会话与出水分段。
 
 读写原语。状态派生、会话判定、盲区推断属于业务逻辑，留在 `modules/door/service`。
 时刻序列化成 RFC 3339，设备标识用业务字符串。
@@ -127,7 +127,7 @@ def upsert_door_live(
     status_raw: int = 0,
     reported_at: datetime,
 ) -> None:
-    """写下这个门的现态。时间字段一律是服务端轴的换算结果。"""
+    """写入该喷头的当前状态。时间字段均为服务端轴上的换算结果。"""
     row = session.scalars(
         select(DoorState).where(DoorState.device_id == device_id, DoorState.door_no == door_no)
     ).one_or_none()
@@ -470,7 +470,7 @@ def list_sessions(session: Session, device_id: str) -> list[DoorSessionView]:
 
 
 def list_events(session: Session, device_id: str, door_no: int | None = None) -> list[dict[str, Any]]:
-    """这台设备（可再按门过滤）的状态迁移流水，按 id 升序。"""
+    """该设备（可按喷头进一步筛选）的状态迁移流水，按 id 升序。"""
     statement = select(DoorStateEvent).where(DoorStateEvent.device_id == device_id)
     if door_no is not None:
         statement = statement.where(DoorStateEvent.door_no == door_no)
@@ -490,8 +490,8 @@ def list_events(session: Session, device_id: str, door_no: int | None = None) ->
 
 
 # ── 窗口读 ──
-# 窗口条件在这里换算成 datetime，出去的行仍经统一视图（时刻是 RFC 3339 文本），
-# 调用方不碰存储形状。
+# 窗口条件在此处转换为 datetime，返回记录仍通过统一视图处理（时刻为 RFC 3339 文本），
+# 调用方不接触存储结构。
 
 
 def _parse_moment(value: str) -> datetime:

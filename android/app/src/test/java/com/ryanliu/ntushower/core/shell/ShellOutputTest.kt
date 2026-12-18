@@ -12,7 +12,7 @@ import org.junit.Test
  */
 class ShellOutputTest {
 
-    /** 与真机同形：时间戳加一段随机码。命令自己的输出不可能撞上它。 */
+    /** 与真机输出结构一致：时间戳加一段随机码。命令自身输出不会与该标记冲突。 */
     private val mark = "__DONE_1234_abcd__"
 
     private fun lines(vararg values: String): Sequence<String> = values.asSequence()
@@ -34,7 +34,7 @@ class ShellOutputTest {
     @Test
     fun `an unparsable exit code becomes unknown`() {
         // 标记行尾不是数字（输出把标记行截断了、或流被污染）：取 UNKNOWN_EXIT_CODE，
-        // 与真实的 0 分得开——调用方读不到退出码只能猜成没成，这条路径是防线
+        // 与真实的 0 区分：调用方无法读取退出码时只能推测结果，该路径为必要保障。
         assertEquals(ShellOutput.UNKNOWN_EXIT_CODE, collect("x", "${mark}junk")?.exitCode)
     }
 
@@ -64,7 +64,7 @@ class ShellOutputTest {
         val source = lines("a", "${mark}0", "b").iterator()
 
         assertEquals("a", ShellOutput.collect(source.asSequence(), mark)?.output)
-        // 标记之后的内容属于下一条命令，不得被本次读取吞掉
+        // 标记之后的内容属于下一条命令，不得被本次读取包含。
         assertEquals("b", source.next())
     }
 

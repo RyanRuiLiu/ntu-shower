@@ -5,7 +5,7 @@ import type { DoorView } from '@/api/types'
 import { useDevicesStore } from './devices'
 
 /**
- * 当前选中设备的喷头现态。在线标志不在门域数据里，取自设备清单的
+ * 当前选中设备的喷头当前状态。在线标志不属于喷头领域数据，取自设备清单的
  * `currentDevice`——同一事实只有一个来源。
  *
  * 面的三态由 `status` 承载：loading（首装中）/ ready / error——空数组本身

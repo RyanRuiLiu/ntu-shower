@@ -8,8 +8,8 @@ import android.util.Log
  * ## 为什么不是一条 shell
  *
  * 设备的 root 通道有三类用途，**打扰预算**各不相同。共用一条常驻 shell 会让它们
- * 互相排队——命令在通道内由 `@Synchronized` 串行，一条 20 秒的远程命令就能让门
- * 状态晚 20 秒上报，而用户正看着那份状态挑喷头。
+ * 互相排队：命令在通道内由 `@Synchronized` 串行执行，一条 20 秒的远程命令会导致门
+ * 状态上报延迟 20 秒，而用户正依据该状态选择喷头。
  *
  * | 通道 | 进程 | 承载 | 判据 |
  * |---|---|---|---|
@@ -41,8 +41,8 @@ object RootShell {
      * 远程命令通道：承载 `device.exec` 下发的任意命令。
      *
      * 与 [control] 分开而不是共用，是因为它的命令内容**不可预期**——一条 `sleep 20`
-     * 挂在控制通道上，界面注入与无障碍守护就得陪着等 20 秒。分开之后，慢命令只影响
-     * 它自己那条通道。
+     * 挂在控制通道上，界面注入与无障碍守护将等待 20 秒。拆分后，慢命令仅影响
+     * 其所属通道。
      *
      * 它的 [ShellChannel.maxOutputBytes] 固定取 `AgentService` 的
      * DEVICE_EXEC_MAX_OUTPUT_BYTES，配置同步时写入。
@@ -52,11 +52,11 @@ object RootShell {
     /**
      * 脱手执行：起一个独立 root 进程，不等结果。
      *
-     * 只用在**必须活过本进程**的场景（`pm install` 会为了替换 APK 杀掉本进程；
+     * 仅用于**必须在当前进程终止后继续存活的场景**（`pm install` 会为了替换 APK 终止本进程；
      * 重启整机与本程序同理）。需要输出的命令走 [command]。
      *
-     * 用 `su 0 sh -c` 把整条脚本交给一个 shell 解析：设备上的 `su` 不支持 `-c` 参数
-     * （`su -c "echo x"` 会把命令当用户名，报 `Unknown id`），所以必须显式给出要跑的
+     * 使用 `su 0 sh -c` 将完整脚本交由单个 shell 解析：设备上的 `su` 不支持 `-c` 参数
+     * （`su -c "echo x"` 会将命令作为用户名，报 `Unknown id`），因此必须显式给出待执行的
      * shell。这条路径在 OTA 安装上反复验证过。
      */
     fun execDetached(command: String): Boolean = try {
@@ -71,7 +71,7 @@ object RootShell {
     /**
      * 排空子进程的输出流。
      *
-     * 必须做：管道缓冲区满会让子进程阻塞在 write 上，脚本就停在那里不动了。
+     * 必须执行：管道缓冲区满会使子进程阻塞于 write，脚本将停止在该调用处。
      * 顺带 `waitFor` 收割进程，避免留下已退出但未回收的僵尸。
      */
     private fun drain(process: Process) {
@@ -90,8 +90,8 @@ object RootShell {
      * 清扫被异常打断的命令留下的 pid 文件（见 [ShellChannel.wrap]：正常路径由包裹
      * 脚本自删，进程被杀、断电那种时刻没人替它收尾）。
      *
-     * 只在服务启动时调：此刻没有任何命令在跑，/data/local/tmp 里属于本程序的 pid
-     * 文件全部是死的。文件归 root 所有，走 control 通道删——这套命名是 shell 通道
+     * 仅在服务启动时调用：此时没有命令正在执行，/data/local/tmp 中属于本程序的 pid
+     * 文件均属于已终止进程。文件归 root 所有，通过 control 通道删除——该命名由 shell 通道
      * 自己的约定，清扫也归它。首次拉起时 control 通道顺带完成 su 授权。
      */
     fun cleanupAbandonedPidFiles() {

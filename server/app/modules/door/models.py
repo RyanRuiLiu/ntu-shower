@@ -1,4 +1,4 @@
-"""门域四张表：现态、状态迁移流水、使用会话与出水段。
+"""喷头领域四张表：当前状态、状态迁移流水、使用会话与出水分段。
 
 四张表都是从设备帧派生的长期历史：帧载荷处理完即弃，库里的派生层是设备陈述的唯一记录。
 """
@@ -16,7 +16,7 @@ from app.db.base import Base, CreatedAtMixin, TimestampMixin, UtcDateTime, enum_
 
 
 class DoorState(TimestampMixin, Base):
-    """每个门一行的现态，写入走 UPSERT。
+    """每个喷头一行的当前状态，写入采用 UPSERT。
 
     表名用 `door_states` 而不是 `door_live`：单数、且 `live` 是过程描述，
     状态表要表达的是「当前状态」这件事本身。
@@ -34,13 +34,13 @@ class DoorState(TimestampMixin, Base):
     acc_no: Mapped[str] = mapped_column(String(32), default="")
     open_time: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
     #: 当前这一段的开阀时刻。等待开阀时为空；**暂停后仍有值**——设备在关阀那一刻清空了
-    #: `inTime`，这一段的开阀时刻改由 `door_segments` 回答。不要拿它判「此刻在不在出水」，
+    #: `inTime`，该段开阀时刻改由 `door_segments` 提供。不得用于判断「当前是否正在出水」，
     #: 那是 `state` 的事。
     in_time: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
     close_time: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
     #: 设备累计的出水秒数。是时长不是时刻；**不单调**——只在关阀时累加、释放时归零。
     bath_time_s: Mapped[int] = mapped_column(Integer, default=0)
-    #: 设备上报的原始状态整数，保留是为了排障时能对照协议。**别拿它判状态**：新增状态时
+    #: 设备上报的原始状态整数，保留用于排障时对照协议。**不得用于判断状态**：新增状态时
     #: 直接判整数会静默走错分支，判定一律用派生出的 `state`。
     status_raw: Mapped[int] = mapped_column(Integer, default=0)
     reported_at: Mapped[datetime] = mapped_column(UtcDateTime)
@@ -54,7 +54,7 @@ class DoorStateEvent(CreatedAtMixin, Base):
 
     __tablename__ = "door_state_events"
     __table_args__ = (
-        # 按门查时间线是主要查询路径
+        # 按喷头查询时间线为主要查询路径
         Index(
             "ix_door_state_events_device_id_door_no_occurred_at",
             "device_id",
@@ -75,7 +75,7 @@ class DoorStateEvent(CreatedAtMixin, Base):
 
 
 class DoorSession(TimestampMixin, Base):
-    """一次占用：人 + 门 + 起止（服务端轴）。"""
+    """一次占用：用户、喷头与起止时间（服务端轴）。"""
 
     __tablename__ = "door_sessions"
     __table_args__ = (
@@ -95,18 +95,18 @@ class DoorSession(TimestampMixin, Base):
     #: 分配时刻（服务端轴）。`assigned_source = observed` 时它是**下界**，真实起点更早。
     assigned_at: Mapped[datetime] = mapped_column(UtcDateTime)
     assigned_source: Mapped[AssignedSource] = mapped_column(enum_column(AssignedSource, "assigned_source"))
-    #: 观测连续性：只描述本项目看没看见，不描述发生过什么；**单向只增不减**——
-    #: 断开一次之后，后面接上的连续观测补不回失去的那一段。
+    #: 观测连续性：仅描述本项目是否完整观测，不描述实际事件；**单向只增不减**：
+    #: 断开一次之后，后续连续观测无法补回丢失的时段。
     observed_span: Mapped[ObservedSpan] = mapped_column(
         enum_column(ObservedSpan, "observed_span"), default=ObservedSpan.CONTINUOUS
     )
-    #: 各段之和，加上在途那截（advance 每帧更新）。与 `device_flow_s` 是两套口径：
-    #: **两者不等就说明中间有段没进表**（丢帧、离线、设备卡住）。
+    #: 各段之和加上进行中时段的当前时长（advance 每帧更新）。与 `device_flow_s` 为两套口径：
+    #: **两者不等表示期间存在未写入数据表的时段**（丢帧、离线或设备阻塞）。
     total_flow_s: Mapped[int] = mapped_column(Integer, default=0)
     #: 设备自己累计的出水秒数（暂停时累加、释放时归零，由 MAX 收敛）。
     device_flow_s: Mapped[int] = mapped_column(Integer, default=0)
     #: 段之和与 `device_flow_s` 是否相等，结束时定稿。**有 derived 段时恒为假**——
-    #: 那段的长度就是从设备那个值推出来的，等式必然成立，拿它自证是循环论证。
+    #: 该段长度由设备值反推得到，等式必然成立，以其作为自证属于循环论证。
     segments_complete: Mapped[bool] = mapped_column(Boolean, default=False)
     ended_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
     last_seen_at: Mapped[datetime] = mapped_column(UtcDateTime)

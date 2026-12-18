@@ -3,7 +3,7 @@
 服务端的 `core/actions.ALL_ACTIONS` 与设备端的 `SupportedActions.ALL` 是同一个
 契约的两侧实现，任何一侧改名而另一侧没跟上，表现为设备回 unknown_action。通过
 解析设备端源码对账，而不是让 Kotlin 导出清单。Kotlin 与 Python 无法共享代码，
-能做到的是各自只有一处定义，再用这个测试把两份钉在一起。
+能做到的是各自仅有一处定义，再由本测试校验两份定义一致。
 """
 
 import re

@@ -65,7 +65,7 @@ def test_device_list_actions_empty_outside_scope(client: TestClient, fresh_db: s
 
 
 def test_device_list_unknown_identity_is_rejected(client: TestClient) -> None:
-    """公开端点带了无效凭据同样 401（invalid-token）：视图按调用方裁剪，先要认识调用方。"""
+    """公开端点携带无效凭据同样返回 401（invalid-token）：视图按调用方裁剪，须先识别调用方。"""
     r = client.get("/api/v1/devices", headers=bearer("not-a-valid-token"))
 
     assert r.status_code == 401
@@ -139,7 +139,7 @@ def test_patch_device_updates_only_provided_fields(
     admin_headers: dict[str, str],
     fresh_db: str,
 ) -> None:
-    """只改传了的字段：改名不应顺手把信任位抹掉；空体是 no-op；响应是完整记录。"""
+    """仅修改传入字段：改名不得同时清除受信状态；空请求体为 no-op；响应为完整记录。"""
     device_link.register_trusted_device(DEVICE_ID)
 
     trusted = client.patch(f"/api/v1/devices/{DEVICE_ID}", headers=admin_headers, json={"trusted": True})
@@ -562,7 +562,7 @@ def test_touch_accepts_zero_coordinates(
     admin_headers: dict[str, str],
     ready: dict[str, Any],
 ) -> None:
-    """0 是合法坐标，不能被当成未提供。"""
+    """0 为合法坐标，不得视为未提供。"""
     r = client.post(f"/api/v1/devices/{DEVICE_ID}/ui-touch", headers=admin_headers, json={"x": 0, "y": 0})
 
     assert r.status_code == 200
@@ -817,7 +817,7 @@ def test_link_history_enforces_the_device_scope(client: TestClient, fresh_db: st
 
 
 def test_empty_device_filter_means_the_fleet(client: TestClient, fresh_db: str, admin_headers: dict[str, str]) -> None:
-    """空串过滤与缺省同义（页面以空串表达"全部设备"）：三个 fleet 端点都不得把它当成过滤器。"""
+    """空串过滤与缺省同义（页面以空串表达"全部设备"）：三个 fleet 端点均不得将其视为过滤器。"""
     from app.db.base import utcnow
     from app.modules.device.models import DeviceLinkEvent
     from app.modules.device.schemas import LINK_ONLINE

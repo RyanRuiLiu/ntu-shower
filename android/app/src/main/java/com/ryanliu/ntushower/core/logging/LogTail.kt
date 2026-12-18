@@ -2,7 +2,7 @@ package com.ryanliu.ntushower.core.logging
 
 import java.io.File
 
-/** 一次日志尾部读取的结果；`present=false` 表示设备上还没有这个文件（例如从未崩溃）。 */
+/** 一次日志尾部读取的结果；`present=false` 表示设备上不存在该文件（例如从未崩溃）。 */
 data class LogTailResult(
     val content: String,
     val lines: Int,
@@ -14,7 +14,7 @@ data class LogTailResult(
 /**
  * 读日志文件尾部：按行取最近 [maxLines] 行，最多回传 [MAX_BYTES] 字节。
  *
- * 不调用系统 `tail`——本 ROM 的 toolbox 没有它；文件本身有 256KB 上限，整份读进内存
+ * 不调用系统 `tail`——本 ROM 的 toolbox 不提供该命令；文件本身有 256KB 上限，完整读入内存
  * 再按行截取足够。字节切点向前找换行，避免把一个汉字或一条 JSON 从中间劈开。
  */
 object LogTail {

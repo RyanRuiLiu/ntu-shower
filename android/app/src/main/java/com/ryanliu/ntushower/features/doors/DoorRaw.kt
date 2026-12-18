@@ -42,8 +42,8 @@ data class DoorRaw(
      *
      * 依据是 `ntu-bathapp-reverse/notes/2026-06-21-doorlist-schema.md`：浴室 App 在**洗浴期间根本不写库**
      * （`DoorStatusConfirmThread` 每秒轮询，但只在四个超时条件之一满足时才落 SQL）。
-     * `bathTime` 仅在用户关阀暂停那一刻写一次，在释放喷头时归零。所以这条**不是**
-     * "省掉每秒的流量"——那种流量本来就不存在——只是让指纹只包含真正决定状态的那几项。
+     * `bathTime` 仅在用户关阀暂停时写入一次，释放喷头时归零。因此该项**并非**
+     * "节省每秒的流量"（该流量本身不存在），而是使指纹仅包含决定状态的字段。
      *
      * 用 `data class` 的 `hashCode` 直接比对整行行不通，这也是为什么这里要显式列出参与
      * 比对的字段，而不是写 `this`。
@@ -54,7 +54,7 @@ data class DoorRaw(
      * 这个喷头是否有人占用。
      *
      * 与 `server/app/modules/door/service.py` 的七态判据一致：维修中（1）与已禁用（3）
-     * 先排除；其余看 `cardno` 或 `accno`。`certno` 是占用者标识，不参与“有没有人”。
+     * 先排除；其余依据 `cardno` 或 `accno` 判断。`certno` 为占用者标识，不参与"是否有人"的判定。
      */
     fun isOccupied(): Boolean = status != STATUS_REPAIR &&
         status != STATUS_DISABLED &&

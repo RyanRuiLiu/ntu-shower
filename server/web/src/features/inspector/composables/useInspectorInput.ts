@@ -127,7 +127,7 @@ export function useInspectorInput(
     try {
       const result = await api.reboot(devices.deviceId)
       toast.show(outcomeText(result), result.status === 'ok' ? 'success' : 'error')
-      // 设备马上要重启，紧接着重取画面只会白等一轮超时
+      // 设备即将重启，紧接着重新获取画面只会产生一轮无意义等待超时
     } catch (error) {
       toast.showError(error)
     } finally {

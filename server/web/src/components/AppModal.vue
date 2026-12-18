@@ -32,7 +32,7 @@ watch(
   },
 )
 
-/** 先关原生 dialog 再回送结果：resolve 置空 state 后 watch 也兜底关一次。 */
+/** 先关闭原生 dialog 再回传结果：resolve 将 state 置空后，watch 还会再关闭一次。 */
 function finish(value: string | boolean | null) {
   box.value?.close()
   resolveModal(value)

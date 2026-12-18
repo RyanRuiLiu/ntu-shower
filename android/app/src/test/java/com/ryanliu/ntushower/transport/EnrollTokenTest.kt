@@ -5,12 +5,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 自注册 claim 令牌的形状钉子（构建期注入，BuildConfig 是它在 APK 里的最终形态）。
+ * 自注册 claim 令牌格式校验（构建期注入，BuildConfig 是其在 APK 中的最终形态）。
  *
  * 只允许两种取值：**空**（注册通道干净关闭，fail closed）或 **≥32 位 URL-safe
  * 随机串**（服务端 core.tokens 同形）。历史事故：gradle.properties 里曾放占位
  * 中文文本——APK 烧进一个必然被服务端拒绝的废串，设备凭据丢失时自注册必然失败
- * 且两侧都难对账。这道钉子让占位文本在构建测试阶段就红，而不是在设备现场。
+ * 且两侧难以核对。该约束使占位文本在构建测试阶段立即失败，而非延后至设备现场。
  */
 class EnrollTokenTest {
 

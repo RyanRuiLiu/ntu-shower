@@ -108,7 +108,7 @@ ssh root@ryanliu.cn 'journalctl CONTAINER_NAME=ntu-shower-ntu-shower-1 -n 20 --n
 ### 表结构变更（单基线）
 
 表结构的唯一事实来源是 `server/migrations/versions/` 的基线迁移，不是模型定义本身。
-模型改了而迁移没改，`tests/test_migrations.py` 当场红（`alembic check` 检测模型与迁移库的差异）。
+模型修改而迁移未更新时，`tests/test_migrations.py` 会立即失败（`alembic check` 检测模型与迁移库的差异）。
 
 开发侧流程：
 
@@ -125,7 +125,7 @@ alembic upgrade head && alembic check
 - **涉及既有数据的变更**：写一次性脚本，先在备份副本上演练
   （`DATABASE_URL=sqlite:///<副本>` 后 `alembic upgrade head`），起一次应用冒烟并核对关键读数；
   生产由 `migrate` 服务执行 `upgrade head`。
-- **历史重算**：原始帧不落库，派生层是唯一记录——规则口径变更无法对既有历史重算
+- **历史重算**：原始帧不写入数据库，派生层为唯一记录；规则口径变更后无法对既有历史重算
   （ADR-0003 后记）。更早的历史在备份的旧系统原始库里；v1→v2 切换期的重放与
   核对工具已随旧持久化层一并移除（git 历史可查）。
 - **验证记录**：2026-11-09 实测空库 `alembic upgrade head` 建出全部表、`alembic check` 无差异；
@@ -236,7 +236,7 @@ ssh root@ryanliu.cn 'journalctl CONTAINER_NAME=ntu-shower-ntu-shower-1 -n 40 --n
 
 ### 设备能力集（capabilities）
 
-规则（设备怎么声明、服务端怎么比对、空数组为什么放行）见 `docs/adr/`「协议与契约」。
+规则（设备声明方式、服务端比对方式与空数组放行依据）见 `docs/adr/`「协议与契约」。
 **排查**：若某命令被拒且 `reason_code=device.unsupported_action`，首先检查设备声明中是否存在该项：
 
 ```bash

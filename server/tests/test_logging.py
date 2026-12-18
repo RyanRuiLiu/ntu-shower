@@ -1,7 +1,7 @@
 """stdout JSON 日志的形状：OTel 官方键名、标量属性约束、装配幂等。
 
 其余测试大多把 log_event 换成探针，真实 formatter 从未被执行——这里直接驱动
-formatter 与装配函数，钉住键名形状：日志收集与排障检索都吃这份契约。
+formatter 与装配函数，固定校验键名结构：日志收集与排障检索均依赖该契约。
 """
 
 import json

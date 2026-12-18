@@ -17,7 +17,7 @@ import java.util.UUID
 
 /**
  * 帧发件箱：本地 SQLite 按序保存未确认帧，收到 door.snapshot_ack 才删除；
- * 未确认的按序重发（断网不丢数据，恢复后续传）。
+ * 未确认的帧按顺序重发（断网不丢数据，恢复后续传）。
  *
  * 去重：逐扇喷头取 [DoorRaw.fingerprint] 再比对，内容未变化不上报。
  *
@@ -49,11 +49,11 @@ class DoorSnapshotSender(context: Context) {
      * 采集并入队；有变化才会入队，入队后立即尝试发送。
      *
      * [source] 由调用方如实标注这一帧为什么产生，服务端据此区分"事件"与"全貌"：
-     * - `db_watch`——浴室 App 写库触发，状态真的变了；
+     * - `db_watch`——浴室 App 写入数据库时触发，状态实际发生变化；
      * - `startup`——重连或开机后推的一遍全貌，与状态是否变化无关（见 [forgetLastState]）。
      *
-     * 注意：喷头状态无变化时本方法直接返回（去重），因此**不能**把它当作重传入口——
-     * 断网期间积压的帧与喷头状态是否变化无关，重连时必须直接调 [flush]。
+     * 注意：喷头状态无变化时本方法直接返回（去重），因此**不得**将其作为重传入口；
+     * 断网期间积压的帧与喷头状态是否变化无关，重连时必须直接调用 [flush]。
      *
      * 读库返回空也照常入队：设备端的职责是如实送达"库现在是什么"，而"读到空"本身
      * 就是一条事实（这台设备的 t_doorlist 恒有它的全部喷头行），由服务端判断它意味着
@@ -63,9 +63,9 @@ class DoorSnapshotSender(context: Context) {
     fun captureAndEnqueue(gateway: GatewayClient, source: String) {
         // 两个读数在同一瞬间取，它们分工不同：
         // - capturedAt 是这一帧的**权威时刻**，由单调钟加服务端锚点算出，拨钟影响不到它；
-        // - deviceClock 是设备墙钟**此刻的读数**，服务端拿它与 capturedAt 相减得到偏差，
+        // - deviceClock 为设备墙钟**当前读数**，服务端将其与 capturedAt 相减得到偏差，
         //   再用那个偏差把库里的设备轴时刻平移过来。
-        // 差一个调用栈的延迟就会让偏差估计带上那个延迟，而这里的精度单位是毫秒。
+        // 增加一个调用栈的延迟会使偏差估计包含该延迟，而此处精度单位为毫秒。
         //
         // 时刻取在读库之前：采到的内容是那条 SELECT 建立读视图那一刻的数据库，读完
         // 再取会把读的耗时算进去（真机实测几百毫秒），而这是个恒定偏晚的系统偏差。
@@ -151,11 +151,11 @@ class DoorSnapshotSender(context: Context) {
     /**
      * 按序发送最旧的一条未确认帧（等待 ack 后再发下一条）。幂等，可随时调用。
      *
-     * 遇到解析不出 JSON 的坏行**当场删掉再取下一条**，而不是把异常抛出去。坏行永远排在
-     * 最前面（按 id 升序取最旧），每次 flush 都在同一行上失败，后面所有帧全被它堵住
+     * 遇到无法解析 JSON 的损坏行**立即删除后读取下一条**，不抛出异常。损坏行始终位于
+     * 最前面（按 id 升序取最旧），每次 flush 都在同一行上失败，后续所有帧均被阻塞
      * ——这台设备的喷头状态上报就此彻底停止，而日志里只有一串 JSON 异常，读不出"上报停了"。
      *
-     * 存储损坏才会产生坏行（单条 INSERT 是原子的），概率低，但一旦出现不会自愈。
+     * 存储损坏才会产生损坏行（单条 INSERT 是原子的），概率低，但一旦出现不会自愈。
      */
     fun flush(gateway: GatewayClient) {
         while (true) {
@@ -195,7 +195,7 @@ class DoorSnapshotSender(context: Context) {
         private const val OUTBOX_MAX_ROWS = 100_000L
         private const val TAG = "DoorSnapshotSender"
 
-        /** 采集来源：浴室 App 写库触发，状态真的变了。 */
+        /** 采集来源：浴室 App 写入数据库时触发，状态实际发生变化。 */
         const val SOURCE_DB_WATCH = "db_watch"
 
         /** 采集来源：重连或开机后推的一遍全貌，与状态是否变化无关。 */

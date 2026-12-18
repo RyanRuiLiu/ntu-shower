@@ -2,7 +2,7 @@
 
 明文凭据只在这一层生成、只在签发瞬间返回一次，库里永远是 SHA-256 摘要。解析
 （resolve_key）按摘要查库；禁用用户与已吊销密钥即时失效——判定不缓存，与守卫
-「每请求查库」的约定一致（OWASP：撤销必须当场生效）。
+「每请求查库」的约定一致（OWASP：撤销必须立即生效）。
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from app.db.base import utcnow
 from app.modules.auth.models import ApiKey, User
 
 #: 密钥前缀：完整密钥 = 前缀 + 43 字符 URL-safe 随机串。GitHub 官方的
-#: github_pat_ 与 GitLab 的 glpat_ 同型——任何场景下看一眼就知道这把钥属于
+#: github_pat_ 与 GitLab 的 glpat_ 同型——任何场景下均可直接识别该密钥所属平台
 #: 哪个系统，日志与代码检索时不会误伤。
 KEY_PREFIX = "ntushower_"
 

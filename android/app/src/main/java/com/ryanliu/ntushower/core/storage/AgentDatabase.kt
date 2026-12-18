@@ -13,11 +13,11 @@ import com.ryanliu.ntushower.core.config.AppConfig
  *
  * 位置与命名见 [com.ryanliu.ntushower.core.config.AppConfig] 的库常量。
  *
- * 入口收在这里的理由是**建表只发生一次**。两张表分属 doors 与 config 两个模块，各自
- * `openOrCreateDatabase` 会让"库里有哪些表"散成几处，加一张表要记得改几个地方。
+ * 统一入口的原因在于**建表仅执行一次**。两张表分属 doors 与 config 两个模块，各自调用
+ * `openOrCreateDatabase` 会使数据表结构分散在多个位置，新增表时需要修改多处。
  *
- * 连接在进程内复用、不主动关闭：服务被重建时进程往往还活着，关掉它会让下一次使用需要重开，
- * 而重开期间的写入会落到哪儿并不确定。进程结束时由系统回收。
+ * 连接在进程内复用且不主动关闭：服务重建时进程通常仍在运行，关闭连接会使下一次使用需重新打开，
+ * 且重新打开期间的写入目标不确定。进程结束时由系统回收。
  */
 object AgentDatabase {
 

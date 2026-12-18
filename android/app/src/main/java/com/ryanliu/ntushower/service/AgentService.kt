@@ -46,7 +46,7 @@ import java.util.concurrent.TimeUnit
  * 设备主服务：无界面、后台常驻（START_STICKY）。
  *
  * 生命周期：开机拉起（本设备 = 无障碍重绑锚点；标准 ROM = BootReceiver）/
- * 覆盖安装自启（MY_PACKAGE_REPLACED）/ 看门狗定时拉活 / 崩溃自愈（NtuShowerApplication）。
+ * 覆盖安装自启（MY_PACKAGE_REPLACED）/ 看门狗定时启动 / 崩溃自愈（NtuShowerApplication）。
  * 多路径并发拉起经 onStartCommand 一次性初始化守卫收敛，无冲突。
  * 职责：网关长连接 + doors 采集 + 命令调度；后续功能在 features/ 中扩展并在此注册。
  */
@@ -76,7 +76,7 @@ class AgentService : Service() {
      *
      * 与 [maintenanceExecutor] 分开，理由见 [DeviceMaintenance.isTerminating]：这两个动作的作用
      * 就是终止本进程，排在别的维护命令后面没有意义。真机上出过——一串 `device.exec` 各自等满
-     * 25 秒，随后发的重启排在其后，服务端看到的仍是超时，而那一次重启其实一次都没执行。
+     * 25 秒，随后发出的重启排在其后，服务端看到的仍为超时，而该次重启实际从未执行。
      */
     private val terminatingExecutor = Executors.newSingleThreadExecutor()
     private var otaCheckFuture: ScheduledFuture<*>? = null
@@ -114,7 +114,7 @@ class AgentService : Service() {
             return START_NOT_STICKY
         }
         // 每次拉起都核对无障碍链路：看门狗周期（WATCHDOG_INTERVAL_S）就是
-        // 巡检周期。总开关被系统置 0 时本服务会失去无障碍这个自举锚点，看门狗的拉起
+        // 巡检周期。总开关被系统置 0 时本服务会失去无障碍这一自启动依赖点，看门狗的启动
         // 是它仅剩的恢复机会——只在首次初始化时核对，这种情况下一次都不会执行。
         worker.execute {
             A11yGuard.ensureAvailable(deviceLog)
@@ -124,15 +124,15 @@ class AgentService : Service() {
             }
         }
 
-        // 清掉上一世残留的命令 pid 文件。正常路径由 shell 包裹脚本自己删（见
-        // ShellChannel.wrap），只有命令被异常打断（进程被杀、断电）才会留下——
-        // 那种时刻没有任何人能替它收尾。启动时清扫是安全的：此刻没有任何命令在跑，
-        // /data/local/tmp 里属于本程序的 pid 文件全部是死的。文件归 root 所有，
+        // 清除上一进程残留的命令 pid 文件。正常路径由 shell 包装脚本自行删除（见
+        // ShellChannel.wrap），仅在命令被异常中断（进程终止、断电）时残留；
+        // 该时刻无其他执行者完成收尾。启动时清理是安全的：此时无命令正在执行，
+        // /data/local/tmp 中属于本程序的 pid 文件均对应已终止进程。文件归 root 所有，
         // 走 root 通道删；不影响任何别的程序的同名空间。
         worker.execute { RootShell.cleanupAbandonedPidFiles() }
 
         if (!::client.isInitialized) {
-            // 浴室 App 数据库攒到阈值就归档（见 BathDbArchiver）：开机是唯一确定没有
+            // 浴室 App 数据库累计达到阈值即归档（见 BathDbArchiver）：开机是唯一确定没有
             // 会话进行的窗口，每晚断电重启给了它一天一次的机会
             worker.execute { BathDbArchiver.runIfNeeded() }
 
@@ -177,8 +177,8 @@ class AgentService : Service() {
             this@AgentService.trusted = trusted
             deviceLog.gateway(connected = true, detail = "trusted=$trusted")
             Log.i(TAG, "gateway connected, trusted=$trusted")
-            // hello_ack 里的配置已经由 GatewayClient 写进 RuntimeConfig，这里做两件事：
-            // 落到依赖配置的组件上，以及存一份供下次启动直接用。
+            // hello_ack 中的配置已由 GatewayClient 写入 RuntimeConfig，此处执行两件事：
+            // 分发至依赖配置的组件，并保存一份供下次启动使用。
             worker.execute { ConfigCache.save(this@AgentService, config) }
             syncConfigDependents()
             if (trusted) {
@@ -191,8 +191,8 @@ class AgentService : Service() {
                     // 而设备侧状态可能一直没变。先忘掉指纹，这次采集才会无条件入队，
                     // 把那批门重新推一遍；只补发积压是不够的，那时发件箱多半是空的。
                     //
-                    // 标 startup：它是"当前全貌"，不是一次状态迁移，服务端据此只刷新
-                    // 现态，不把它派生成事件与会话——网络抖动引起的重连不会污染统计。
+                    // 标记 startup：它是"当前全貌"而非一次状态迁移，服务端据此仅刷新
+                    // 当前状态，不将其派生为事件与会话——网络抖动引起的重连不会污染统计。
                     //
                     // 积压的重发不在这里单独触发：captureAndEnqueue 末尾发的是发件箱里
                     // 最旧的一条，积压在前、这次采集在后，顺序天然是对的。
@@ -222,15 +222,15 @@ class AgentService : Service() {
 
                 MessageTypes.CONFIG_UPDATE -> applyConfig(envelope)
 
-                // 调试桥也要离开主线程：openAdbBridge 里的 setprop / stop adbd / start adbd
-                // 是同步 shell 调用，closeAdbBridge 的关闭回调里还藏着一条——两条都会把
-                // 主线程压住，连带排队心跳与无障碍事件。它们与 device.exec 共用执行器。
+                // 调试桥同样须离开主线程：openAdbBridge 中的 setprop、stop adbd、start adbd
+                // 为同步 shell 调用，closeAdbBridge 的关闭回调中另有一条，两次调用都会阻塞
+                // 主线程，连带阻塞心跳与无障碍事件排队。这两类调用与 device.exec 共用执行器。
                 //
                 // 与 app.restart/device.reboot 不再互斥（那两个走 terminatingExecutor）：
                 // 重启会打断正在进行的调试桥字节流，而重启的用途本就是"设备已经不通了"，
                 // 那时打断一条调试桥不是代价。
                 MessageTypes.BRIDGE_OPEN -> maintenanceExecutor.execute {
-                    // 这两条不产生命令结果（服务端发出即返回，不等答复），但崩了必须留痕：
+                    // 这两条不产生命令结果（服务端发出即返回，不等待答复），但发生异常必须记录：
                     // 静默失败会让服务端一直等一个永远连不上来的设备，而日志里什么都没有
                     try {
                         openAdbBridge(envelope)
@@ -276,13 +276,13 @@ class AgentService : Service() {
         //
         // 维护类必须挪出主线程：[dispatchCommand] 由 GatewayClient 投递到 main looper
         // （`handler.post { callback.onMessage(env) }`），而 execShell 会一直阻塞到命令
-        // 结束。那段时间里心跳、看门狗广播、无障碍事件全部排队，设备在服务端看来像
-        // 掉线——一条 `sleep 20` 的远程命令就能造成这个效果。
+        // 结束。该时间段内心跳、看门狗广播与无障碍事件均排队，设备在服务端表现为
+        // 离线；一条 `sleep 20` 的远程命令即可产生该效果。
         // 过期判定交给调度器，用**相对时长**而不是绝对时刻。
         //
-        // 设备没有 NTP，与服务器的墙上时钟可能差几分钟；拿本机时钟去比一个对端给出的
-        // 时刻，会让"设备时钟走得快"这一件事把所有命令都判成已过期——而那与命令本身还
-        // 值不值得执行毫无关系。这里把"还能等多久"换算成本机单调时钟上的一个点传下去，
+        // 设备没有 NTP，与服务器墙上时钟可能相差数分钟；使用本机时钟比较对端提供的
+        // 时刻，会将"设备时钟较快"误判为所有命令均已过期，而该偏差与命令是否仍
+        // 值得执行无关。此处将剩余等待时间换算为本机单调时钟上的时间点传入，
         // 由调度器在真正开始执行前判：排队等待正是这条限制要管的场景。
         //
         // 用 rejected 而不是 failed：被拒的命令**没有产生任何副作用**，服务端据此可以
@@ -311,7 +311,7 @@ class AgentService : Service() {
      * 服务端不定任何时刻。读不到（App 从未启动）不发：服务端按"计划未知"处理。
      *
      * **只在连接建立时读**（含重连与服务重启后的首次连接）：平台计划一天至多变一次，
-     * 不跟着 60 秒看门狗 tick 轮询——那个 tick 只做幂等拉起，读一份几乎不变的文件
+     * 不随 60 秒看门狗周期轮询——该周期仅执行幂等启动，读取一份几乎不变的文件
      * 每天 1440 次没有收益。计划若在连接存续期间变更，下一次重连或次日开机即刷新。
      */
     private fun reportFactsIfChanged() {
@@ -331,9 +331,9 @@ class AgentService : Service() {
     /**
      * 把 [RuntimeConfig] 的当前值同步到依赖配置的组件上。
      *
-     * 三个入口都要调：启动时（此刻是登记表的默认值）、[onConnected]（hello_ack 带来的首份
-     * 配置）、[applyConfig]（后续变更）。漏掉中间那个，服务端配置过的值就要等它碰巧再推一次
-     * 变更才生效——而它可能整轮运行都不推。
+     * 三个入口均须调用：启动时（此时为登记表默认值）、[onConnected]（hello_ack 携带的首份
+     * 配置）与 [applyConfig]（后续变更）。遗漏 [onConnected] 会导致服务端配置的值需等待下一次推送
+     * 才能生效，而该推送可能整轮运行均不会发生。
      */
     private fun syncConfigDependents() {
         // 输出上限要在命令下发之前同步到通道上，之后设就晚了：读超了的部分已经在内存里
@@ -345,13 +345,13 @@ class AgentService : Service() {
         val config = envelope.payload.optJSONObject("config") ?: JSONObject()
         val revision = envelope.payload.optInt("revision", 0)
         // 修订号单调守卫（AWS Shadow version 同型）：乱序的旧配置直接回执不应用——
-        // 跨连接无序（新连接 hello_ack 与在途 push 竞争）时，后到的旧值会把新值抹掉
+        // 跨连接无序（新连接 hello_ack 与在途 push 竞争）时，后到的旧值会覆盖新值
         if (revision <= configRevision && revision > 0) {
             client.send(MessageTypes.CONFIG_UPDATE_ACK, JSONObject().put("revision", revision), replyTo = envelope.id)
             deviceLog.lifecycle("config.stale", "revision=$revision 已应用 $configRevision，回执不应用")
             return
         }
-        // 配置统一入口：全部键回写 RuntimeConfig，随后刷新依赖配置的组件并存一份给下次启动
+        // 配置统一入口：全部键回写 RuntimeConfig，随后刷新依赖配置的组件并保存一份供下次启动使用
         RuntimeConfig.apply(config)
         worker.execute { ConfigCache.save(this, config) }
         configRevision = revision
@@ -432,11 +432,11 @@ class AgentService : Service() {
     /**
      * ADB 桥接：root 开启 adbd TCP 后经 443 网关透传真实 adb 字节流。
      *
-     * 守卫看的是"有没有实例"而不是"实例就绪没有"。只看 `ready` 的话，服务端在第一条
-     * 还没连上时再发一条（adbd 拉起有重试窗口、WSS 握手也在其后）就会新建第二个实例：
-     * 那一次 `stop adbd; start adbd` 会打断第一个刚建立的字节流，字段被覆盖后第一个实例
+     * 校验条件为"是否存在实例"而非"实例是否就绪"。若仅检查 `ready`，服务端在第一条命令
+     * 尚未连接时再次下发命令（adbd 启动存在重试窗口，WSS 握手在其后），会创建第二个实例：
+     * 该次 `stop adbd; start adbd` 会中断第一个刚建立的字节流，字段被覆盖后第一个实例
      * 永远没人 close（线程与 socket 泄漏），而它的关闭回调仍会执行 `adbBridge = null`
-     * 与关 adbd——把新会话一起抹掉。现象是远程 adb 反复掉线，之后再也关不掉桥。
+     * 与关闭 adbd——同时清除新会话。现象是远程 adb 反复掉线，之后无法再关闭桥接。
      */
     private fun openAdbBridge(envelope: Envelope) {
         val existing = adbBridge
@@ -483,7 +483,7 @@ class AgentService : Service() {
             worker.execute {
                 // 喷头状态变化是客观事实，无论是否已连接都要采集入队。发件箱是本地
                 // SQLite 持久化：未连接时 flush 的 send 会失败而自然留队，重连后
-                // onConnected 里的 flush 按序补传——断网不丢数据。此前的实现把
+                // onConnected 中的 flush 按序补传，断网不丢数据。此前的实现将
                 // "记录"错误地绑在 `trusted` 上，断网期间的变化在入队前就被丢弃，
                 // 恢复后 seq 看似连续实则缺了整段（2026-11-03 TLS 故障暴露）。
                 sender.captureAndEnqueue(client, DoorSnapshotSender.SOURCE_DB_WATCH)
@@ -516,7 +516,7 @@ class AgentService : Service() {
     }
 
     /**
-     * 看门狗：按固定间隔拉活服务（对存活服务为幂等 onStartCommand）。收到 tick 后由
+     * 看门狗：按固定间隔启动服务（对已运行服务为幂等 onStartCommand）。收到 tick 后由
      * onStartCommand 重排下一次——逐次排精确闹钟而不是 [AlarmManager.setRepeating]：
      * 后者受系统闹钟批处理影响会有分钟级漂移且不可纠正，逐次排是官方推荐的连续告警
      * 形态，漂移不累积。
@@ -524,7 +524,7 @@ class AgentService : Service() {
      * 走 [AlarmManager.setExact]（ELAPSED_REALTIME_WAKEUP）：间隔的语义是"距上次
      * tick 过了这么久"，而不是"到了某个墙上时刻"。目标设备没有 NTP，系统时间会被
      * 运维改动、掉电重启后也会跳变——用 RTC 的话，时钟被往回调只会让 tick 静默
-     * 推迟，自恢复链路整体延后，而日志里什么都看不出来。
+     * 推迟，自恢复链路整体延后，而日志中无任何可见异常。
      * `setExactAndAllowWhileIdle` 要 API 23，本设备是 19——`setExact` 是 19 上
      * 可用的精确形式。
      */

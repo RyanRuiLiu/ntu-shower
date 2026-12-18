@@ -19,12 +19,12 @@ export type HoldStatus = components['schemas']['HoldStatus']
 export type ResumeOutcome = components['schemas']['ResumeOutcome']
 export type ScheduledAction = components['schemas']['ScheduledAction']
 
-/** 界面检视：按键与注入通道取请求模型的闭集，不手抄。 */
+/** 界面检视：按键与注入通道取自请求模型的闭集，前端不重复定义。 */
 export type UiKey = components['schemas']['DeviceUiKeyRequest']['key']
 export type UiInputChannel = components['schemas']['DeviceUiTextRequest']['channel']
 export type UiTouchRequest = components['schemas']['DeviceUiTouchRequest']
 
-/** 配置：控件形态、归属与读模型全部取自登记表下发，前端不另抄键表。 */
+/** 配置：控件形态、归属与读模型均由服务端登记表定义，前端不另行定义键表。 */
 export type ConfigSpecCatalog = components['schemas']['ConfigSpecCatalog']
 export type ConfigSpecView = components['schemas']['ConfigSpecView']
 export type ConfigValue = number | boolean | string | { [key: string]: string }
@@ -33,7 +33,7 @@ export type GlobalConfigUpdateResult = components['schemas']['GlobalConfigUpdate
 export type DeviceConfigView = components['schemas']['DeviceConfigView']
 export type DeviceConfigUpdateResult = components['schemas']['DeviceConfigUpdateResult']
 
-/** 用户与密钥：权限字典与读模型取自服务端，前端不另抄权限表。 */
+/** 用户与密钥：权限字典与读模型由服务端定义，前端不另行定义权限表。 */
 export type ScopeOption = components['schemas']['ScopeOption']
 export type UserCatalogView = components['schemas']['UserCatalogView']
 export type UserView = components['schemas']['UserView']

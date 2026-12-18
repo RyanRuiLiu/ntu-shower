@@ -36,8 +36,8 @@ internal interface WaterBoard {
  * ## packid
  *
  * 原 App 的 packid 是 `[0, 0, n/255, n & 0xFF]`；这里用进程内递增的单字节序号
- * 1..254（见 [WaterFrame.build]），回包按同一个 16 位值选，不把"第一帧"当成
- * 自己的。只有 254 个值，但每次动作都是一条短连接、按序执行，够用。
+ * 1..254（见 [WaterFrame.build]），响应按同一 16 位值匹配，不将"第一帧"视为
+ * 本请求的响应。仅 254 个值，但每次操作均为短连接并按序执行，数量足够。
  *
  * ## 状态位
  *
@@ -110,8 +110,8 @@ class WaterBoardClient(private val connectTimeoutMs: Int = 2_000, private val re
     /**
      * 在整轮截止时间内读回包；读到匹配的帧立即返回，超时/连接被对端关闭返回 null。
      *
-     * SO_TIMEOUT 只约束单次 read；板子会持续广播浴室 App 的轮询帧，若只靠它，
-     * 每秒一帧就能让循环永远不超时。这里用截止时间约束**整轮**等待。
+     * SO_TIMEOUT 仅约束单次 read；板卡会持续广播浴室 App 的轮询帧，若仅依赖该设置，
+     * 每秒一帧即可使循环永不超时。此处使用截止时间约束**整轮**等待。
      */
     private fun awaitResponse(socket: Socket, packId: Int, expectedKind: WaterFrame.Kind): WaterFrame.Response? {
         val buffer = ByteArray(1024)
@@ -134,7 +134,7 @@ class WaterBoardClient(private val connectTimeoutMs: Int = 2_000, private val re
     private fun fail(reasonCode: String, message: String): Nothing = throw WaterBoardException(reasonCode, message)
 
     // API 19 没有 AtomicInteger.getAndUpdate（API 24 才有）；用 get + CAS 实现同样的
-    // “取旧值、写入 1..254 的下一个值”，并保持并发下不丢序号。
+    // “读取旧值、写入 1..254 的下一个值”，并在并发下保证序号不丢失。
     private fun nextPackId(): Int {
         while (true) {
             val current = PACK_ID.get()

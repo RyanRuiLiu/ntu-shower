@@ -12,13 +12,13 @@ import org.json.JSONObject
  *
  * ## 它是什么，不是什么
  *
- * 服务端仍是唯一权威，这份副本只用来**缩短启动时的空窗**：设备重启后要过 DNS、TLS 与首帧
- * 往返才拿得到配置，中间那几秒（网络不通时则是一直）本该用上次的值，而不是回落到编译进
- * APK 的默认值。`hello_ack` 与 `config.update` 到达时都会把整份覆盖回来。
+ * 服务端仍为唯一权威来源，该副本仅用于**缩短启动阶段的配置空窗**：设备重启后需经过 DNS、TLS 与首帧
+ * 往返才能获取配置，期间数秒（网络不可用时持续更久）应使用上次的值，而非回退至编译进
+ * APK 的默认值。`hello_ack` 与 `config.update` 到达时均以完整配置覆盖。
  *
  * ## 存的形态
  *
- * 整份 JSON 存一行，不拆成键值对：[RuntimeConfig.apply] 正好接收一个 `JSONObject`，存整份
+ * 完整 JSON 存为一行，不拆分为键值对：[RuntimeConfig.apply] 正好接收一个 `JSONObject`，因此整体保存
  * 就是零转换；拆开则要再写一遍拼装，而那份拼装会成为第三个可能与 `spec.py` 漂移的地方。
  *
  * ## 失败都不外抛
@@ -40,11 +40,11 @@ object ConfigCache {
             "1",
         ).use { cursor -> if (cursor.moveToFirst()) JSONObject(cursor.getString(0)) else null }
     } catch (_: Exception) {
-        // 见类注释：读不出来就用默认值
+        // 见类文档：读取失败时使用默认值。
         null
     }
 
-    /** 存下服务端刚下发的整份配置。 */
+    /** 保存服务端最新下发的完整配置。 */
     fun save(context: Context, config: JSONObject) {
         try {
             val values = ContentValues().apply {

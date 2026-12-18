@@ -1,9 +1,9 @@
 /**
  * HTTP 客户端：全站唯一的出网口。
  *
- * - 凭据走同源会话 Cookie（HttpOnly，浏览器自动携带）；
- * - 服务端错误一律 RFC 9457 问题详情，这里解包成带 `status` 的 `ApiError`，
- *   `message` 已是可直接展示的中文（detail 优先，title 兜底）；
+ * - 凭据使用同源会话 Cookie（HttpOnly，浏览器自动携带）；
+ * - 服务端错误统一采用 RFC 9457 问题详情，此处解析为带 `status` 的 `ApiError`，
+ *   `message` 为可直接展示的中文（优先采用 detail，缺失时采用 title）；
  * - 每个响应的 `Date` 头用于校准服务端时钟偏差：所有"现在"都取
  *   `serverNowMs()`，与设备日志对齐时不受本机时钟影响。
  */

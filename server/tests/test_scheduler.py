@@ -1,11 +1,11 @@
-"""后台任务的调度与执行：定时器编排、复查、单次执行、串行队列、待补分配。
+"""后台任务的调度与执行：定时器编排、复查、单次执行、串行队列与待补分配。
 
-取数与命令下发都用 monkeypatch 换掉——这一层要验的是**编排**，不是 SQL 也不是协议。
-每条都跑在真实的 asyncio 循环里，因为定时器与队列都是循环上的东西。
+数据读取与命令下发均通过 monkeypatch 替换；本层验证的是**编排逻辑**，不涉及 SQL 与协议。
+全部用例运行于真实 asyncio 事件循环，因为定时器与队列均依赖事件循环。
 
-终局记录（`_record`）不在换掉之列：日志与审计表同路双写是它的全部意义，桩掉它就等于
-换了被测对象。所以凡是走到终局的用例都带 `fresh_db`——审计行落进本用例的临时库；
-conftest 的 `_isolate_default_db` 保证没带的用例碰不到仓库里的真实库。
+终态记录（`_record`）不在替换范围内：日志与审计表双写是其全部意义，替换它会使测试偏离被测对象。
+因此所有到达终态的用例均使用 `fresh_db`，审计记录写入本用例的临时数据库；
+conftest 的 `_isolate_default_db` 确保未使用 `fresh_db` 的用例不会访问仓库中的真实数据库。
 """
 
 import asyncio
@@ -42,13 +42,13 @@ from app.persistence import audit as audit_repository
 
 
 def _read_snapshots(device_id: str) -> list:
-    """直读 _snapshots 的短会话包装：测试直调辅助。"""
+    """直接调用 `_snapshots` 的短会话包装，供测试调用。"""
     with session_scope() as session:
         return scheduler._snapshots(session, device_id, scheduler.DeviceCaps())
 
 
 def _queued(device_id: str) -> int:
-    """该设备在共享执行器里排队的任务数（执行器 worker 还没建时为 0）。"""
+    """返回该设备在共享执行器中的排队任务数；执行器 worker 尚未创建时返回 0。"""
     worker = device_automation._workers.get(device_id)
     return 0 if worker is None else worker.queue.qsize()
 
@@ -57,9 +57,9 @@ SCHEDULER_PATH = Path(scheduler.__file__)
 POWER_PATH = Path(power_service.__file__)
 AUDIT_PATH = Path(audit_repository.__file__)
 
-#: 这一层测的是**编排**，所以把时长上限放得极大：下面那些夹具动辄是"一小时前分配"，
-#: 撞上真实默认值（900 秒）的话判据会先停手，测到的是"没动手"而不是"编排对不对"。
-#: 时长上限本身由 test_policies.py 的专用用例盯。
+#: 本层测试**编排逻辑**，因此将时长上限设为极大值：测试夹具中常见"一小时前分配"的场景，
+#: 若使用真实默认值（900 秒），判据会首先停止，测试结果将表示"未执行操作"而非"编排是否正确"。
+#: 时长上限本身由 test_policies.py 的专用用例覆盖。
 CONFIG: dict[str, object] = {
     "renew_wait_enabled": True,
     "renew_wait_students": {"9999999001": "000000"},
@@ -69,10 +69,10 @@ CONFIG: dict[str, object] = {
     "auto_settle_students": {"9999999001": "000000"},
 }
 
-# 候选的时刻用「相对导入时刻」构造，**不写死绝对值**：预约续期的链上限（夹具 CONFIG
-# 里的 24 小时）按真实时钟比较，写死的时刻跨过一天就会让上限判据把触发判没
-# （2026-10-06 深夜实测：午夜后整批用例随钟点挂）。十分钟前 = 早已过点、必然排上，
-# 又远在链上限之内。
+# 候选时刻基于"相对导入时刻"构造，**不写入固定绝对值**：预约续期的链上限（夹具 CONFIG
+# 中的 24 小时）按真实时钟比较，固定时刻跨过一天会使上限判据判定为无触发
+# （2026-10-06 深夜实测：午夜后整批用例随钟点失败）。十分钟前表示早已超过触发时刻、必然排入，
+# 同时远在链上限之内。
 _WAITING_AT = rfc3339_ago(600)
 
 WAITING = Candidate(
@@ -114,7 +114,7 @@ def _seed_session(candidate: Candidate) -> None:
     """给桩出来的候选会话落真实行：审计行的 session_id 是真外键（door_sessions）。
 
     id 显式给、与候选一致；登记设备满足外键；其余列给不参与判定的合法值。
-    未声明库（该用例不落库）直接跳过——审计也不会发生，无需种子。
+    未声明数据库（该用例不写入数据库）时直接跳过；审计也不会发生，无需种子。
     """
     from datetime import datetime
 
@@ -203,7 +203,7 @@ def test_start_and_stop_are_idempotent() -> None:
 
 
 def test_hooks_do_nothing_before_start() -> None:
-    """没启动时不该建 worker、不该碰定时器。"""
+    """未启动时不应创建 worker，也不应操作定时器。"""
 
     async def body() -> None:
         await scheduler.on_frame("dev-1")
@@ -218,10 +218,10 @@ def test_hooks_do_nothing_before_start() -> None:
 
 
 def test_each_door_gets_exactly_one_timer(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """一个喷头只留一个定时器；已暂停的喷头由自动结算认领。
+    """每个喷头仅保留一个定时器；已暂停的喷头由自动结算匹配。
 
-    重排现在要读意图历史（job_runs），所以带 fresh_db 走真实取数——不带的话
-    测的不是线上的样子。
+    重排需读取意图历史（job_runs），因此使用 fresh_db 访问真实数据路径；否则
+    测试行为与生产环境不一致。
     """
 
     async def body() -> None:
@@ -241,7 +241,7 @@ def test_each_door_gets_exactly_one_timer(monkeypatch: pytest.MonkeyPatch, fresh
         handles = scheduler._workers["dev-1"].timers
 
         assert list(handles) == [3]
-        # 三个功能的状态互不相交，所以"已暂停"只有自动结算会认领
+        # 三个功能的状态互不相交，因此"已暂停"仅由自动结算匹配。
         with session_scope() as session:
             assert (
                 next(iter(scheduler._plan(session, "dev-1", scheduler.DeviceCaps(), set()).values()))[2].job
@@ -258,7 +258,7 @@ def test_timer_is_dropped_when_the_session_ends(monkeypatch: pytest.MonkeyPatch,
         await scheduler.reschedule("dev-1")
         assert list(scheduler._workers["dev-1"].timers) == [3]
 
-        _prepare(monkeypatch, [])  # 会话结束了
+        _prepare(monkeypatch, [])  # 会话已结束。
         await scheduler.reschedule("dev-1")
 
         assert scheduler._workers["dev-1"].timers == {}
@@ -267,7 +267,7 @@ def test_timer_is_dropped_when_the_session_ends(monkeypatch: pytest.MonkeyPatch,
 
 
 def test_attempted_session_is_not_scheduled_again(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """单次执行：动过手的会话不再排——失败也不重试。"""
+    """单次执行：已执行操作的会话不再安排任务，失败也不重试。"""
 
     async def body() -> None:
         scheduler.start()
@@ -281,10 +281,10 @@ def test_attempted_session_is_not_scheduled_again(monkeypatch: pytest.MonkeyPatc
 
 
 def test_closed_sessions_are_forgotten_without_touching_other_devices(monkeypatch: pytest.MonkeyPatch) -> None:
-    """会话结束时清掉它的记录，否则集合一直长。
+    """会话结束时清除其记录，避免集合持续增长。
 
-    而会话 id 是全库自增的，所以**只清本设备的**——否则 B 设备的帧会把 A 设备的记录一起
-    清掉，那一场就会被重复动手。
+    会话 id 在全库自增，因此**仅清除本设备的记录**；否则设备 B 的帧会同时清除设备 A 的记录，
+    导致该会话被重复执行操作。
     """
     monkeypatch.setattr(scheduler.doors_service, "open_sessions", lambda _session, _device_id: [])
     scheduler._attempted.add(("dev-1", 7, JOB_RENEW_WAIT))
@@ -320,11 +320,11 @@ def test_frame_schedule_is_coalesced_and_never_blocks_the_caller(
 
         scheduler.schedule_on_frame("dev-1")
         scheduler.schedule_on_frame("dev-1")
-        assert calls == []  # 同步返回，不等待重算执行
+        assert calls == []  # 同步返回，不等待重算执行。
         await entered.wait()
         assert calls == ["dev-1"]
 
-        scheduler.schedule_on_frame("dev-1")  # 执行期间再次到达帧：置脏，本轮结束后再执行一轮
+        scheduler.schedule_on_frame("dev-1")  # 执行期间再次到达帧：标记为待执行，本轮结束后再执行一轮。
         release.set()
         await _wait_until(lambda: calls == ["dev-1", "dev-1"])
         await _settle_tasks()
@@ -333,11 +333,11 @@ def test_frame_schedule_is_coalesced_and_never_blocks_the_caller(
 
 
 def test_fire_skips_when_recheck_fails(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """到点只说明该看一眼了；现态变了就放弃，而且**不告警**。"""
+    """触发时刻仅表示需要复查；当前状态变更时跳过，且**不产生告警**。"""
 
     async def body() -> None:
         scheduler.start()
-        _prepare(monkeypatch, [])  # 会话没了
+        _prepare(monkeypatch, [])  # 会话不存在。
         scheduler._fire("dev-1", WAITING, scheduler.Trigger(JOB_RENEW_WAIT, delay_s=0.0, threshold_s=270))
         await _settle_tasks()
 
@@ -362,12 +362,12 @@ THRESHOLDS = {JOB_RENEW_WAIT: 270, JOB_RENEW_SESSION: 1140, JOB_AUTO_SETTLE: 60}
 
 
 def _settle_job(job: str = JOB_RENEW_WAIT) -> scheduler._SettleJob:
-    """`_record` 要的那套字段（见 `_Auditable`）——用结算待办当载体最省。"""
+    """`_record` 所需字段（见 `_Auditable`）；使用结算待办作为载体最为简洁。"""
     return scheduler._SettleJob(candidate=WAITING, job=job, threshold_s=THRESHOLDS[job])
 
 
 def _assign_job(door_no: int = 3) -> scheduler._AssignJob:
-    """补分配待办。`session_id` 用 WAITING 那一场——续期两步共用它，查起来是一件事。"""
+    """构造补分配待办；`session_id` 使用 WAITING 会话标识，续期两步流程共用该标识以便追踪。"""
     return scheduler._AssignJob(
         device_id="dev-1",
         door_no=door_no,
@@ -380,29 +380,29 @@ def _assign_job(door_no: int = 3) -> scheduler._AssignJob:
 
 
 def test_terminal_outcomes_are_recorded_on_one_path() -> None:
-    """终局只能在 `_record` 里记：日志与落表是**一件事**，散开写迟早只做一半。
+    """终态仅允许通过 `_record` 记录：日志与数据表写入**为同一操作**，分散写入会导致只完成其一。
 
-    这是源码级检查，不靠行为测试覆盖：行为测试只走得到那几条路径，而"新加一处终局却
-    忘了落表"恰恰发生在没被覆盖的那条上。`started` / `stopped` 是生命周期、不是终局，
-    所以它们直接写日志——这份白名单就是它们，多一个都要在这里说清楚。
+    此处采用源码级检查，不依赖行为测试覆盖：行为测试仅覆盖有限路径，而"新增终态记录却
+    遗漏写入数据表"的情况恰好发生在未覆盖路径上。`started` 与 `stopped` 属于生命周期事件，不属于终态，
+    因此直接写日志；下方白名单列出这些事件，新增项须在此明确说明。
     """
     source = SCHEDULER_PATH.read_text(encoding="utf-8")
     power_source = POWER_PATH.read_text(encoding="utf-8")
     audit_source = AUDIT_PATH.read_text(encoding="utf-8")
 
     literals = sorted(re.findall(r'"job\.([a-z-]+)"', source))
-    assert literals == ["started", "stopped"], f"还有别处直接写终局日志：{literals}"
-    # 落表收口后的形态：两个域都委托 audit.record_job_run，全项目落表恰好一处。
-    assert source.count("insert_job_run(") == 0, "本文件不得直接落表（收口 audit.record_job_run）"
-    assert power_source.count("insert_job_run(") == 0, "电源计划不得直接落表（收口 audit.record_job_run）"
-    assert audit_source.count("def insert_job_run(") == 1, "全项目落表定义必须恰好一处（audit.record_job_run）"
+    assert literals == ["started", "stopped"], f"存在其他位置直接写终态日志：{literals}"
+    # 统一写入后的形态：两个域均委托 audit.record_job_run，全项目数据表写入恰好一处。
+    assert source.count("insert_job_run(") == 0, "本文件不得直接写入数据表（统一委托 audit.record_job_run）"
+    assert power_source.count("insert_job_run(") == 0, "电源计划不得直接写入数据表（统一委托 audit.record_job_run）"
+    assert audit_source.count("def insert_job_run(") == 1, "全项目数据表写入定义必须恰好一处（audit.record_job_run）"
 
 
 def test_settle_lands_in_the_audit_table_with_its_own_fields(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """一次结算落一行，字段齐——审计表要能自己解释自己。
+    """每次结算写入一行记录，字段完整，使审计表能够独立解释事件。
 
-    重点在 `threshold_s`：配置没有历史，事后再去查"当时阈值多少"是查不到的，而那一行
-    要能说清"为什么是这一刻"。
+    重点为 `threshold_s`：配置不保留历史，事后无法查询当时生效的阈值，而该记录
+    须能说明"为何在该时刻触发"。
     """
 
     async def body() -> None:
@@ -420,11 +420,11 @@ def test_settle_lands_in_the_audit_table_with_its_own_fields(monkeypatch: pytest
     assert row["session_id"] == WAITING.session_id
     assert row["cert_no"] == WAITING.cert_no
     assert row["threshold_s"] == THRESHOLDS[JOB_RENEW_WAIT]
-    assert row["reason"] is None  # 成了就有没理由要说
+    assert row["reason"] is None  # 成功时无需记录原因。
 
 
 def test_a_rejected_settle_is_recorded_with_its_reason(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """领域层拒了也留一行，并带上理由——"没动手"同样是要留痕的事实。"""
+    """领域层拒绝时同样记录一行并携带原因；"未执行操作"同样属于需要记录的审计事实。"""
 
     async def body() -> None:
         _prepare(monkeypatch, [WAITING])
@@ -492,7 +492,7 @@ def test_only_two_step_jobs_register_an_intent(monkeypatch: pytest.MonkeyPatch, 
 
 
 def test_settle_records_the_attempt_before_sending(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """先记后发：否则失败之后重算出的到点还是同一刻，会自旋。"""
+    """先去重记录再发送，否则失败后重新计算的触发时刻仍相同，会导致循环重试。"""
 
     async def body() -> None:
         _prepare(monkeypatch, [WAITING])
@@ -504,7 +504,7 @@ def test_settle_records_the_attempt_before_sending(monkeypatch: pytest.MonkeyPat
 
 
 def test_settle_stops_when_the_roster_changed_underneath(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """复查到下单之间隔着取数与排队，所以下单前要再问一次名单。"""
+    """复查与下发之间包含数据读取与排队，因此下发前须再次校验名单。"""
 
     async def body() -> None:
         calls = _prepare(monkeypatch, [WAITING], sent=[])
@@ -521,23 +521,23 @@ def test_settle_stops_when_the_roster_changed_underneath(monkeypatch: pytest.Mon
 
 
 def test_domain_rejections_are_split_into_normal_and_noteworthy(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """领域层拒了要分清两类：门还被占着/他还有会话/他已经走了是正常，"设备离线"之类不是。
+    """领域层拒绝分为正常与需关注两类：门仍被占用、用户仍有会话、用户已离开属于正常，"设备离线"等不属于。
 
-    分错的两个方向都坏：把正常当失败会刷满告警，把失败当正常就没人知道这次的维护没做成。
-    所以这条**验日志级别**，而不是重述那两个集合——后者会因为错误的原因通过。
+    两类误判均会产生不良后果：将正常情况视为失败会产生大量告警，将故障视为正常则无法发现维护失败。
+    因此本用例**校验日志级别**，不重复描述集合内容，否则可能因错误原因通过。
 
-    日志观测改用依赖替换而非全局 logger 钩子，依据：
-    - pytest 官方文档「How to use the monkeypatch fixture」：monkeypatch 是官方
-      测试工具，替换依赖对象后测试、用例结束自动还原（docs.pytest.org 的
+    日志观测采用依赖替换而非全局 logger 钩子，依据如下：
+    - pytest 官方文档「How to use the monkeypatch fixture」：monkeypatch 为官方
+      测试工具，替换依赖对象后由用例结束自动还原（docs.pytest.org 的
       monkeypatch 章节）。
-    - xUnit Test Patterns（Gerard Meszaros）的 Test Stub：观察点是被测代码对
-      依赖（log_event）的调用，而非全局 logging 状态——后者与测试执行顺序耦合。
-    - 实测证据：caplog（挂根 logger）与 assertLogs（替换目标 logger handlers）
-      都是官方工具，但与本应用 lifespan 里的 configure_logging（重建 handlers、
-      propagate=False）相互干扰，在并行与 CI 上实测丢记录；依赖替换不触碰
+    - xUnit Test Patterns（Gerard Meszaros）的 Test Stub：观测点是被测代码对
+      依赖（log_event）的调用，而非全局 logging 状态，后者与测试执行顺序耦合。
+    - 实测证据：caplog（挂载根 logger）与 assertLogs（替换目标 logger handlers）
+      均为官方工具，但与本应用 lifespan 中的 configure_logging（重建 handlers、
+      propagate=False）相互干扰，在并行与 CI 环境中实际丢失记录；依赖替换不修改
       全局 logging 状态，CI 实测通过。
     """
-    _seed_session(WAITING)  # 审计行的 session_id 是真外键
+    _seed_session(WAITING)  # 审计记录的 session_id 为真实外键。
 
     events: list[tuple[str, str]] = []
     monkeypatch.setattr(
@@ -612,10 +612,10 @@ async def _flush(device_id: str = "dev-1") -> None:
 
 
 async def _settle_tasks() -> None:
-    """等调度器入口起的后台任务全部跑完（`_fire` 等不再直接占着调用栈）。"""
+    """等待调度器入口创建的后台任务全部完成（`_fire` 等不再直接占用调用栈）。"""
     while scheduler._tasks:
         await asyncio.gather(*list(scheduler._tasks))
-        await asyncio.sleep(0)  # 让完成回调执行一次，将已结束的任务摘出 _tasks
+        await asyncio.sleep(0)  # 执行一次完成回调，将已结束任务移出 _tasks。
 
 
 async def _wait_until(predicate: Callable[[], bool], timeout_s: float = 5.0) -> None:
@@ -643,10 +643,10 @@ def _arm(monkeypatch: pytest.MonkeyPatch, seconds_ago: float = 0.0) -> None:
 
 
 def test_open_intent_is_handed_to_the_domain_layer(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """未闭环的意图交给领域层——"门空没空"由它判，这里不再自写一遍判据。
+    """未闭环意图交由领域层处理；"门是否空闲"由领域层判定，此处不重复实现判据。
 
-    所以即使门还占着，队列里也会有一项：那是"去试一次"，而试的结果由领域层的前置给。
-    它拒成 `assign-waiting` 也不丢意图（见 [test_a_wait_rejection_keeps_the_intent_open]）。
+    因此即使门仍被占用，队列中也会存在一项任务表示尝试执行，结果由领域层前置检查决定。
+    拒绝为 `assign-waiting` 时意图仍保持未闭环（见 [test_a_wait_rejection_keeps_the_intent_open]）。
     """
 
     async def body() -> None:
@@ -668,10 +668,10 @@ def test_open_intent_is_handed_to_the_domain_layer(monkeypatch: pytest.MonkeyPat
 
 
 def test_a_wait_rejection_keeps_the_intent_open(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """领域层说"还轮不到"（门还占着、或他名下还有会话）→ 记 `assign-waiting` 等下一帧。
+    """领域层返回"当前不满足条件"（门仍被占用或用户名下仍有会话）时记录 `assign-waiting`，等待下一帧。
 
-    命令根本没下发，所以留意图不是"重试"——重试指的是把同一条命令再发一遍。
-    意图仍在派生里：下一帧、下一轮对账都会再推。
+    命令未下发，因此保留意图不属于重试（重试指重复下发同一命令）。
+    意图继续存在于派生流程中：下一帧与下一轮对账均会再次推进。
     """
 
     async def body() -> None:
@@ -692,9 +692,9 @@ def test_a_wait_rejection_keeps_the_intent_open(monkeypatch: pytest.MonkeyPatch,
 
 
 def test_any_other_rejection_closes_the_intent(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """其它拒绝（设备离线、通道积压……）→ 记 `rejected` 终局，意图闭环。
+    """其他拒绝（设备离线、通道积压等）记录 `rejected` 终态并闭环意图。
 
-    单次执行的边界就在这里：等下一帧是给"还轮不到"的，不是给"发失败了"的。
+    单次执行的边界在于：等待下一帧适用于"当前不满足条件"，不适用于"下发失败"。
     """
 
     async def body() -> None:
@@ -712,9 +712,9 @@ def test_any_other_rejection_closes_the_intent(monkeypatch: pytest.MonkeyPatch, 
 
 
 def test_the_intent_fires_once_per_submission(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """意图未闭环时重复推进不重复下单：执行器按 key 合并，闭环由终局行表达。
+    """意图未闭环时重复推进不会重复下发：执行器按 key 合并，闭环由终态记录表达。
 
-    内存里没有待办可摘——"摘除"就是终局落库（[scheduler._INTENT_CLOSED]）。
+    内存中无待办需要移除；"移除"即终态写入数据库（[scheduler._INTENT_CLOSED]）。
     """
 
     async def body() -> None:
@@ -739,10 +739,10 @@ def test_the_intent_fires_once_per_submission(monkeypatch: pytest.MonkeyPatch, f
 
 
 def test_the_intent_expires_without_any_frame(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """时限归时钟：意图落库超过 30 秒没闭环就记 `assign-expired` 放弃。
+    """时限由时钟判定：意图写入后超过 30 秒未闭环则记录 `assign-expired` 并放弃。
 
-    没有时限，设备离线几小时再上线会给一个早已走掉的学生开一场会话；判定不依赖
-    "有没有帧来"，正是 2026-12-14 二楼 0052 事故的修复点。
+    若无时限，设备离线数小时后重新上线会为早已离开的用户创建会话；该判定不依赖
+    "是否存在下一帧"，是 2026-12-14 二楼 0052 事故的修复点。
     """
 
     async def body() -> None:
@@ -758,7 +758,7 @@ def test_the_intent_expires_without_any_frame(monkeypatch: pytest.MonkeyPatch, f
 
 
 def test_attempted_keys_are_derived_from_the_audit_window(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """已动手的判定含上一进程的记录：重启不丢、不会为同一场再下一单。"""
+    """已执行操作的判定包含上一进程的记录：重启后保留，不会为同一会话再次下发命令。"""
 
     async def body() -> None:
         scheduler.start()
@@ -778,7 +778,7 @@ def test_attempted_keys_are_derived_from_the_audit_window(monkeypatch: pytest.Mo
 
 
 def test_each_device_has_its_own_worker(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """串行的边界是设备：两台设备各排各的，互相不等。"""
+    """串行边界为设备：两台设备分别排队，互不等待。"""
 
     async def body() -> None:
         scheduler.start()
@@ -796,7 +796,7 @@ def test_each_device_has_its_own_worker(monkeypatch: pytest.MonkeyPatch, fresh_d
 
 
 def test_worker_runs_jobs_back_to_back(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """队列之间不睡：取一项跑一项。"""
+    """队列连续执行，不插入休眠：取一项执行一项。"""
 
     async def body() -> None:
         calls = _prepare(monkeypatch, [])
@@ -811,13 +811,13 @@ def test_worker_runs_jobs_back_to_back(monkeypatch: pytest.MonkeyPatch, fresh_db
 
 
 def test_worker_survives_a_failing_job(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """单次失败只该带走那一项，不该终止这台设备的处理。"""
+    """单次失败仅影响该任务，不得终止该设备的后续处理。"""
 
     async def body() -> None:
         _prepare(monkeypatch, [])
         scheduler.start()
 
-        message = "设备端炸了"
+        message = "设备端发生故障"
 
         async def boom(_job: object) -> None:
             raise RuntimeError(message)
@@ -835,7 +835,7 @@ def test_worker_survives_a_failing_job(monkeypatch: pytest.MonkeyPatch, fresh_db
 
 
 def test_reload_reschedules_every_known_device(monkeypatch: pytest.MonkeyPatch) -> None:
-    """配置保存即生效：所有已经建过 worker 的设备都要按新值重算。"""
+    """配置保存即生效：所有已创建 worker 的设备均按新值重新计算。"""
 
     async def body() -> None:
         scheduler.start()
@@ -857,7 +857,7 @@ def test_reload_reschedules_every_known_device(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_stop_clears_timers_and_scheduler_state(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """停机清掉调度器自己的定时器与状态；执行器 worker 由执行器的 stop 负责。"""
+    """停机时清除调度器自身的定时器与状态；执行器 worker 由执行器的 stop 负责。"""
 
     async def body() -> None:
         scheduler.start()
@@ -879,10 +879,10 @@ def test_stop_clears_timers_and_scheduler_state(monkeypatch: pytest.MonkeyPatch,
 
 
 def _frame(captured_at: str = "2026-10-05T11:00:00.000Z", **door: object) -> JsonObject:
-    """一帧：只填判据用得上的那几个读数。
+    """构造单帧数据，仅填写判据所需字段。
 
-    `captured_at` 必须与门上报的时刻一起推进——`_assigned_at` 有一条"起点不晚于本帧"
-    的自洽检验，帧的采集时刻不跟着走，新分配的起点就会被它拒掉、退回本帧时刻。
+    `captured_at` 必须与门上报时刻同步变化：`_assigned_at` 包含"起点不晚于本帧"
+    的自洽检验，若采集时刻不同步，新分配起点会被拒绝并回退至本帧时刻。
     """
     return {
         "snapshot_id": uuid.uuid4().hex,
@@ -893,7 +893,7 @@ def _frame(captured_at: str = "2026-10-05T11:00:00.000Z", **door: object) -> Jso
 
 
 def test_snapshots_reads_only_the_derived_layer(fresh_db: str) -> None:
-    """取数只走 `usage_session` + `door_live`，原始帧一概不读。"""
+    """取数仅读取 `usage_session` 与 `door_live`，不读取原始帧。"""
     door_link.feed("dev-1", _frame(card_no=1001, open_time="2026-10-05T11:00:00.000Z"))
 
     found = _read_snapshots("dev-1")
@@ -908,7 +908,7 @@ def test_snapshots_reads_only_the_derived_layer(fresh_db: str) -> None:
 
 
 def test_snapshots_skips_a_session_without_a_live_row(fresh_db: str) -> None:
-    """会话还在、门的现态却没了：不判，等下一帧。"""
+    """会话仍存在但门当前状态缺失：不判定，等待下一帧。"""
     door_link.feed("dev-1", _frame(card_no=1001, open_time="2026-10-05T11:00:00.000Z"))
     door_link.clear_live("dev-1")
 
@@ -916,29 +916,29 @@ def test_snapshots_skips_a_session_without_a_live_row(fresh_db: str) -> None:
 
 
 def test_run_started_at_is_the_first_session_of_the_run(fresh_db: str) -> None:
-    """这一串的起点是学生自己那一次分配——续出来的每一场都不该把它往后挪。"""
+    """本串起点为用户自身的首次分配；续期产生的每次会话均不得将其后移。"""
     door_link.feed(
         "dev-1", _frame(captured_at="2026-10-05T11:00:00.000Z", card_no=1001, open_time="2026-10-05T11:00:00.000Z")
     )
     assert _read_snapshots("dev-1")[0].run_started_at == "2026-10-05T11:00:00.000Z"
 
-    # 我们自己续出来的那一场：门空了、紧接着又被分配回同一个喷头
+    # 续期生成的会话：门释放后紧接着被分配回同一喷头。
     door_link.feed("dev-1", _frame(captured_at="2026-10-05T11:05:00.000Z"))
     door_link.feed(
         "dev-1", _frame(captured_at="2026-10-05T11:05:04.000Z", card_no=1001, open_time="2026-10-05T11:05:04.000Z")
     )
 
-    # 换了一场，起点仍是第一场——时长上限从第一场算起，挪了它这个上限就永远到不了
+    # 已切换会话，起点仍为第一场；时长上限从第一场计算，后移起点会使上限永远无法达到。
     assert _read_snapshots("dev-1")[0].run_started_at == "2026-10-05T11:00:00.000Z"
 
 
 def test_run_started_at_moves_after_a_real_break(fresh_db: str) -> None:
-    """喷头空着超过 300 秒，说明那个人的占用真的结束了——计时从头开始。"""
+    """喷头空闲超过 300 秒表示该用户的占用已实际结束，计时重新开始。"""
     door_link.feed(
         "dev-1", _frame(captured_at="2026-10-05T11:00:00.000Z", card_no=1001, open_time="2026-10-05T11:00:00.000Z")
     )
     door_link.feed("dev-1", _frame(captured_at="2026-10-05T11:05:00.000Z"))
-    # 中间空了一小时才被重新分配
+    # 中间空闲一小时后才被重新分配。
     door_link.feed(
         "dev-1", _frame(captured_at="2026-10-05T12:05:00.000Z", card_no=1001, open_time="2026-10-05T12:05:00.000Z")
     )
@@ -950,10 +950,10 @@ def test_run_started_at_moves_after_a_real_break(fresh_db: str) -> None:
 
 
 def _ago(seconds: int) -> str:
-    """相对当前时刻往前推。
+    """返回相对当前时刻向前偏移的 RFC 3339 时间。
 
-    "过了多久"是拿**服务端当下时刻**算的，所以写死日期会在机器时钟不同的时候变成
-    "未来"——那时到点还早，等不到命令出去。
+    "经过时长"基于**服务端当前时刻**计算，因此使用固定日期会在机器时钟不同时变为
+    未来时刻，导致触发时刻尚未到达而无法等待到命令发出。
     """
     past = shift_rfc3339(now_rfc3339(), -seconds)
     assert past is not None
@@ -961,18 +961,18 @@ def _ago(seconds: int) -> str:
 
 
 async def _let_the_loop_run(ticks: int = 20) -> None:
-    """让循环转几圈，到点回调与 worker 才有机会跑。
+    """让事件循环运行若干轮，使触发回调与 worker 获得执行机会。
 
-    **不能只 `await queue.join()`**：队列空时它立刻返回、一次都不让出控制权，`call_at`
-    排上的回调根本轮不到执行。到点是"过去某一刻"，所以第一圈就该跑起来。
+    **不得仅 `await queue.join()`**：队列为空时该调用立即返回，不让出控制权，`call_at`
+    安排的回调不会执行。触发时刻为过去某时刻，因此首轮即应执行。
     """
     for _ in range(ticks):
         await asyncio.sleep(0)
 
 
 def _lift_renew_wait_cap(monkeypatch: pytest.MonkeyPatch, seconds: int = 86_400) -> None:
-    """renew_wait 的时长上限收编为常量（1200 秒）后，注入"1 小时前"会话的用例需要
-    把上限抬高——旧形态靠 CONFIG 里的 renew_wait_max_duration_s，键删除后改 patch
+    """renew_wait 的时长上限固定为常量（1200 秒）后，注入"1 小时前"会话的用例需要
+    提高该上限；旧实现依赖 CONFIG 中的 renew_wait_max_duration_s，键删除后改为 patch
     判据表。"""
     from dataclasses import replace
 
@@ -989,15 +989,15 @@ def _lift_renew_wait_cap(monkeypatch: pytest.MonkeyPatch, seconds: int = 86_400)
 def test_a_frame_ends_in_a_settle_then_an_assign(
     fresh_db: str, client: TestClient, admin_headers: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _lift_renew_wait_cap(monkeypatch)
-    """全链路：帧 → 挂到点 → 到点复查 → 结算 → 门空了的那一帧 → 补分配。
+    """全链路：帧 → 安排触发 → 触发复查 → 结算 → 门空闲帧 → 补分配。
 
-    这是判据与机制之间的接缝：分段测过之后，还要证明它们接起来真的会把命令发出去。
-    取数与前置检查都走真实库（领域层的两个入口也真跑），只有命令下发换成可控的桩。
+    这是判据与机制之间的衔接：分段测试之后，仍需验证组合后能够实际发出命令。
+    数据读取与前置检查使用真实数据库（领域层两个入口也真实执行），仅命令下发替换为可控桩。
 
-    设备必须**已信任且在线**：领域层第一句就是那个守卫，缺了它这一场会以"设备没被信任"
-    结束，而断言看到的却是"什么都没发生"——那等于把测试测假了。
+    设备必须**已受信且在线**：领域层首先执行该检查，缺少该条件时会以"设备未受信"
+    结束，而断言观察到的是"未发生任何操作"，导致测试未验证目标路径。
     """
+    _lift_renew_wait_cap(monkeypatch)
     calls: list[tuple[str, JsonObject]] = []
 
     async def fake_send(_device_id: str, action: str, params: JsonObject, **_kw: object) -> object:
@@ -1007,7 +1007,7 @@ def test_a_frame_ends_in_a_settle_then_an_assign(
     monkeypatch.setattr(scheduler.config_store, "effective", lambda _session, _device_id: CONFIG)
     monkeypatch.setattr(device_actions, "send_command_and_wait", fake_send)
 
-    # 一小时前分配、一直没开阀：预约续期的 270 秒早已过点
+    # 一小时前分配且一直未开阀：预约续期的 270 秒阈值已超过。
     door_link.feed("dev-1", _frame(captured_at=_ago(3600), card_no=1001, open_time=_ago(3600)))
 
     async def body() -> None:
@@ -1016,13 +1016,13 @@ def test_a_frame_ends_in_a_settle_then_an_assign(
         await scheduler.on_frame("dev-1")  # 网关的挂钩点
         await _wait_until(lambda: len(calls) == 1 and len(_open_of("dev-1")) == 1)
 
-        # 结算发出去了，意图（settled 行）落库、等门空的那一帧补分配
+        # 结算命令已下发，意图（settled 行）写入数据库，等待门空闲帧执行补分配。
         assert [action for action, _params in calls] == ["session.settle"]
         assert calls[0][1] == {"cert_no": "9999999001", "password": "000000"}
         assert ("dev-1", session_id, JOB_RENEW_WAIT) in scheduler._attempted
         assert [row["job"] for row in _open_of("dev-1")] == [JOB_RENEW_WAIT]
 
-        # 门被释放的那一帧：会话收尾，意图接上补分配
+        # 门释放帧：会话结束，意图继续执行补分配。
         door_link.feed("dev-1", _frame(captured_at=_ago(3000)))
         await scheduler.on_frame("dev-1")
         await _wait_until(lambda: len(calls) == 2 and _open_of("dev-1") == [])
@@ -1038,8 +1038,8 @@ def test_a_frame_ends_in_a_settle_then_an_assign(
 def test_the_same_session_is_settled_only_once(
     fresh_db: str, client: TestClient, admin_headers: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """单次执行：帧重复到达也不会为同一会话再次下发命令。"""
     _lift_renew_wait_cap(monkeypatch)
-    """单次执行：帧再来几次也不会为同一个会话再下一单。"""
     calls: list[tuple[str, JsonObject]] = []
 
     async def fake_send(_device_id: str, action: str, params: JsonObject, **_kw: object) -> object:
@@ -1065,10 +1065,10 @@ def test_the_same_session_is_settled_only_once(
 def test_auto_settle_only_settles_and_never_reassigns(
     fresh_db: str, anchored: None, client: TestClient, admin_headers: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """自动结算只做前半步：结完就完了，不补分配。
+    """自动结算仅执行前半步：结算完成后不执行补分配。
 
-    会话续期只在淋浴中适用，而这一场已经关了阀两分钟（超过 60 秒的阈值）——所以动手的是
-    自动结算。暂停时刻取自 `door_live.close_time`，所以这台设备要有偏差记录。
+    会话续期仅适用于淋浴中状态，而本场已关阀两分钟（超过 60 秒阈值），因此执行操作为
+    自动结算。暂停时刻取自 `door_live.close_time`，因此该设备需存在偏差记录。
     """
     calls: list[tuple[str, JsonObject]] = []
 
@@ -1097,12 +1097,12 @@ def test_auto_settle_only_settles_and_never_reassigns(
 def test_a_student_outside_the_roster_is_never_touched(
     fresh_db: str, client: TestClient, admin_headers: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _lift_renew_wait_cap(monkeypatch)
-    """名单是"允许对谁动手"的唯一出处：不在名单里，一帧下来什么都不发生。
+    """名单是判断"允许对谁执行操作"的唯一来源：不在名单中时，单帧处理不产生任何操作。
 
-    设备在这里也要**已信任且在线**——否则"什么都没发生"可能只是因为设备没被信任，
-    那这条测试就测了个空。
+    设备同样必须**已受信且在线**，否则"未发生任何操作"可能仅因为设备未受信，
+    使该测试未验证目标路径。
     """
+    _lift_renew_wait_cap(monkeypatch)
     calls: list[tuple[str, JsonObject]] = []
 
     async def fake_send(_device_id: str, action: str, params: JsonObject, **_kw: object) -> object:
@@ -1125,10 +1125,10 @@ def test_a_student_outside_the_roster_is_never_touched(
 
 
 def test_snapshot_reports_scheduled_timers(fresh_db: str) -> None:
-    """只读读出：把内存里的定时器报成可显示的行，到点换算成服务端 RFC 3339。
+    """只读输出：将内存中的定时器转换为可显示记录，并将触发时刻换算为服务端 RFC 3339。
 
-    这是概览页后台任务卡"已排定的动作"的来源——判据仍只在 reschedule 一处，
-    读数不做任何判断。
+    该接口为概览页后台任务卡中"已排定的动作"的数据来源；判据仍仅在 reschedule 一处定义，
+    读取过程不执行判断。
     """
     candidate = Candidate(
         session_id=1,
@@ -1179,11 +1179,11 @@ def test_snapshot_reports_scheduled_timers(fresh_db: str) -> None:
 
 
 def test_reconcile_closes_the_intent_without_any_frame(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """对账轮兜住"没有下一帧"：结算已成功、门空的帧被吞掉，意图照样被补上。
+    """对账轮覆盖"无下一帧"场景：结算已成功但门空闲帧丢失时，意图仍可被执行。
 
-    2026-12-14 二楼 0052 的事故形态：门在结算命令执行期间就空了，那一帧落在意图
-    登记之前，之后门一直空、再无新帧——旧模型里补分配永远等不到触发。对账轮从
-    job_runs 重放窗口、现算未闭环意图，时限内补上。
+    2026-12-14 二楼 0052 事故形态：门在结算命令执行期间已空闲，该帧发生在意图
+    登记之前，此后门持续空闲且无新帧，旧模型中补分配永远无法触发。对账轮从
+    job_runs 重放窗口并实时计算未闭环意图，在时限内完成补分配。
     """
 
     async def body() -> None:
@@ -1203,7 +1203,7 @@ def test_reconcile_closes_the_intent_without_any_frame(monkeypatch: pytest.Monke
 
 
 def test_reconcile_expires_the_intent_when_past_the_deadline(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """对账轮按时钟判定时限：意图落库超过 30 秒没闭环就放弃，不再补分配。"""
+    """对账轮按时钟判定时限：意图写入后超过 30 秒未闭环即放弃，不再执行补分配。"""
 
     async def body() -> None:
         calls = _prepare(monkeypatch, [])
@@ -1222,10 +1222,10 @@ def test_reconcile_expires_the_intent_when_past_the_deadline(monkeypatch: pytest
 
 
 def test_reconcile_rebuilds_the_intent_after_a_restart(monkeypatch: pytest.MonkeyPatch, fresh_db: str) -> None:
-    """重启重建：意图只活在 job_runs 里，内存清空后首轮对账照样接上。
+    """重启后重建：意图仅保存在 job_runs 中，内存清空后首轮对账仍可继续推进。
 
-    结算成功后进程重启（定时器、worker、_attempted 全空），job_runs 里的 settled
-    行仍在；重启后的首轮对账从它派生出未闭环意图并补上——不依赖任何进程内存。
+    结算成功后进程重启（定时器、worker 与 `_attempted` 均为空），job_runs 中的 settled
+    记录仍存在；重启后的首轮对账据此派生未闭环意图并执行补分配，不依赖任何进程内存。
     """
 
     async def body() -> None:
@@ -1250,5 +1250,5 @@ def test_start_refuses_without_a_caps_provider(monkeypatch: pytest.MonkeyPatch) 
     """caps 提供器是装配契约：未注入即拒绝启动，不静默退回默认值。"""
     monkeypatch.setattr(scheduler, "_caps_provider", None)
 
-    with pytest.raises(RuntimeError, match="caps 提供器未装配"):
+    with pytest.raises(RuntimeError, match="设备上限提供器未装配"):
         scheduler.start()

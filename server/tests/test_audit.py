@@ -1,8 +1,8 @@
 """审计域：/audit/calls 与 /audit/commands 只读出口、actor 原文、体入库规则与 device_id 来源。
 
 api_call 的写入面由 core/audit 的路径前缀决定，前缀必须覆盖统一资源树全部域
-（跨域钉子测试保证新增域漏登时立刻失败）；device_id 的取值规则（路径段或
-query）与数据重型端点的响应排除用纯函数直接钉住。
+（跨域约束测试保证新增域漏登时立即失败）；device_id 的取值规则（路径段或
+query）与数据密集型端点的响应排除通过纯函数直接验证。
 """
 
 import io
@@ -32,7 +32,7 @@ def _calls(client: TestClient, admin_headers: dict[str, str], **params: object) 
 
 
 def test_every_domain_is_audited(client: TestClient, admin_headers: dict[str, str]) -> None:
-    """资源树每个域的调用都必须留痕（含 401/403）：漏登一个前缀即在此失败。"""
+    """资源树每个域的调用均须记录（含 401/403）：漏登一个前缀即在此失败。"""
     probes = [
         ("/api/v1/devices", None),
         ("/api/v1/doors", None),
@@ -42,7 +42,7 @@ def test_every_domain_is_audited(client: TestClient, admin_headers: dict[str, st
         ("/api/v1/audit/commands", None),
     ]
     for path, _headers in probes:
-        # 每个探测都不带身份：401 也必须留痕（OWASP 要求认证失败必记）
+        # 每个探测均不携带身份：401 也必须记录（OWASP 要求认证失败必须记录）。
         client.get(path)
     audited = _calls(client, admin_headers, limit=500)
     recorded_paths = {str(row["path"]) for row in audited}
@@ -73,7 +73,7 @@ def test_identity_call_records_raw_actor(client: TestClient, admin_headers: dict
 
 
 def test_anonymous_call_recorded_without_identity(client: TestClient, admin_headers: dict[str, str]) -> None:
-    """未带标识记 anonymous：actor 为空串（OWASP：匿名访问同样留痕；401 也照记）。"""
+    """未提供标识时记为 anonymous：actor 为空串（OWASP：匿名访问同样记录；401 同样记录）。"""
     assert client.get("/api/v1/ota/releases").status_code == 401
 
     row = _calls(client, admin_headers)[0]
@@ -90,7 +90,7 @@ def test_successful_response_body_is_stored(client: TestClient, admin_headers: d
 
 
 def test_multipart_request_body_is_not_stored(client: TestClient, admin_headers: dict[str, str]) -> None:
-    """请求体只对 JSON 形态落库：multipart 本体不进审计行。"""
+    """请求体仅对 JSON 形态写入数据库：multipart 本体不写入审计记录。"""
     r = client.post(
         "/api/v1/ota/releases",
         headers=admin_headers,
@@ -209,7 +209,7 @@ def test_device_of_removed_no_path_sniffing() -> None:
 
 
 def test_data_heavy_paths_are_excluded_from_response_storage() -> None:
-    """截图、拍照、UI 节点树端点的响应不落库（数据重型且可重取）。"""
+    """截图、拍照、UI 节点树端点的响应不写入数据库（数据量大且可重新获取）。"""
     assert audit._DATA_HEAVY_PATH.search("/api/v1/devices/dev-1/capture")
     assert audit._DATA_HEAVY_PATH.search("/api/v1/devices/dev-1/ui-dump")
     assert audit._DATA_HEAVY_PATH.search("/api/v1/devices/dev-1/photo")

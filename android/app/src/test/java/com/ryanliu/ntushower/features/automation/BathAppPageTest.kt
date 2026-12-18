@@ -16,11 +16,11 @@ private const val RID_BOOKING_CODE = "com.datalook.bath:id/ll_verify_bookingcode
 /**
  * 页面判定规则。
  *
- * 系统 API 那一侧（按 ID 查控件）搬不进 JVM 单测——`AccessibilityNodeInfo` 造不出来。但
+ * 系统 API 一侧（按 ID 查控件）无法用于 JVM 单元测试：`AccessibilityNodeInfo` 无法构造。但
  * 「见到哪些控件该判成哪个状态」是纯逻辑，而那才是会出错的地方：优先级写反了，一个正在等
  * 输入的验证页会被判成首页，流程接着去点一个此刻不存在的按钮，错误还落在很远的地方。
  *
- * 资源 ID 在这里**写死字面量**，不引用实现里的那份常量：常量本身写错时，跟着它一起错的
+ * 资源 ID 在此**以字面量直接定义**，不引用实现中的常量：常量本身有误时，引用它的测试会同步错误，
  * 测试什么都发现不了。这几个字符串是与浴室 App 之间的契约，值得在测试里另存一份。
  */
 class BathAppPageTest {
@@ -57,7 +57,7 @@ class BathAppPageTest {
     @Test
     fun `home wins over everything else`() {
         // HOME 最优先：它是稳定态，其余特征可能只是页面切换过程中的残留。反过来的话，
-        // 一个残留的 tv_hint 就能把已经回到首页的流程判成"提示页"，于是这次操作被当成
+        // 残留的 tv_hint 会使已回到首页的流程被判定为"提示页"，导致本次操作被视为
         // "浴室服务器拒绝"回报给调用方。
         val snapshot = decide(
             RID_HOME to "",
@@ -116,7 +116,7 @@ class BathAppPageTest {
 
     @Test
     fun `home settles in a single query`() {
-        // 这条盯的是性能，不是正确性。首页挂着跑马灯与 7 个计时文本，界面每秒产生五十来条
+        // 本用例关注性能而非正确性。首页显示滚动文本与 7 个计时文本，界面每秒产生约五十条
         // 内容变化——多问一句就是每次识别多一次查表。改成按 ID 查之前，逐层下钻单个页面
         // 52 个节点、单次识别 41.6ms、常驻 0.68 个核。
         val probe = FakeProbe(mapOf(RID_HOME to ""))
@@ -137,7 +137,7 @@ class BathAppPageTest {
 /**
  * 事件筛选。
  *
- * 判据来自真机分布（见 [PageEventRules] 的表格），所以这几条盯的是分类两侧都不能错：把该算的
+ * 判据来自真机数据分布（见 [PageEventRules] 的表格），因此这些用例校验分类两侧均不得出错：应计入的
  * 筛掉，状态会永远停在旧值上而界面看不出异常；把不该算的放进来，每秒五十来条事件会把重算
  * 线程占满。
  */

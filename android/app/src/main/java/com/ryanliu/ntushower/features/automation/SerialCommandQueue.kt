@@ -14,12 +14,12 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * ## 为什么还要有上限
  *
  * 服务端那边也给每条通道设了在途上限，但它**超时会释放锁**——放弃等待、记为超时、
- * 立刻发下一条。设备并不知道对面已经不等了，可能还在跑第一条。所以**每次超时都会
+ * 立即发送下一条。设备不知道对端已不再等待，可能仍在执行第一条。因此**每次超时都会
  * 让设备端多排一条**，次数不封顶。
  *
- * 截图这类慢操作（1-3 秒）叠上几次超时就够把队列堆高。超过 [maxPending] 时
- * [enqueue] 返回 [EnqueueResult.Rejected]，由调用方回报"服务端过载"——真实原因
- * 是设备这一侧忙不过来，而对调用方来说两者是同一种处境：现在别发，等会儿再试。
+ * 截图等慢操作（1–3 秒）叠加数次超时即可能使队列堆积。超过 [maxPending] 时
+ * [enqueue] 返回 [EnqueueResult.Rejected]，由调用方上报"服务端过载"；实际原因为
+ * 设备侧处理能力不足，对调用方而言二者均表示当前无法接收，需稍后重试。
  */
 class SerialCommandQueue<T>(private val maxPending: Int = DEFAULT_MAX_PENDING) {
 
@@ -34,7 +34,7 @@ class SerialCommandQueue<T>(private val maxPending: Int = DEFAULT_MAX_PENDING) {
         /** 应立刻执行。 */
         data class Run<T>(val item: T) : EnqueueResult<T>
 
-        /** 已排队，等前面的跑完。 */
+        /** 已排队，等待前述命令执行完成。 */
         data object Queued : EnqueueResult<Nothing>
 
         /** 排满了，拒绝。 */

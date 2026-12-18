@@ -201,13 +201,13 @@ def start_hold(session: Session, device_id: str, source: HoldSource) -> None:
 
 
 def mark_hold_armed(session: Session, device_id: str, arming_deadline: datetime) -> None:
-    """布防已写入、拨钟未完成：先记下 MCU 截止。
+    """记录布防已写入、拨钟未完成的状态，先保存 MCU 截止时间。
 
-    这一步让「意图尚未发任何命令」与「整夜覆盖布防已在位、只是偏置未落」可区分
-    （见 power.service 的恢复分支）：前者取消意图不碰设备，后者清状态会把整夜
-    覆盖布防留在 MCU 上。
+    该步骤用于区分"意图尚未发送任何命令"与"整夜覆盖布防已生效、仅偏置未写入"
+    （见 power.service 的恢复分支）：前者取消意图不操作设备，后者清除状态会使整夜
+    覆盖布防保留在 MCU 上。
 
-    hold 已被清掉时是空操作：不让迟到的布防结果复活状态。
+    hold 已被清除时为空操作，避免迟到的布防结果恢复已清除的状态。
     """
     row = _find(session, device_id)
     if row is None or row.hold_started_at is None:
@@ -223,10 +223,10 @@ def mark_hold_applied(
     assignments: list[dict[str, Any]],
     arming_deadline: datetime,
 ) -> None:
-    """记录偏置已施加：墙钟 = 真实 + 偏移，MCU 截止到点入库（崩溃后对账可见）。
+    """记录偏置已施加：墙钟等于真实时间加偏移，MCU 截止时间写入数据库（崩溃后对账可见）。
 
-    started_at 就位为**施加时刻**（意图建立时刻被覆盖）：恢复时刻 = 施加时刻 + 偏移，
-    恢复判定与看板都按这条轴算，两者必须同轴。
+    started_at 记录施加时刻（覆盖意图建立时刻）：恢复时刻等于施加时刻加偏移，
+    恢复判定与看板均依据该时间轴计算，两者必须保持一致。
     """
     row = _find(session, device_id)
     if row is None or row.hold_started_at is None:
@@ -239,7 +239,7 @@ def mark_hold_applied(
 
 
 def clear_hold(session: Session, device_id: str) -> None:
-    """回到 following_schedule：hold 全列清空（幂等）。"""
+    """恢复 following_schedule 状态：清空全部 hold 列（幂等）。"""
     row = _find(session, device_id)
     if row is None or row.hold_started_at is None:
         return
@@ -252,7 +252,7 @@ def clear_hold(session: Session, device_id: str) -> None:
 
 
 def mark_assignment(session: Session, device_id: str, index: int, *, done: bool) -> None:
-    """重分配的一次性标记：写进 hold_assignments 的对应项，进程重启不丢。"""
+    """重分配的一次性标记：写入 hold_assignments 对应项，进程重启不丢失。"""
     row = _find(session, device_id)
     if row is None or row.hold_assignments is None:
         return
@@ -417,7 +417,7 @@ def latest_device_log(session: Session, device_id: str, kind: DeviceLogKind) -> 
 
 def as_record(row: Device) -> DeviceRecord:
     # capabilities 若被外部写成非数组（手改库、旧数据形状），按「未声明」处理而不是让
-    # 一条查询崩掉——档案读取在守卫链上，读不出来等于设备完全不可用。
+    # 单条查询失败——档案读取位于守卫链上，无法读取将导致设备完全不可用。
     caps = row.capabilities if isinstance(row.capabilities, list) else []
     record: DeviceRecord = {
         "device_id": row.id,

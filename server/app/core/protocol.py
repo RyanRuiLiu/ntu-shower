@@ -18,7 +18,7 @@ from app.core.message_types import LINK_ERROR
 PROTOCOL_VERSION = 1
 
 #: RFC 6455 §7.4.1 的 1001 = Going Away：端点主动离开的标准关闭码。部署关闭、
-#: 重连顶替旧连接、清理死连接都用它——不能用 uvicorn 关闭时默认发的 1012，那是
+#: 重连顶替旧连接、清理失效连接均使用它——不得使用 uvicorn 关闭时默认发送的 1012，该码为
 #: 基础设施保留码，OkHttp 以 ProtocolException 拒收。
 WS_CLOSE_GOING_AWAY = 1001
 
@@ -84,8 +84,8 @@ def list_of(frame: JsonObject, key: str) -> list[Any]:
 def as_int(value: object, default: int = 0) -> int:
     """把外部 JSON 标量安全转为 int；类型不符或不可转换时取默认值。
 
-    OverflowError 也在收口之列：`int(float("inf"))` 抛的是 OverflowError 而非
-    ValueError——无穷大与 NaN 属于"不可转换"，同样取默认（属性测试试点抓出的漏网）。
+    OverflowError 同样属于需捕获的转换异常：`int(float("inf"))` 抛出 OverflowError 而非
+    ValueError；无穷大与 NaN 属于"不可转换"，同样取默认值（属性测试发现的遗漏情形）。
     """
     if isinstance(value, (int, float, str)):
         try:

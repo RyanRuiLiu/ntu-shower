@@ -1,4 +1,4 @@
-/** 时间格式化的钉死用例：占位符口径与分钟/秒的进位。 */
+/** 时间格式化的固定用例：占位符口径与分钟/秒的进位。 */
 import { describe, expect, it } from 'vitest'
 
 import {

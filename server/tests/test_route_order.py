@@ -1,6 +1,6 @@
 """根静态挂载排在所有路由之后：`/api`、`/ops`、`/ota`、`/gateway` 不会被它抢走。
 
-Starlette 按注册顺序匹配。`mount("/")` 若排在路由之前，这些前缀会落进静态文件查找
+Starlette 按注册顺序匹配。`mount("/")` 若排在路由之前，这些前缀会进入静态文件查找
 并返回 404——客户端看到的只是"接口不存在"，与真的没有这条路由无法区分。
 
 **路径取自运行时的 OpenAPI，不在这里硬编码**：硬编码的路径会随前缀迁移而过期
@@ -45,4 +45,4 @@ def test_prefixes_reach_their_routers(client: TestClient, app: FastAPI) -> None:
     """不是 404 即证明路由先于静态挂载匹配。"""
     for path in _one_real_path_per_prefix(app.openapi()):
         response = client.get(path)
-        assert response.status_code != 404, f"{path} 落进了静态文件查找"
+        assert response.status_code != 404, f"{path} 进入静态文件查找"

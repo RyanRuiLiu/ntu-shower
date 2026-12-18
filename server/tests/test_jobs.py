@@ -23,7 +23,7 @@ CERT_NO = "9999000001"
 def test_job_keys_are_derived_from_the_decision_table() -> None:
     """前三个任务的键与 `session/policies.py` 的判据表逐字相同。
 
-    它们是从那张表派生的。这条防的是"派生被改回手抄"之后两边各自漂——判据按 A 判、
+    它们由该表派生。本用例防止"派生逻辑被改回人工维护"后两边各自漂移，导致判据按 A 判断、
     看板按 B 显示，表现是"开关开了却不生效"，而库里看不出任何异常。
     """
     decision_keys = {spec.key for spec in policies.JOBS}
@@ -58,7 +58,7 @@ def test_job_config_keys_exist_are_server_scoped_and_of_the_right_kind() -> None
 
 
 def test_power_is_not_in_the_decision_table() -> None:
-    """它不在判据表里是有意的：它的判据是设备级的，塞进去要放一个不成立的形状。"""
+    """其不在判据表中有意为之：其判据属于设备级，加入判据表会引入不成立的形状。"""
     assert "power" not in {spec.key for spec in policies.JOBS}
     entries = {key: (enabled, students) for key, enabled, students in JOBS}
     assert entries["power"] == ("hold_enabled", "hold_students")
@@ -68,7 +68,7 @@ def test_frontend_groups_scheduled_rows_by_the_job_field() -> None:
     """概览页看板按 `job` 字段分组排定动作（ScheduledAction.job）。
 
     jobs 改名时服务端字段从 task/feature 定为 job，前端漏改的表现是四个任务段
-    永远显示"当前没有排定的动作"——静默且无人报错，这里钉住消费的字段名。
+    永远显示"当前没有排定的动作"且无报错，此处固定校验所消费的字段名。
     """
     source = (
         Path(__file__).resolve().parents[2]
@@ -144,7 +144,7 @@ def test_status_includes_the_holding_device(client: TestClient, admin_headers: d
     assert row["device_id"] == "dev-status-hold"
     assert row["state"] == "applied"
     assert row["hold_source"] == "automated"
-    assert row["hold_started_at"] != ""  # 意图建立时刻由 start_hold 落库（真实钟）
+    assert row["hold_started_at"] != ""  # 意图建立时刻由 start_hold 写入数据库（真实时钟）
     assert row["hold_offset_s"] == 660
     assert row["resume_at"] != ""
     assert row["arming_deadline"] != ""

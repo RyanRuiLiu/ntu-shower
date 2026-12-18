@@ -7,7 +7,7 @@
 - CI 的 web job 从入库规格重新生成 schema.d.ts 并 `git diff --exit-code`。
 
 改了接口形状后：`cd server && python -m tools.export_openapi`，再在
-`server/web` 跑 `npm run openapi`。规格内容与会话签名密钥无关，导入
+`server/web` 执行 `npm run openapi`。规格内容与会话签名密钥无关，导入
 应用需要的非空值在此处注入一个仅存在于导出进程的占位；导出走只提供 API 的
 组合，不依赖网页端构建产物。
 """

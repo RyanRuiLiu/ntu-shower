@@ -16,7 +16,7 @@ class ShellChannelTest {
         // 语义是逐字符写出并**丢弃高 8 位**。中文命令因此变成 ASCII 噪声——真机上
         // `echo 测试` 实际执行的是 `echo K-`。
         //
-        // wrap 本身是纯函数，问题出在把它写进管道的那一步；这里验证"我们送进去的字节"
+        // wrap 本身为纯函数，问题出现在将其写入管道的一步；此处验证"传入的字节"
         // 在 UTF-8 下能还原出原命令，而 writeBytes 那种做法必然还原不出。
         val command = "echo 测试"
         val bytes = ShellChannel("test").wrap(command, marker, pidFile).toByteArray(Charsets.UTF_8)

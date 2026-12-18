@@ -18,7 +18,7 @@ object AppConfig {
     const val BATH_MAIN_ACTIVITY = "com.datalook.bath.BathMainActivity"
 
     /**
-     * 设备上算「桌面」的包：浴室 App 退出后落到它们之一，才算真的有人离开了浴室界面。
+     * 设备上视为「桌面」的包：浴室 App 退出后进入其中任一包，才表示用户已实际离开浴室界面。
      *
      * 这台设备的桌面是**新开普的集中控制端**（它注册了 `CATEGORY_HOME`，真机实测按 HOME
      * 落到它），系统自带的 `com.android.launcher` 一并列出。
@@ -26,7 +26,7 @@ object AppConfig {
      * **为什么需要这个判据**：「退到桌面」与「退到别的包」在退出事件上同形，只能由去向区分，
      * 而两者该有相反的处理——退到桌面是有人想离开，要立刻拉回来；退到输入法设置之类的包是
      * 现场人员走调试通道（设备断网时远程失效、又插不了线，这条通道是刻意留的），拉回来
-     * 等于把它废掉。
+     * 等于使其失效。
      */
     val BATH_DESKTOP_PACKAGES = setOf(
         "com.newcapec.control.update",
@@ -40,9 +40,9 @@ object AppConfig {
     /**
      * 浴室 App 的 SharedPreferences（`MODE_PRIVATE`，需 root 读）。
      *
-     * 水控板直控只用其中的 `waterList`（板 IP/端口/起始门号/门数/编码/名称）与
+     * 水控板直控仅使用其中的 `waterList`（板 IP、端口、起始喷头编号、喷头数、编码、名称）与
      * `BathControlPosno`（协议 POS）。**不要读 `usercode`/`seedkey`**——那是制卡密钥，
-     * 与授权出水无关；整份 XML 也不进日志。
+     * 与授权出水无关；完整 XML 也不写入日志。
      *
      * 同一文件里还有旧默认值 `BathControlIP=192.168.16.222`、`DoorCount=48`，那些
      * 不是服务器下发的 waterList，水控板直控明确不读它们。
@@ -60,7 +60,7 @@ object AppConfig {
     /** 本应用在共享存储上的工作目录（OTA 下载、崩溃日志）。 */
     const val WORK_DIR = "/sdcard/ntu-shower"
 
-    /** 未捕获异常堆栈：崩溃处理器写入，重连后随 device/crash 一起上送。 */
+    /** 未捕获异常堆栈：由崩溃处理器写入，重连后随 device/crash 一并上报。 */
     const val CRASH_LOG_NAME = "crash.log"
 
     /** OTA 脱手安装脚本的原始输出（`pm install` 的结论只在这里）。 */

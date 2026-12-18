@@ -30,14 +30,14 @@ object RuntimeConfig {
     /**
      * 把每个键复位为 [ConfigDefaults] 的值。
      *
-     * 存在的原因是本对象是进程内的全局单例：一处改过之后，别处读到的不再是默认值，
+     * 该对象为进程内全局单例：任一位置修改后，其他位置读取到的值不再为默认值，
      * 而测试需要在每个用例开始前拿回确定的状态。
      *
-     * **实现为向 [apply] 提供一份默认值**：该默认值由生成器产出（[ConfigDefaults.asJson]），
-     * 所以这里不再逐键抄一遍——手抄的那份是与 [ConfigDefaults] 必然分叉的第二个来源，
-     * 而且分叉了测试照样通过（它断言的是自己刚设进去的那个值）。
+     * **实现方式为向 [apply] 提供默认值**：该默认值由生成器产出（[ConfigDefaults.asJson]），
+     * 因此此处不逐键重复维护；手工维护的版本是与 [ConfigDefaults] 必然产生偏差的第二来源，
+     * 且偏差后测试仍会通过（测试断言的是刚刚设置的值）。
      *
-     * 生产代码不走这里：配置一旦下发就生效到进程结束。
+     * 生产代码不调用该入口：配置一旦下发即生效至进程结束。
      */
     fun resetToDefaults() {
         apply(ConfigDefaults.asJson())
@@ -46,9 +46,9 @@ object RuntimeConfig {
     /**
      * 键 → 应用函数映射表：新增配置键只需加一行（复杂度不随键数增长）。
      *
-     * **键名只出现在这一处**：lambda 的第二个参数就是 map 的那个键，取值时用它，不再
-     * 手抄一遍。抄两遍的时候敲错一个字母不报错——那一项从此永远读默认值，而
-     * `test_config_spec.py` 只查 map 的键，查不出来。
+     * **键名仅在此处出现**：lambda 的第二个参数即 map 的键，取值时使用该参数，不重复
+     * 维护键名。重复维护时键名拼写错误不会报错，对应配置项将始终读取默认值，而
+     * `test_config_spec.py` 仅检查 map 的键，无法发现该问题。
      */
     private val appliers: Map<String, (JSONObject, String) -> Unit> = mapOf(
         "automation_trace_enabled" to

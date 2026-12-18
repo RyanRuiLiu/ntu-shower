@@ -1,7 +1,7 @@
 """喷头领域的 API 契约与内域视图。
 
 对外（`GET /doors`）是 `contracts.DoorView`。这里的三个内域视图给 mypy strict
-一个可校验的形状——列名拼错、漏键当场红；`DoorLiveView` 另承载完整对账列。
+一个可校验的形状——列名错误或缺失键会立即失败；`DoorLiveView` 另承载完整对账列。
 """
 
 from typing_extensions import TypedDict
@@ -11,7 +11,7 @@ from app.contracts import DoorView as DoorView
 
 #: 状态取值 → 界面中文名。**这是唯一的数据源。**
 #:
-#: 与枚举同处是为了让"加一个状态"这件事一眼看得见还要加什么：枚举加了而这里没加，
+#: 与枚举同处是为了在新增状态时直观确认需同步修改的位置：枚举新增而此处未同步，
 #: 取值时会 KeyError，而不是在界面上静默显示英文键。管理台的 `views/overview.js`
 #: 已经这么做了（缺文案时启动即失败），服务端没有理由更松。
 _STATE_LABELS: dict[DoorState, str] = {
@@ -31,7 +31,7 @@ def state_label(state: DoorState) -> str:
 
 
 class DoorLiveView(TypedDict):
-    """门现态的完整读数：`door_states` 全列，设备原词对账列都在。
+    """喷头当前状态的完整读数：`door_states` 全列，包含与设备原始词对账的列。
 
     `status_raw` 是设备上报的原始整数——只用于排障对账，判状态一律看 `state`。
     """
@@ -51,7 +51,7 @@ class DoorLiveView(TypedDict):
 
 
 class DoorSessionView(TypedDict):
-    """一场占用的读出形状：人 + 门 + 起止 + 两个口径的时长。"""
+    """一次占用的返回结构：用户、喷头、起止时间与两类时长。"""
 
     id: int
     device_id: str

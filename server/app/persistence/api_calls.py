@@ -24,7 +24,7 @@ class ApiCallRecord(TypedDict):
     """一行调用审计（`GET /audit/calls` 的行）。
 
     列即 api_call 表的列；可空字段对应"本行没有该事实"（如匿名调用没有 actor）。
-    `request_body`/`response_body` 是 JSON 体原文（业主裁定如实落库），数据重型
+    `request_body` 与 `response_body` 为 JSON 体原文（经负责人决定按原样写入数据库），数据量大
     响应为占位说明（见 infrastructure/audit.store_body）。
     """
 

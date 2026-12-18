@@ -1,10 +1,10 @@
-"""配置域 API：全局配置、配置登记表与单台覆盖（admin）。
+"""配置域 API：全局配置、配置登记表与单台设备覆盖（管理员）。
 
-读取与写入都返回合并后的有效配置（config），而不是库里存的差异项——调用方
-关心的是"这台设备现在实际用什么值"，差异项是存储细节。
+读取与写入均返回合并后的有效配置（config），而非数据库中的差异项：调用方
+关注该设备当前实际使用的值，差异项属于存储细节。
 
-入参先经 store.validate：未知键、类型不符、超出范围都在此拒绝（422）。配置
-错误若下发到设备，后果是设备侧行为异常（例如心跳间隔为 0 会导致心跳风暴）。
+入参先经 store.validate 校验：未知键、类型不符与超出范围均在此拒绝（422）。配置
+错误若下发至设备，会导致设备侧行为异常（例如心跳间隔为 0 会引发心跳风暴）。
 """
 
 from fastapi import APIRouter, Depends, Security
@@ -34,18 +34,18 @@ admin_router = APIRouter(prefix="/api/v1", tags=["config"], responses=problem_re
 
 
 class ConfigUpdateRequest(BaseModel):
-    """配置改动。允许只提交变化的键；与默认值相同的项会被忽略，不固化成覆盖。"""
+    """配置改动；允许仅提交变更的键，与默认值相同的项会被忽略，不固化为覆盖项。"""
 
     config: ConfigValues = Field(default_factory=dict)
 
 
 def _device_scope(overrides: ConfigValues) -> ConfigValues:
-    """只取设备域的那部分。用来判断"这次改动需不需要惊动设备"。"""
+    """仅选取设备域配置，用于判断本次改动是否需要通知设备。"""
     return {key: value for key, value in overrides.items() if SPECS_BY_KEY[key].scope is not SERVER}
 
 
 def _validated(values: ConfigValues) -> ConfigValues:
-    """校验入参，把领域异常转成 problem+json。"""
+    """校验入参并将领域异常转换为 problem+json。"""
     try:
         return store.validate(values)
     except store.InvalidConfigError as exc:
@@ -53,12 +53,12 @@ def _validated(values: ConfigValues) -> ConfigValues:
 
 
 def _validated_device_overrides(values: ConfigValues) -> ConfigValues:
-    """校验单台覆盖的入参，并拒掉只服务于服务端的键。
+    """校验单台设备覆盖入参，并拒绝仅用于服务端的配置键。
 
-    服务端的键在服务器上运行（后台任务、链路维持、调试通道那些），它们**不按设备区分**：
-    收进来之后 `device_effective` 会把它滤掉、永远不下发，而 `effective` 会把它当真——
-    于是"同一份阈值、每台设备各不相同"这种既推不出去又说得出口的状态就悄悄存在了。
-    这个口子不应存在，在此拒绝。
+    服务端键在服务器上运行（后台任务、链路维护、调试通道等），不按设备区分：
+    若允许写入，`device_effective` 会将其过滤且永不下发，而 `effective` 会将其视为有效值，
+    从而产生"阈值按设备各不相同、既无法下发又对外报告"的矛盾状态。
+    该路径不应存在，因此在此拒绝。
     """
     checked = _validated(values)
     server_only = sorted(key for key in checked if SPECS_BY_KEY[key].scope is SERVER)
@@ -69,9 +69,9 @@ def _validated_device_overrides(values: ConfigValues) -> ConfigValues:
 
 @admin_router.get("/config/spec", dependencies=[Security(caller, scopes=["config:read"])], summary="配置登记表")
 def get_config_spec() -> ConfigSpecCatalog:
-    """配置登记表：每个键的类型、范围、默认值、归属、分组与说明。
+    """返回配置登记表，包括各配置键的类型、范围、默认值、归属、分组与说明。
 
-    客户端据此渲染控件（布尔用开关、整数输入框带上下限），不硬编码第二份键表。
+    客户端据此渲染控件（布尔值使用开关，整数使用带上下限的输入框），不硬编码配置键清单。
     """
     return {
         "sections": [{"key": key, "title": title} for key, title in SECTIONS],
@@ -91,10 +91,10 @@ def get_global_config(session: Session = Depends(get_db)) -> GlobalConfigView:
 async def put_global_config(req: ConfigUpdateRequest) -> GlobalConfigUpdateResult:
     """更新全局覆盖，并把新的有效配置推送给所有在线设备。"""
     before, revision, overrides = await run_with_session(store.save_global_overrides, _validated(req.config))
-    # 服务端的键不下发，所以只有**设备域那部分真的变了**才需要惊动设备：在服务器上运行的
-    # 那些改动保存即生效，再推送一条与上次相同的 config.update 对设备只是一次无效传输。
-    # 定时器重算与设备推送都由订阅者做（写侧不 import sessions，见 notifier.py 的
-    # 模块注释）；推送目标是在线设备全体，订阅者逐台并发等待，单台慢设备不拖慢整批。
+    # 服务端键不下发，因此仅当设备域配置实际变更时才需通知设备：在服务器上运行的
+    # 配置修改保存后立即生效，重复推送与上次相同的 config.update 只会产生无效传输。
+    # 定时器重算与设备推送由订阅者处理（写侧不导入 sessions，见 notifier.py 的模块文档）；
+    # 推送目标为全部在线设备，订阅者逐台并发等待，单台慢设备不会阻塞整批。
     push_targets = (
         [device_id for device_id, _ws in manager.online_connections()]
         if _device_scope(before) != _device_scope(overrides)
@@ -119,10 +119,10 @@ async def put_global_config(req: ConfigUpdateRequest) -> GlobalConfigUpdateResul
     dependencies=[Security(caller, scopes=["config:read"]), Depends(device_scope_guard)],
 )
 def get_device_config(device_id: str, session: Session = Depends(get_db)) -> DeviceConfigView:
-    """该设备的有效配置与它自己的覆盖项（区分「已单独覆盖」与「跟随全局」）。
+    """返回该设备的有效配置及其覆盖项，用于区分"已单独覆盖"与"跟随全局"。
 
-    `revision` 是**这台设备自身的覆盖修订号**，没有覆盖时为 0；它与全局修订号
-    各自独立计数，不可相互比较。全局有效值见 `GET /api/v1/config`。
+    `revision` 为该设备自身覆盖项的修订号，无覆盖时为 0；与全局修订号各自独立计数，
+    不可相互比较。全局有效值见 `GET /api/v1/config`。
     """
     override = store.get_device_overrides(session, device_id)
     return {
@@ -133,7 +133,7 @@ def get_device_config(device_id: str, session: Session = Depends(get_db)) -> Dev
 
 
 def _save_device_config(session: Session, device_id: str, values: ConfigValues) -> tuple[int, ConfigValues]:
-    """在同一个线程内会话里完成设备校验与设备覆盖写入。"""
+    """在同一线程的数据库会话中完成设备校验与设备覆盖写入。"""
     require_trusted_online_device(device_id, session)
     return store.put_device_overrides(session, device_id, values)
 

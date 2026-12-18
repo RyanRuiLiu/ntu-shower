@@ -19,7 +19,7 @@ ANDROID_SRC = REPO_ROOT / "android" / "app" / "src" / "main" / "java" / "com" / 
 #: 设备端构造结果状态用的字面量，形如 `CommandOutcome(id, "ok", ...)`。
 _STATUS = re.compile(r'CommandOutcome\([^,]+,\s*"([a-z_]+)"')
 
-#: 设备端塞进结果 data 的字段名（具名参数或位置参数两种写法）。必须限定在
+#: 设备端写入结果 data 的字段名（具名参数或位置参数两种写法）。必须限定在
 #: CommandOutcome 的构造里：JSONObject().put 在协议各处都在用，不全是命令结果。
 _DATA_KEY = re.compile(r'(?:data\s*=\s*|CommandOutcome\([^)]*?)JSONObject\(\)\.put\("([a-z_]+)"')
 
@@ -53,7 +53,7 @@ def test_device_statuses_are_registered() -> None:
 
 
 def test_device_data_keys_are_registered() -> None:
-    """设备端塞进 data 的字段名要与登记表一致；写错一个键前端就取到空值。"""
+    """设备端写入 data 的字段名须与登记表一致；写错一个键前端即取到空值。"""
     registered = {key for keys in outcomes.ACTION_DATA.values() for key in keys}
     unknown = sorted(set(_DATA_KEY.findall(_android_source())) - registered)
     assert not unknown, f"设备端返回了未登记的 data 字段：{unknown}"

@@ -78,7 +78,7 @@ def test_expired_token_is_rejected(client: TestClient, account: None, monkeypatc
     from itsdangerous.timed import TimestampSigner
 
     # context() 只回滚这一段补丁：直接 undo() 会连 autouse 夹具（数据库隔离）的
-    # 补丁一起退掉，CI 上审计中间件就会写进未隔离的默认库。
+    # 补丁一同撤销后，CI 上审计中间件会写入未隔离的默认数据库。
     payload = base64.b64encode(json.dumps({"u": USER}).encode("utf-8"))
     with monkeypatch.context() as m:
         m.setattr(

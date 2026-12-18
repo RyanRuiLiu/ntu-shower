@@ -1,33 +1,32 @@
-"""每设备串行的自动化执行器：会话与电源状态变更的唯一执行边界。
+"""每设备串行的自动化执行器，是会话与电源状态变更的唯一执行边界。
 
-## 为什么需要它
+## 设计原因
 
-帧是事件驱动的：同一台设备在一条命令执行期间可能连续上报多条状态帧。此前
-power 的帧驱动重分配对每帧起一个 asyncio 任务，任务在**开始时**读一次 hold
-状态；两条任务于是都基于同一份「分配未完成」的旧状态各下发一条 assign，第二条
-把第一条刚建立的 waiting 会话结算掉（2026-12-10 23:48 二楼 4 号）。
+帧为事件驱动：同一台设备在命令执行期间可能连续上报多条状态帧。此前 power 的帧驱动重分配
+对每帧创建一个 asyncio 任务，任务在开始时读取一次 hold 状态；两个任务均基于同一份"分配未完成"的
+旧状态各自下发 assign，第二条命令将第一条刚创建的 waiting 会话结算（2026-12-10 23:48 二楼 4 号）。
 
-调度器已有每设备队列，但它只保护自己的任务；power 与手动 HTTP 各自在边界之外。
-设备只有一套浴室 App 与一个 MCU，所有会改变「谁在用哪个喷头」「设备钟/布防」
-的决策必须按设备串行——这正是本模块的唯一职责。
+调度器已有每设备队列，但其仅保护调度器自身任务；power 与手动 HTTP 均在该边界之外。
+每台设备只有一套浴室 App 与一个 MCU，所有改变"用户与喷头占用关系"或"设备时钟与布防"的决策
+必须按设备串行，这是本模块的唯一职责。
 
 ## 语义
 
 - **每设备一个 worker**：任务按提交顺序执行；跨设备并行。
-- **后台任务合并**：同一 (设备, key) 同时只允许一个排队项。任务开始执行时
-  才读状态；执行期间到达的同类事件会排一个后续项，由它在新的现态上重新判断。
-- **手动任务不合并**：调用方拿到 Future，排队时间计入它给的 timeout。
-- **有界队列**：超过 [MAX_PENDING_PER_DEVICE] 时后台任务丢弃并留痕，手动任务
-  抛 [QueueFullError]，由 HTTP 层转成现有过载问题。
-- **异常隔离**：单个任务失败只影响它自己；worker 继续处理后续任务。
+- **后台任务合并**：同一（设备，key）同时仅允许一个排队项。任务开始执行时读取状态；
+  执行期间到达的同类事件会排入后续任务，由其在最新状态上重新判断。
+- **手动任务不合并**：调用方获取 Future，排队时间计入其提供的 timeout。
+- **有界队列**：超过 [MAX_PENDING_PER_DEVICE] 时后台任务丢弃并记录，手动任务抛出
+  [QueueFullError]，由 HTTP 层转换为现有过载问题。
+- **异常隔离**：单个任务失败仅影响该任务；worker 继续处理后续任务。
 
 ## 生命周期
 
-`start()` 在组合根装配；`stop()` 取消 worker（在途任务被取消，命令传输层按
-既有的 aborted 语义收尾）。测试通过 `_reset()` 清理进程内状态。
+`start()` 在组合根装配；`stop()` 取消 worker（进行中的任务被取消，命令传输层按既有
+aborted 语义收尾）。测试通过 `_reset()` 清理进程内状态。
 
-worker 与创建它的事件循环绑定：队列在首次等待时绑定循环，跨循环复用会抛
-`RuntimeError`，因此换循环即重建。生产只有一个循环，这条规则只在测试里生效。
+worker 与创建它的事件循环绑定：队列在首次等待时绑定事件循环，跨循环复用会抛出
+`RuntimeError`，因此事件循环变化时重新创建。生产环境仅有一个事件循环，该规则仅在测试中生效。
 """
 
 from __future__ import annotations
@@ -45,7 +44,7 @@ MAX_PENDING_PER_DEVICE = 16
 
 
 class QueueFullError(Exception):
-    """该设备的自动化队列已满：调用方应按过载处理，不要继续堆积。"""
+    """该设备的自动化队列已满；调用方应按过载处理，不得继续堆积。"""
 
 
 class JobTimeoutError(TimeoutError):
@@ -56,8 +55,8 @@ class JobTimeoutError(TimeoutError):
 class JobContext:
     """任务执行上下文。
 
-    `remaining_s` 是手动任务的剩余预算（排队时间已扣除），任务应把它继续传给
-    命令层，保持「等锁与等结果共用同一截止时刻」的既有语义；后台任务为 None。
+    `remaining_s` 为手动任务的剩余预算（已扣除排队时间），任务应将其继续传递至
+    命令层，保持"等锁与等结果共用同一截止时刻"的既有语义；后台任务为 None。
     """
 
     device_id: str
@@ -84,7 +83,7 @@ class _Worker:
     queue: asyncio.Queue[_Job] = field(default_factory=asyncio.Queue)
     #: 已排队、尚未开始的 key。任务开始即移除，允许执行期间再排一个后续项。
     queued_keys: set[str] = field(default_factory=set)
-    #: 正在执行的 key，供需要「已有同类任务在跑就跳过」的对账类任务使用。
+    #: 正在执行的任务 key，供需要"已有同类任务执行时跳过"的对账类任务使用。
     running_keys: set[str] = field(default_factory=set)
     task: asyncio.Task[None] | None = None
 
@@ -135,7 +134,7 @@ def submit(device_id: str, key: str, factory: _JobFactory) -> bool:
     """提交一个后台任务；同 key 已有排队项时丢弃，返回是否入队。
 
     合并只针对「排队中」：正在执行的任务不阻止新任务入队，因此执行期间到达的
-    状态变化会有一个后续任务在新现态上重新判断，不会被吞掉。
+    状态变化会由后续任务在新的现态上重新判断，不会被丢弃。
     """
     worker = _worker(device_id)
     if worker is None:
@@ -196,10 +195,11 @@ async def join(device_id: str) -> None:
 
 
 def has_pending(device_id: str, prefix: str) -> bool:
-    """该设备是否有 key 以 `prefix` 开头的排队或执行中任务。
+    """判断该设备是否存在 key 以 `prefix` 开头的排队或执行中任务。
 
-    power 的写钟/恢复用它让路：队列里还有会话命令（分配/结算/续期）时，
-    跳钟会把命令刚建立的会话清掉。"""
+    power 的写钟与恢复操作据此避让：队列中仍有会话命令（分配、结算、续期）时，
+    时钟跳变会清空命令刚创建的会话。
+    """
     worker = _workers.get(device_id)
     if worker is None:
         return False

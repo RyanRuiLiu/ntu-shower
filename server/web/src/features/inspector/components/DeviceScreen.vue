@@ -32,11 +32,11 @@ export interface ScreenGesture {
 
 const emit = defineEmits<{ gesture: [gesture: ScreenGesture] }>()
 
-/** 按住多久算长按而不是单击：取 Android 系统判长按的标准值，比它短会被设备当成点击。 */
+/** 长按判定阈值：采用 Android 系统标准值，低于该值会被设备识别为单击。 */
 const TAP_MAX_MS = 500
-/** 移动超过这个像素就不再算点击，转为滑动。 */
+/** 移动距离超过该像素值则不再视为点击，转为滑动。 */
 const DRAG_THRESHOLD = 5
-/** 滑动距离小于这个值不算数（只是手抖）。 */
+/** 滑动距离小于该值不生效，视为手部抖动。 */
 const SWIPE_MIN = 8
 
 const frame = useTemplateRef<HTMLDivElement>('frame')

@@ -91,7 +91,7 @@ describe('内联样式契约', () => {
     expect(offenders).toEqual([])
   })
 
-  it('脚本不得直写样式属性；setProperty 只写自定义属性', () => {
+  it('脚本不得直接写样式属性；setProperty 仅用于自定义属性', () => {
     const offenders: string[] = []
     for (const { file, text } of sources('.vue')) {
       for (const m of text.matchAll(/\.style\.(?!setProperty\()/g))
@@ -226,7 +226,7 @@ describe('数据面契约', () => {
   })
 })
 
-describe('跨面钉子', () => {
+describe('跨模块一致性约束', () => {
   it('错误一律经 problemText 出「失败 · 」口径，禁止裸 error.message 直出', () => {
     const offenders: string[] = []
     for (const { file, text } of sources('.vue')) {

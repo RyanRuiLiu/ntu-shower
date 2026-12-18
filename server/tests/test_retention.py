@@ -1,8 +1,8 @@
-"""保留期统一单一旋钮的钉子。
+"""保留期统一单一配置项的校验。
 
 全部保留表跟随 settings.audit_retention_days（NIST SP 800-92 的 90 天热保留
 主流口径）：登记完整性、业务永久表不误入、prune 按单一旋钮执行、VACUUM 只在
-设备离线的静默窗口运行——四者由这里钉住。业务永久表（会话/段/门状态迁移）
+设备离线后的静默窗口运行，四者由此处校验。业务永久表（会话/段/门状态迁移）
 的 docstring 写的是「永久保留」。
 """
 
@@ -66,7 +66,7 @@ def _seed_old_command(session: Session, days_ago: int, seq: int) -> None:
 def test_prune_follows_the_single_knob(session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
     """保留期是单一旋钮：改 audit_retention_days 一处，全部表同时生效。
 
-    以 command_audits 为钉：旋钮 30 时 60 天前的行被清，旋钮 90 时同一行保留。
+    以 command_audits 为校验对象：配置项为 30 时 60 天前的行被清除，为 90 时同一行保留。
     """
     _seed_old_command(session, days_ago=60, seq=1)
 
@@ -81,7 +81,7 @@ def test_prune_follows_the_single_knob(session: Session, monkeypatch: pytest.Mon
 
 
 def test_prune_uses_the_setting_value(session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
-    """prune 的天数参数与 settings.audit_retention_days 同源（单一旋钮的接线钉）。"""
+    """prune 的天数参数与 settings.audit_retention_days 同源（单一配置项的接线校验）。"""
     captured: dict[str, int] = {}
 
     def spy(_session: Session, retention_days: int, _retentions: object) -> int:
@@ -134,5 +134,5 @@ def test_vacuum_runs_in_the_silent_window(monkeypatch: pytest.MonkeyPatch, tmp_p
 
     asyncio.run(retention.maybe_vacuum())
 
-    assert events, "VACUUM 未执行或未留痕"
+    assert events, "VACUUM 未执行或未记录"
     assert events[0][0] == "maintenance.vacuum"

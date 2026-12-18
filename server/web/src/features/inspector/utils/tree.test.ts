@@ -1,4 +1,4 @@
-/** tree.ts 纯逻辑的钉死用例：解析形状、几何换算与搜索前缀。 */
+/** tree.ts 纯逻辑的固定用例：解析形状、几何换算与搜索前缀。 */
 import { describe, expect, it } from 'vitest'
 
 import {

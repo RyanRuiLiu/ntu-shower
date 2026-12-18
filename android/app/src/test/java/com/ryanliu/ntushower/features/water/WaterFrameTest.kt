@@ -85,7 +85,7 @@ class WaterFrameTest {
     @Test
     fun `keeps scanning all frames in one read`() {
         // 1F 一次 read 里的 166 字节：我们的状态帧在前，后面还跟着浴室 App 轮询帧与
-        // 一个 ack。解析器不能把“第一帧”当成唯一结果，也不能被后面的帧截断。
+        // 一个 ack。解析器不得将"第一帧"视为唯一结果，也不得被后续帧截断。
         val frames = WaterFrame.parseFrames(
             hex(
                 "24 EB 2E 01 00 00 00 00 00 00 00 87 01 99 02 01 00 00 2E 0C 01 9B 00 63 01 01 00 " +
@@ -202,7 +202,7 @@ class WaterFrameTest {
 
     @Test
     fun `rejects a frame whose declared length exceeds the bytes given`() {
-        // 头部声明 length=1 但只给到 12 字节整（不含 payload）：长度账在 CRC 之前对不上
+        // 头部声明 length=1 但仅提供 12 字节（不含 payload）：长度校验在 CRC 之前不一致。
         val frame = normal(byteArrayOf(0, 0xB1.toByte(), 7, 20))
         val truncated = frame.copyOf(12)
         assertNull(WaterFrame.parseFrame(truncated))

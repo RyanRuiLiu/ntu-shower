@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /**
  * 设备自注册与链路关闭码的纯逻辑：请求组装、响应解析、关闭码判定，
- * 不碰 android 类型，JVM 单测直接覆盖。
+ * 不依赖 Android 类型，可直接通过 JVM 单元测试覆盖。
  *
  * 注册协议与服务端 `POST /api/v1/devices/enroll` 对应：Bearer 传 APK 内置的
  * claim 令牌，请求体是设备自报档案（与 link.hello 的同一组字段），响应

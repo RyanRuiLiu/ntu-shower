@@ -2,7 +2,7 @@
 
 uvicorn 的 shutdown 先对全部连接发 1012、之后才进入 lifespan——部署入口必须在
 它之前发 1001（2026-11-22 生产实证：设备记录 "Code 1012 is reserved"）。入口
-用错（退回 uvicorn CLI）会让这道修复整体失效，Dockerfile CMD 一并钉住。
+用错（退回 uvicorn CLI）会使该修复整体失效，Dockerfile CMD 一并校验。
 """
 
 import asyncio

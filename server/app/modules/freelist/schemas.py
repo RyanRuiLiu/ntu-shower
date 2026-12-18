@@ -1,7 +1,7 @@
 """免费名单领域的 API 契约。
 
-名单在 HTTP 边界是**行**：读出来是行、交回去也是行。文件的行尾形状只在 service 里
-拼（[service.render]），HTTP 边界与网页端都不碰它。
+名单在 HTTP 边界以行为单位：读取与提交均使用行列表。文件行尾格式仅在 service 中
+拼接（[service.render]），HTTP 边界与网页端不处理该细节。
 """
 
 from typing import Annotated
@@ -9,21 +9,21 @@ from typing import Annotated
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import TypedDict
 
-#: 一个学号：占满一整行，所以非空、且不含空白。
+#: 单个学号：占满一整行，因此非空且不含空白。
 #:
-#: 长度放到 32 而不按形状卡：设备上那份原件里混着 7 位的学号与 11 位的手机号，浴室 App
-#: 两者都认——照它的实际取值来，不照"学号该长什么样"的想象来。
+#: 长度上限设为 32 而不限制具体格式：设备原始文件中同时包含 7 位学号与 11 位手机号，浴室 App
+#: 均接受，因此依据实际取值设计，不按假设的学号格式限制。
 #:
-#: **只收可打印 ASCII**。那份文件是给浴室 App 按字节读的，中文或全角字符写进去它认不
-#: 出来——而认不出来不报错，表现只是"这个人没免费"。从 Word 或网页粘名单很容易带进
-#: 全角字符，所以在入口拦下，不让它静默生效。
+#: **仅接受可打印 ASCII**。该文件由浴室 App 按字节读取，写入中文或全角字符后无法
+#: 识别，且识别失败时不报错，仅表现为该用户未获得免费资格。从 Word 或网页粘贴名单时容易带入
+#: 全角字符，因此在入口拒绝，避免其静默生效。
 Student = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[\x21-\x7e]+$", max_length=32)]
 
 
 class FreelistRequest(BaseModel):
-    """整份替换免费名单。
+    """完整替换免费名单。
 
-    空列表是合法输入：名单为空即无免费人员，这是设备上原件的既有语义（不是「未填写」）。
+    空列表为合法输入：名单为空表示无免费人员，与设备原始文件的既有语义一致（并非"未填写"）。
     """
 
     students: list[Student] = Field(description="名单，每行一个学号；空列表表示无免费人员")

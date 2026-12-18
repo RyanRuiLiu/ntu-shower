@@ -123,17 +123,16 @@ def _kotlin() -> str:
 
 
 def _kotlin_config_defaults() -> str:
-    """下发给设备的每个配置键的默认值，以及把它们拼成一个对象的入口。
+    """下发至设备的每个配置键默认值，以及将全部默认值组装为对象的入口。
 
-    设备端的 `RuntimeConfig` 需要**一个初值**才能编译——它在拿到服务端下发的配置之前
-    得先有个能用的值。此前那些初值是手抄的，与 `spec.py` 的默认值是两份独立的东西：
-    两边写得不一致时，设备的行为取决于"配置下发到了没有"，而在启动后的头几百毫秒里
-    它一定是没到的那一份。
+    设备端 `RuntimeConfig` 需要**初始值**才能编译，在收到服务端下发配置之前必须具有
+    可用值。此前初始值由人工维护，与 `spec.py` 默认值相互独立：两边不一致时，设备行为
+    取决于"配置是否已下发"，而启动后的前数百毫秒内配置必然尚未到达。
 
-    只生成 `scope=DEVICE` 的键：SERVER 归属的键根本不下发，设备端也不需要它们。
+    仅生成 `scope=DEVICE` 的键：SERVER 归属的键不下发，设备端无需包含。
 
-    `asJson()` 供 `RuntimeConfig.resetToDefaults` 复位用。**它必须生成**：手写一份
-    拼装就是第三个可能与登记表漂移的地方（`ConfigCache` 的类注释警告过同一件事）。
+    `asJson()` 用于 `RuntimeConfig.resetToDefaults` 复位。**必须生成**：手写组装会成为第三个
+    可能与登记表不一致的位置（`ConfigCache` 的类注释已说明同一问题）。
     """
     kotlin_type = {ConfigKind.INT: "Long", BOOL: "Boolean"}
     device_specs = [spec for spec in CONFIG_SPECS if spec.scope is DEVICE]
@@ -146,13 +145,13 @@ def _kotlin_config_defaults() -> str:
         "/**",
         " * 远程配置的默认值。",
         " *",
-        " * **本文件由 tools/sync_contracts.py 生成，不要手改**——改了会在下一轮生成时被覆盖，",
-        " * 而 `tests/test_contract_sync.py` 也会立刻失败。要改默认值，改服务端的",
+        " * **本文件由 tools/sync_contracts.py 生成，禁止手动修改**，手动修改将在下次生成时被覆盖，",
+        " * 且 `tests/test_contract_sync.py` 会立即失败。修改默认值须修改服务端",
         " * `app/modules/config/spec.py` 后重新生成。",
         " *",
-        " * **默认值只有这一处**（它的上游是 spec.py）。设备端不另写一份：两份手写的默认值",
-        " * 必然在某次改动后分叉，而分叉的表现是「行为取决于配置有没有下发到」——",
-        " * 启动后的头几百毫秒里它一定没到，于是表现为偶发的、难以复现的行为差异。",
+        " * **默认值仅此一处**（上游为 spec.py）。设备端不得另写一份：两份手写默认值",
+        " * 必然在变更后出现分歧，表现为「行为取决于配置是否已下发」；",
+        " * 启动后的前数百毫秒内配置尚未下发，会导致偶发且难以复现的行为差异。",
         " */",
         "object ConfigDefaults {",
     ]
@@ -163,7 +162,7 @@ def _kotlin_config_defaults() -> str:
         lines.append(f"    const val {_constant_of_key(spec.key)} = {_kotlin_literal(spec, kotlin_type)}")
 
     lines.append("")
-    lines.append("    /** 全部默认值拼成一个对象，供 `RuntimeConfig.resetToDefaults` 复位用。 */")
+    lines.append("    /** 全部默认值组装为一个对象，供 `RuntimeConfig.resetToDefaults` 复位使用。 */")
     lines.append("    fun asJson(): JSONObject = JSONObject()")
     for spec in device_specs:
         lines.append(f'        .put("{spec.key}", {_constant_of_key(spec.key)})')
@@ -173,13 +172,13 @@ def _kotlin_config_defaults() -> str:
 
 
 def _constant_of_key(key: str) -> str:
-    """配置键 → Kotlin 常量名。`automation_trace_enabled` → `AUTOMATION_TRACE_ENABLED`。"""
+    """配置键转换为 Kotlin 常量名，如 `automation_trace_enabled` 转为 `AUTOMATION_TRACE_ENABLED`。"""
     return key.upper()
 
 
 def _kotlin_literal(spec: ConfigSpec, kotlin_type: dict[ConfigKind, str]) -> str:
-    # 查表失败要说清"是哪个键、缺哪种类型"：裸 KeyError 不指向该补什么，而设备域出现
-    # 新 kind（如 TEXT_MAP）时，正是要在这里补映射——下一条断言到不了这一步。
+    # 查找失败时须说明具体配置键与缺失类型：直接抛出 KeyError 无法指示需要补充的映射；
+    # 设备域新增 kind（如 TEXT_MAP）时正需在此补充映射，后续断言无法到达该步骤。
     kind_name = kotlin_type.get(spec.kind)
     if kind_name is None:
         message = f"配置键 {spec.key} 的类型 {spec.kind} 还没有对应的 Kotlin 类型"
@@ -188,7 +187,7 @@ def _kotlin_literal(spec: ConfigSpec, kotlin_type: dict[ConfigKind, str]) -> str
         return "true" if spec.default else "false"
     if spec.kind is ConfigKind.INT:
         return f"{spec.default}L"
-    # 文本：转义反斜杠与引号，避免默认值里的字符破坏生成结果
+    # 文本：转义反斜杠与引号，避免默认值中的字符破坏生成结果。
     text = str(spec.default).replace("\\", "\\\\").replace('"', '\\"')
     if kind_name != "String":
         message = f"未预料的配置类型：{spec.kind}"
@@ -197,11 +196,11 @@ def _kotlin_literal(spec: ConfigSpec, kotlin_type: dict[ConfigKind, str]) -> str
 
 
 def _kotlin_reason_codes() -> str:
-    """设备端要回报的失败原因码。
+    """设备端需回报的失败原因码。
 
-    生成的是**全部**登记项，而不是只挑设备端用得到的那几个：挑挑拣拣意味着"哪些是
-    设备端该用的"这件事又有了一个需要人工维护的清单，而它的失效方式是不报错——
-    设备端想回一个码却发现常量不存在，于是随手写个字面量。
+    生成**全部**登记项，而非仅筛选设备端使用项：筛选会使"哪些为设备端所需"再次形成
+    需人工维护的清单，其失效方式为无报错异常，设备端需要返回某码时发现常量不存在，
+    从而改为手写字面量。
     """
     lines = [
         "package com.ryanliu.ntushower.transport",
@@ -209,12 +208,12 @@ def _kotlin_reason_codes() -> str:
         "/**",
         " * 失败原因码（协议 `device.command_result.reason_code` 的取值）。",
         " *",
-        " * **本文件由 tools/sync_contracts.py 生成，不要手改**——改了会在下一轮生成时被覆盖，",
-        " * 而 `tests/test_contract_sync.py` 也会立刻失败。要动取值或文案，改服务端的",
+        " * **本文件由 tools/sync_contracts.py 生成，禁止手动修改**，手动修改将在下次生成时被覆盖，",
+        " * 且 `tests/test_contract_sync.py` 会立即失败。修改取值或文案须修改服务端",
         " * `app/core/reason_codes.py` 后重新生成。",
         " *",
-        " * 设备端回报时**必须**用这里的常量：服务端的 `tests/test_reason_codes.py` 会解析",
-        " * 本目录下的 Kotlin 源码，出现未登记的码就失败。",
+        " * 设备端回报时**必须**使用此处常量：服务端 `tests/test_reason_codes.py` 会解析",
+        " * 本目录下的 Kotlin 源码，出现未登记的原因码即测试失败。",
         " */",
         "object ReasonCodes {",
     ]
@@ -229,16 +228,16 @@ def _kotlin_reason_codes() -> str:
 
 
 def _constant_of_reason(code: str) -> str:
-    """原因码 → Kotlin 常量名。`command.deadline_exceeded` → `COMMAND_DEADLINE_EXCEEDED`。"""
+    """原因码转换为 Kotlin 常量名，如 `command.deadline_exceeded` 转为 `COMMAND_DEADLINE_EXCEEDED`。"""
     return code.replace(".", "_").upper()
 
 
 def _kotlin_outcomes() -> str:
     """设备端的结果状态常量。
 
-    设备端此前在 `CommandOutcome(id, "ok", ...)` 里写裸字面量，与服务端的登记表是
-    两份独立的东西——协议 schema 写 `blocked`、服务端发 `rejected` 而设备端不知道
-    这个值存在，三处对不上且没有测试会发现。生成之后它们在编译期就是同一组。
+    设备端此前在 `CommandOutcome(id, "ok", ...)` 中使用裸字面量，与服务端登记表相互
+    独立：协议 schema 使用 `blocked`、服务端发送 `rejected`，而设备端不知晓该值，
+    三处不一致且无测试发现。生成后三者在编译期属于同一组定义。
     """
     lines = [
         "package com.ryanliu.ntushower.transport",
@@ -246,15 +245,15 @@ def _kotlin_outcomes() -> str:
         "/**",
         " * 命令结果状态（协议 `device.command_result.status` 的取值）。",
         " *",
-        " * **本文件由 tools/sync_contracts.py 生成，不要手改**——改了会在下一轮生成时被覆盖，",
-        " * 而 `tests/test_contract_sync.py` 也会立刻失败。要动取值，改服务端的",
-        " * `app/core/outcomes.py` 后重新生成。",
+        " * **本文件由 tools/sync_contracts.py 生成，禁止手动修改**——手动修改会在下次生成时被覆盖，",
+        " * 且 `tests/test_contract_sync.py` 会立即失败。修改取值须先修改服务端",
+        " * `app/core/outcomes.py`，然后重新生成。",
         " *",
-        " * 四者的分界（判断该回哪个时照这个来）：",
-        " * - [OK]        做完了",
-        " * - [FAILED]    动手了但没成",
-        " * - [TIMEOUT]   超过时限没有结论，**不知道成没成**",
-        " * - [REJECTED]  根本没动手，没有副作用，**重试是安全的**",
+        " * 四者边界（判定返回值时依据以下定义）：",
+        " * - [OK]        操作已成功完成",
+        " * - [FAILED]    已执行操作但未成功",
+        " * - [TIMEOUT]   超过时限且结果未知：无法确定操作是否成功",
+        " * - [REJECTED]  未执行操作：前置条件不满足，无副作用，可安全重试",
         " */",
         "object OutcomeStatus {",
     ]
@@ -275,23 +274,23 @@ def _kotlin_outcomes() -> str:
 
 
 def _kotlin_ota() -> str:
-    """设备端校验版本号用的形状。
+    """设备端校验版本号所用的格式。
 
-    版本号由服务端的发布流程铸造、拼进文件路径（见 ota/service.py 顶部的安全注释）。
-    设备端下载前按同一形状校验 manifest 的 `version` 字段——此前设备端手抄了一份正则、
-    靠注释提醒两边保持一致，漂移是静默的；生成之后形状只有这一个来源。
+    版本号由服务端发布流程生成并拼入文件路径（见 ota/service.py 顶部的安全注释）。
+    设备端下载前按同一格式校验 manifest 的 `version` 字段；此前设备端手写正则并依赖注释
+    保持两边一致，不一致时无报错；生成后格式仅有一个来源。
     """
-    # Kotlin 原始字符串字面量：反斜杠按字面量保留，供正则直接使用
+    # Kotlin 原始字符串字面量：反斜杠按字面量保留，供正则直接使用。
     pattern = OTA_VERSION_PATTERN
     lines = [
         "package com.ryanliu.ntushower.transport",
         "",
         "/**",
-        " * OTA 版本号的形状：服务端发布时铸造、拼进文件路径，设备端下载前按它校验",
-        " * manifest 的 `version` 字段（版本号参与文件名构造，先校验形状）。",
+        " * OTA 版本号格式：由服务端发布时生成并拼入文件路径，设备端下载前据此校验",
+        " * manifest 的 `version` 字段（版本号参与文件名构造，须先校验格式）。",
         " *",
-        " * **本文件由 tools/sync_contracts.py 生成，不要手改**——改了会在下一轮生成时被",
-        " * 覆盖，而 `tests/test_contract_sync.py` 也会立刻失败。要动版本号形状，改服务端的",
+        " * **本文件由 tools/sync_contracts.py 生成，禁止手动修改**，手动修改将在下次生成时被覆盖，",
+        " * 且 `tests/test_contract_sync.py` 会立即失败。修改版本号格式须修改服务端",
         " * `app/modules/ota/service.py` 后重新生成。",
         " */",
         "object OtaContract {",
@@ -303,15 +302,15 @@ def _kotlin_ota() -> str:
 
 
 def _schema_message_types() -> list[str]:
-    """消息类型的唯一出处：`protocol/schema/` 的文件名（envelope 是共享信封，不是消息）。"""
+    """消息类型的唯一来源：`protocol/schema/` 的文件名（envelope 为共享信封，不属于消息）。"""
     return sorted(path.stem for path in SCHEMA_DIR.glob("*.json") if path.stem != "envelope")
 
 
 def _kotlin_message_types(stems: list[str]) -> str:
     """设备端的消息类型常量与全集。
 
-    每个常量按信封 `type` 的取值命名（`door.snapshot_ack` → `DOOR_SNAPSHOT_ACK`），
-    分组按命名空间，组内按字典序——生成物要能读。
+    每个常量按信封 `type` 的值命名（`door.snapshot_ack` 转为 `DOOR_SNAPSHOT_ACK`），
+    分组按命名空间，组内按字典序，保证生成结果可读。
     """
     groups: dict[str, list[str]] = {}
     for stem in stems:
@@ -374,10 +373,10 @@ def _server_message_types(stems: list[str]) -> str:
 
 
 def artifacts() -> dict[Path, str]:
-    """全部生成产物：路径 → 内容。
+    """全部生成产物：路径与内容映射。
 
-    统一在这里收尾：去掉尾部空行再补一个换行。生成函数逐条 append 时会在最后一条
-    后面也留一个空行，而 Kotlin 的 `}` 前不容空行（detekt 的 NoBlankLineBeforeRbrace）。
+    统一在此收尾：移除尾部空行并补充一个换行。生成函数逐条 append 时会在最后一条
+    后保留空行，而 Kotlin 的 `}` 前不允许空行（detekt 的 NoBlankLineBeforeRbrace）。
     """
     message_types = _schema_message_types()
     raw = {

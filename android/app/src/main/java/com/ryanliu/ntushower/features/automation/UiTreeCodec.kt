@@ -11,7 +11,7 @@ import com.ryanliu.ntushower.core.a11y.A11yNodeSource
 /**
  * 界面节点树导出，格式与 `uiautomator dump` 完全一致。
  *
- * ## 为什么照抄那个格式
+ * ## 采用该格式的原因
  *
  * `uiautomator dump` 是 Android 官方的界面层级输出（`UiDevice.dumpWindowHierarchy`
  * 同一套序列化），它的字段名、`index` 语义、`bounds` 写法都有既定含义：
@@ -22,15 +22,15 @@ import com.ryanliu.ntushower.core.a11y.A11yNodeSource
  * - 属性名带连字符：`resource-id` / `content-desc` / `long-clickable`
  *
  * 自行另定一套 JSON，只有在唯一的读者是自己时才成立；任何按 UiAutomator 写过的
- * 工具、文档与经验都会对不上。
+ * 工具、文档与经验均不兼容。
  *
  * ## 为什么不用 `uiautomator dump`
  *
  * 节点树只有本文件这一个实现，root shell 那条不提供，两条理由：
  *
- * 1. 它要等 UI 空闲才执行，而浴室 APP 有跑马灯持续动画——在**它的界面上**永远
+ * 1. 该接口需等待 UI 空闲才执行，而浴室 App 存在跑马灯持续动画——在其界面上将永远
  *    失败（实测 `ERROR: could not get idle state.`）。注意只在浴室 APP 上如此，
- *    换到设置、拨号盘这类静态界面是能跑通的。
+ *    切换至设置、拨号盘等静态界面时可以正常执行。
  * 2. 它经 `UiAutomation` 接入系统无障碍框架。真机上出现过：在一轮界面调试中用它
  *    取过几次节点之后，设备的无障碍总开关 `accessibility_enabled` 变成 0 且拒绝
  *    写回，**全部**无障碍服务一起失效（本应用与同机旧系统同时瘫痪）。
@@ -52,7 +52,7 @@ object UiTreeCodec {
      *
      * 单次导出的节点上限由调用方传入（CommandScheduler 的 UI_DUMP_MAX_NODES）。
      * 无法读取根节点时返回 null——调用方据此报错，而不是返回空文档让远端
-     * 以为"这个界面真的什么都没有"。
+     * 误认为"该界面确实没有任何内容"。
      */
     fun export(source: A11yNodeSource, maxNodes: Int): String? {
         val root = source.activeWindowRoot() ?: return null
@@ -69,9 +69,9 @@ object UiTreeCodec {
                 child.recycle()
             }
             if (budget == 0) {
-                // 静默截断会让远端把"没写下的"当成"界面上没有的"——与上面那句"不返回空文档"
-                // 是同一条原则。标注写成 XML 注释：它必须能被解析器忽略（不是树的一部分），
-                // 又要人一眼看得见。判据取 budget 归零即可；"节点数恰好等于上限"会被误报，
+                // 静默截断会使远端将"未写入的节点"视为"界面上不存在的节点"，与上文"不返回空文档"
+                // 原则一致。标注使用 XML 注释：须能被解析器忽略（不属于树结构），
+                // 且需人工直观可见。判据取 budget 归零即可；"节点数恰好等于上限"会被误报，
                 // 但那与"截断了却不说"相比是可以接受的。
                 out.append("  <!-- 已达节点上限 ").append(maxNodes).append("，其余内容省略 -->\n")
             }
@@ -90,8 +90,8 @@ object UiTreeCodec {
      *
      * `siblingIndex` 即 `index` 属性的取值——**同级中的序号**，与 UiAutomator 一致。
      * 序号取 `getChild` 的**下标本身**，不是"过滤掉 null 之后的第几个"：节点失效时
-     * `getChild` 会返回 null，按过滤后的位置编号会让其后的兄弟全部错位，而对不上
-     * 序号的树比没有序号更糟。
+     * `getChild` 返回 null，按过滤后的位置编号会使其后兄弟节点全部错位，与
+     * 序号不一致的树比缺少序号更严重。
      */
     private fun writeNode(
         out: StringBuilder,

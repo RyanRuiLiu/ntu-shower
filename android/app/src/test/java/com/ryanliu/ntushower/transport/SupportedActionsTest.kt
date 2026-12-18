@@ -9,7 +9,7 @@ import org.junit.Test
  * 漏登记会让该命令永远发不到设备，多登记则让服务端的拦截失效。
  *
  * 这份清单同时是服务端 `app/core/actions.py` 的对账对象——
- * 两边不同语言无法共享代码，靠各自的测试把名字钉住。
+ * 不同语言之间无法共享代码，通过各自测试固定名称一致性。
  */
 class SupportedActionsTest {
 

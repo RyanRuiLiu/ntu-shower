@@ -30,7 +30,7 @@ const checked = computed(() => props.value === true)
 function onNumber(event: Event) {
   const raw = (event.target as HTMLInputElement).value
   const parsed = Number(raw)
-  // 清空 = 保留现值：载荷始终含全部键（覆盖式写入，缺键会被当成删除覆盖）
+  // 清空表示保留当前值：载荷始终包含全部键（覆盖式写入，缺失键会被视为删除覆盖）。
   emit('update', raw !== '' && Number.isFinite(parsed) ? parsed : undefined)
 }
 

@@ -45,13 +45,13 @@ AI 协作者的唯一入口。人类协作者从 [README.md](README.md) 开始�
 | 网页端测试与覆盖率 | `vitest`（`npm run test:coverage`） | `server/web/src/**/*.test.ts`、`server/web/vite.config.ts` |
 | 设备端风格、单测与覆盖率 | detekt / lint / JaCoCo；当前 98%（重构后 70%） | `android/app/build.gradle.kts`、`android/detekt.yml` |
 
-**想加一条约束，就加一个检查。** 写进文档不算数——文档不会被执行。
-同一事实只写一处，其余链接；能由代码、`/openapi.json` 或 `protocol/schema/` 读出的事实，不写进文档。
+**新增约束须同时新增对应检查。** 仅写入文档的约束不会被自动执行。
+同一事实仅定义一次，其余位置引用；可通过代码、`/openapi.json` 或 `protocol/schema/` 获取的事实，不重复写入文档。
 
 ### 二、靠审阅判断的（只有四条，工具测不出来）
 
 1. **依据**：改动要能指向标准编号、RFC、官方文档或 ADR；指不出，就在提交信息里标为「项目约定」。
-2. **不兜底**：不写降级路径、兼容层与「以后再删」的临时代码；确需过渡的，写明移除条件并当期移除。
+2. **不兜底**：不编写降级路径、兼容层与「以后再删除」的临时代码；确需过渡的，写明移除条件并在当期移除。
 3. **单一职责**：每个提交只处理一类变更；附带发现的问题应单独提交，不混入当前变更。
 4. **不确定就停**：见下方「停止条件」。
 
@@ -62,7 +62,7 @@ AI 协作者的唯一入口。人类协作者从 [README.md](README.md) 开始�
 - 应用仓库只保留应用级检查；TLS、部署、回滚、备份、密钥、主机安全、日志归 infra。
 - 人工变更直接推送至 `main`；Dependabot 通过 PR 提交；CI 监听 `push: main` 与 `pull_request`；部署仅在 `main` 推送时
   触发。CI 包含 4 个 job：server、web、android、security-docs。
-- 迁移期间现有门禁继续按当前配置执行；未落地的检查不得写入「机器执行」表。
+- 迁移期间现有门禁继续按当前配置执行；尚未实现的检查不得写入「机器执行」表。
 - Python 依赖由 uv 管理：`[project]` 是运行时，`[dependency-groups].dev` 是开发工具，`uv.lock` 是唯一
   锁文件；不再新增 `requirements*.txt`。Dependabot 每周为服务端、网页端、设备端、GitHub Actions
   与基镜像创建 PR；patch/minor 与 docker digest-only 自动合并，major 与预发布由人工审阅。

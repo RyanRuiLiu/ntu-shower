@@ -33,7 +33,7 @@ VACUUM_INTERVAL_S = 3600.0
 VACUUM_MIN_GAP_S = 24 * 3600.0
 
 #: 保留表 → 时刻列。天数统一来自 settings.audit_retention_days（单一旋钮），
-#: 这里只登记「哪些表、按哪列清」。由 tests/test_retention.py 钉住登记完整性。
+#: 此处仅登记清理的表与列；由 tests/test_retention.py 校验登记完整性。
 RETENTIONS: tuple[tuple[Any, Any], ...] = (
     (ApiCall, ApiCall.requested_at),
     (CommandAudit, CommandAudit.created_at),
@@ -74,13 +74,15 @@ def _vacuum_database() -> int:
 
 
 async def maybe_vacuum() -> None:
-    """库维护：全设备离线（夜间关机后的静默期）且距上次 ≥24 小时时执行 VACUUM，
-    归还滚动删除留下的自由页。有设备在线或窗口未到时跳过。
+    """执行数据库维护：满足条件时执行 VACUUM。
 
-    VACUUM 重写整个库文件，需要独占——设备在线时的并发写入会撞 SQLITE_BUSY，
-    所以以「零设备在线」为闸而不是按时刻硬编码。执行耗时与文件大小成正比
-    （600MB 级秒级完成）；快照由 `infra` 的每日备份任务生成，VACUUM 后的文件随下一次快照归档。
-    整个 VACUUM 在线程池执行，不占事件循环（ADR-0029）。
+    当全部设备离线（夜间关机后的静默期）且距上次执行不少于 24 小时时执行，以归还滚动删除留下的自由页。
+    有设备在线或未到执行窗口时跳过。
+
+        VACUUM 重写整个库文件，需要独占——设备在线时的并发写入会撞 SQLITE_BUSY，
+        所以以「零设备在线」为闸而不是按时刻硬编码。执行耗时与文件大小成正比
+        （600MB 级秒级完成）；快照由 `infra` 的每日备份任务生成，VACUUM 后的文件随下一次快照归档。
+        整个 VACUUM 在线程池执行，不占事件循环（ADR-0029）。
     """
     global _last_vacuum
     from app.core.connections import manager

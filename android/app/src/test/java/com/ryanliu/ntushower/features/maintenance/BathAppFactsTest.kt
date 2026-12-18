@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * BathAppFacts 的解析与缺失语义：真实 `data.xml` 片段按反编译源码的键名钉在这里
+ * BathAppFacts 的解析与缺失语义：真实 `data.xml` 片段按反编译源码中的键名固定于此
  * （`WelcomeActivity:564` 读 `autoopentime` / `autoclosetime`；阈值三键为属性形态，
  * 2026-11-23 现场实测）。读取函数注入为纯函数（生产默认绑定 RootShell），不依赖
  * 真机文件系统。

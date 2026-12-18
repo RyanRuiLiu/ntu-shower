@@ -54,7 +54,7 @@ class RuntimeConfigTest {
     @Test
     fun supportedKeys_hasExpectedCount() {
         // 真正的键集合对账在服务端（server/tests/test_config_spec.py，按名字比对）。
-        // 这里只守住数量：设备端键凭空变少或变多都该是有意的改动。
+        // 此处仅校验数量：设备端键的增删均应属于有意修改。
         assertEquals(2, RuntimeConfig.supportedKeys.size)
     }
 

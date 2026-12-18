@@ -56,7 +56,7 @@ class ClockTest {
 
     @Test
     fun `parse returns null for malformed input`() {
-        // 毫秒缺失、非法文本都拒绝：调用方据此走留痕分支，而不是拿到错误的时刻
+        // 毫秒缺失或文本非法均拒绝：调用方据此进入记录分支，而非取得错误时刻。
         assertTrue(Clock.parseRfc3339("2026-10-02T05:11:14Z") == null)
         assertTrue(Clock.parseRfc3339("not-a-time") == null)
         assertTrue(Clock.parseRfc3339("") == null)

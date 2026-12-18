@@ -60,7 +60,7 @@ def test_unhandled_exception_returns_500_and_logs_the_trace(monkeypatch: pytest.
 
     Starlette 的 ServerErrorMiddleware 发出响应后会把异常重新抛出（供服务器层记
     日志），共享 client 夹具因此拿到的是重抛；这里用独立小应用关掉重抛，直接
-    钉响应体与日志两样产物。
+    校验响应体与日志两样产物。
     """
     from fastapi import FastAPI
     from fastapi.testclient import TestClient

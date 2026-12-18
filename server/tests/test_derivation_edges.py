@@ -7,7 +7,7 @@
 - **畸形输入**：能识别的消化、不能识别的丢弃，都不许污染状态。
 
 边界值单独列出来，是因为它们是"差一个等于全错"的地方：`> 1200` 写成 `>= 1200`，
-每一次恰好满 20 分钟的会话都会被切成两段，而平时看不出来。
+每一次恰好满 20 分钟的会话都会被切成两段，而常规测试无法发现。
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ def _frame(doors: list[dict[str, Any]], at: str) -> dict[str, Any]:
 
 
 def _plus(rfc3339: str, seconds: int) -> str:
-    """RFC 3339 加秒。与被测系统走同一个工具，免得两边对时刻的理解分叉。"""
+    """RFC 3339 加秒。与被测系统使用同一工具，避免两边对时刻的理解不一致。"""
     shifted = shift_rfc3339(rfc3339, seconds)
     assert shifted is not None
     return shifted
@@ -198,7 +198,7 @@ def test_handover_leaves_the_previous_accumulation_unowned(fresh_db: str) -> Non
     """前一个人停在暂停态、后人分配覆盖（实测 10 次换人都是这一形态）。
 
     前人那一场我们只看见**一帧**（暂停态、没有 `in_time`），凭它推不出段——设备累计的
-    200 秒没有起止。所以那 200 秒**没有归属**：它只体现在 `device_flow_s` 里。硬把它塞进
+    200 秒没有起止，因此那 200 秒**没有归属**，仅体现在 `device_flow_s` 中。若强行归入
     某一段，等于替前人编出那一段的起止。
     """
     device_id = "dev-handover-paused"
@@ -212,7 +212,7 @@ def test_handover_leaves_the_previous_accumulation_unowned(fresh_db: str) -> Non
     assert second["cert_no"] == "D"
     assert second["total_flow_s"] == 0, "后人还没出过水"
     assert second["device_flow_s"] == 200, "设备累计里留着前人那一场，但它没有归属"
-    assert second["segments_complete"] == 0, "两边对不上——这正是它要表达的事"
+    assert second["segments_complete"] == 0, "两边不一致，这正是该字段要表达的事实。"
 
 
 def test_same_occupant_repeated_frames_do_not_split(fresh_db: str) -> None:
@@ -377,9 +377,9 @@ def test_first_frame_already_occupied_marks_the_observation_bound(fresh_db: str)
 
     row = _sessions(device_id)[0]
     assert row["assigned_at"] == T0, "观测下界：我们确知它此刻占着，仅此而已"
-    assert row["assigned_source"] == service.SESSION_ASSIGNED_OBSERVED, "这一帧没带 open_time，平移不了"
+    assert row["assigned_source"] == service.SESSION_ASSIGNED_OBSERVED, "该帧未提供 open_time，无法平移。"
     assert row["total_flow_s"] == 0, "刚开阀，本段还没有长度"
-    assert row["device_flow_s"] == 180, "设备说它出过 180 秒水，但那 180 秒我们看不见起止"
+    assert row["device_flow_s"] == 180, "设备上报出水 180 秒，但该 180 秒缺少起止时刻。"
 
     segments = _segments_of(row["id"])
     assert segments[0]["opened_at"] == T0, "无偏差可平移，段起点退回首次观测到出水的那一帧"
@@ -459,12 +459,12 @@ def test_inferred_start_makes_the_span_cover_the_duration(fresh_db: str) -> None
 
 
 def test_takeover_session_duration_stays_within_its_span(fresh_db: str) -> None:
-    """接手那一次（这一帧没带 `open_time`）时长仍落在跨度之内。
+    """接手时（该帧未提供 `open_time`）时长仍落在跨度内。
 
     起点只能落到本帧，它是**观测下界**；而时长只累加我们看见的那一段——两边都从"我们看见
     它的那一刻"起算，所以 `flow_s ≤ ended_at − assigned_at` 恒成立。
 
-    设备累计的那 600 秒不在里面：我们不知道它的起止，只在 `device_flow_s` 里留痕——
+    设备累计的 600 秒不在其中：其起止时刻未知，仅记录于 `device_flow_s`，
     它不该并进 `total_flow_s`，否则时长大于跨度。
     """
     device_id = "dev-takeover-span"
@@ -606,7 +606,7 @@ def test_takeover_does_not_inherit_the_previous_open_time(fresh_db: str) -> None
     assert first["cert_no"] == "甲"
     assert second["cert_no"] == "乙"
     assert second["assigned_at"] == "2026-09-30T12:02:00.000Z"
-    assert first["assigned_source"] == service.SESSION_ASSIGNED_OBSERVED, "这一帧没带偏差，起点是观测下界"
+    assert first["assigned_source"] == service.SESSION_ASSIGNED_OBSERVED, "该帧未提供偏差记录，起点为观测下界。"
     assert first["ended_at"] == "2026-09-30T12:02:00.000Z", "旧账在换人那一刻结清，结束时刻是准的"
 
     segments = _segments_of(second["id"])

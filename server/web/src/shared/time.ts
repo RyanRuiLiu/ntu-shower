@@ -21,7 +21,7 @@ export function fmtTime(value: string | number | null | undefined): string {
     : PLACEHOLDER
 }
 
-/** 服务端此刻的 `HH:MM:SS`。单独给入口，避免调用方顺手拼成本机时间。 */
+/** 服务端当前时刻的 `HH:MM:SS`。提供独立入口，避免调用方直接拼接本机时间。 */
 /** 时刻 → `MM-DD HH:MM:SS`；只用于现态面板，表格历史记录一律用 `fmtFullDateTime`。 */
 export function fmtDateTime(value: string | number | null | undefined): string {
   const at = parse(value)
@@ -46,7 +46,7 @@ export function fmtDuration(seconds: number): string {
   return minutes > 0 ? `${minutes}m${pad2(rest)}s` : `${rest}s`
 }
 
-/** 从开机时刻算"已运行多久"，给到分钟。面板是点开扫一眼的东西，秒级跳动没有意义。 */
+/** 根据开机时刻计算"已运行时长"，精度为分钟。面板用于快速查看状态，秒级变化没有意义。 */
 export function fmtUptime(bootedAt: string | null | undefined, nowMs = serverNowMs()): string {
   const at = parse(bootedAt)
   if (!at) return PLACEHOLDER
@@ -82,7 +82,7 @@ export function fmtSkew(skewSeconds: number | null | undefined): string {
   const parts: string[] = []
   if (hours > 0) parts.push(`${hours} 小时`)
   if (minutes > 0) parts.push(`${minutes} 分`)
-  // 小时级偏差下秒没有意义，省掉它免得行太长
+  // 小时级偏差下秒数无意义，省略以避免文本过长。
   if (seconds > 0 && hours === 0) parts.push(`${seconds} 秒`)
   return `${skew > 0 ? '慢' : '快'} ${parts.join(' ')}`
 }

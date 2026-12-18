@@ -27,7 +27,7 @@ object WaterTargetReader {
         return WaterTargetResolver.parse(result.output)
     }
 
-    /** 逻辑门号 → 板子与板内门号；不在任何 waterList 区间时返回 null。 */
+    /** 逻辑喷头编号 → 板卡与板内喷头编号；不在任何 waterList 区间时返回 null。 */
     fun target(
         doorNo: Int,
         read: (String) -> ShellChannel.Result = { RootShell.control.exec(it) },

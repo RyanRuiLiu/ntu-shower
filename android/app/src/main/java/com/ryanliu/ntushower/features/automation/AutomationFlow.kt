@@ -11,11 +11,11 @@ import com.ryanliu.ntushower.transport.ReasonCodes
  * 流程失败：结构化错误码 + 人读描述。
  *
  * [reasonCode] 是跨端契约，**必须取 [ReasonCodes] 里的常量**：服务端按它分支、网页端按它选
- * 文案，写错一个字就会静默落到"提示不对"那一类，不报错也没人留意。
+ * 文案；编码错误会静默归入"提示不对"一类，不产生错误且不易被发现。
  *
  * [message] 是**这一次**失败的具体处境——哪个喷头、哪个按钮、卡在哪一步。服务端登记表里那句
- * 是这个码的通用含义，两句话是两件事：一个回答"怎么回事"，一个回答"这次卡在哪"。别把前者
- * 抄过来，抄过来就丢了上下文，排障的人只能看到一个笼统的结论。
+ * 是这个码的通用含义，两者语义不同：一个说明"错误类别"，一个说明"本次失败的具体位置"。不得将前者
+ * 直接复用通用说明会丢失具体上下文，排障人员仅能看到笼统结论。
  */
 data class FlowError(val reasonCode: String, val message: String)
 
@@ -42,16 +42,16 @@ object AutomationFlow {
          * 执行命令专属 UI 动作；返回 null 表示成功，返回 [FlowError] 表示失败。
          *
          * [trace] 由流程传入（开关关闭时是 null），动作可以往里插自己的分段标记。这一段在
-         * 整条流程里最长，不细分就看不出它的耗时落在哪一步——真机上它在 101ms 与 807ms 之间
-         * 跳，而每一步做了什么只有它自己知道。
+         * 整条流程中耗时最长，不细分则无法定位耗时所在步骤——真机实测在 101ms 与 807ms 之间
+         * 波动，而各步骤耗时无法从总耗时中识别。
          */
         fun perform(a11y: A11yNodeSource, trace: AutomationTrace.Trace?): FlowError?
     }
 
     fun run(a11y: A11yNodeSource, action: Action, overlay: CoverOverlay): FlowOutcome {
-        // 开关关闭时 trace 为 null，各标记点退化成空操作——两条路径跑的是同一套代码
+        // 开关关闭时 trace 为 null，各标记点退化为空操作——两条路径执行同一套代码
         val trace = AutomationTrace.begin(action.traceLabel)
-        // 让状态尽快重算一次，但**不等它**。重算跑在自己的线程上，真机上量过，等一次要 165ms，
+        // 让状态尽快重算一次，但**不等待完成**。重算运行在独立线程；真机实测等待一次需 165ms，
         // 而它换来的只是"起点处的帧更新一点"。真正决定要不要走导航的是 bathAppInForeground
         // （由窗口状态事件维护，本身即时）；帧旧顶多让导航多走一圈，结果不变。
         BathAppPage.refresh()
@@ -62,7 +62,7 @@ object AutomationFlow {
             return FlowOutcome(error = FlowError(ReasonCodes.DEVICE_HOME_UNREACHABLE, "无法回到首页"))
         }
         trace?.mark("navigate-home")
-        // 2 遮盖层（开关钉为常量，一直开）
+        // 2. 遮盖层（开关固定为常量，始终开启）
         overlay.show()
         trace?.mark("overlay-show")
         try {
@@ -115,7 +115,7 @@ object AutomationFlow {
     /**
      * 流程收尾：等回首页 → 撤遮盖 → input tap 清除网格选中态。在结果回报之后调用。
      *
-     * 分配和结算都会在喷头网格留下选中态，收尾都要清掉。`input tap` 走 root shell
+     * 分配与结算均会在喷头网格留下选中状态，收尾时均需清除。`input tap` 通过 root shell
      * 注入，`exec` 返回只代表事件已注入，不代表浴室 App 已经处理完；这里在 tap 后
      * 等一个 UI 静默窗口，把“上一条的收尾动作”和“下一条流程”隔开。
      */
@@ -167,11 +167,11 @@ object AutomationFlow {
      * ## 回首页不一定是成功
      *
      * 提交之后浴室 App 被切走、随后重启，落点同样是首页——它与"服务器处理完了"落在同一个
-     * 页面上，只看页面分不开。分得开的是**中间经历过什么**：重启会走一遍启动闪屏，那期间
-     * 浴室 App 已经在前台、却认不出页面；而正常完成是从验证页直接跳到首页，没有这一段。
+     * 页面上，仅看页面无法区分。可区分的是**中间经历的过程**：重启会经过启动闪屏，该期间
+     * 浴室 App 已经在前台、却无法识别页面；而正常完成是从验证页直接进入首页，没有这一段。
      *
-     * 所以判据是"离开过前台，且回来后在**前台**却认不出页面"。限定在前台是因为学生拉下
-     * 通知栏时活动窗口变成 SystemUI，那时同样认不出页面——那是外部干扰，不是 App 在重建。
+     * 因此判据是"离开过前台，且返回后在**前台**仍无法识别页面"。限定在前台的原因是用户拉下
+     * 通知栏时活动窗口变为 SystemUI，此时同样无法识别页面——该情形属于外部干扰，并非 App 重建。
      *
      * 判成失败而不是继续等：两种情况给出的答复都是"不知道成没成"，而失败至少让调用方知道
      * 该去核对，成功则会让学生以为水已经开了。
@@ -205,7 +205,7 @@ object AutomationFlow {
                 PageState.HINT, PageState.VF_RESULT -> return Terminal(true, snapshot.message)
 
                 PageState.UNKNOWN, PageState.BOOKING, PageState.BOOKING_CODE -> {
-                    // 不在浴室 App 里的时候认不出页面是必然的（活动窗口是别人的），把它拉回来
+                    // 不在浴室 App 中时无法识别页面属于必然情形（活动窗口属于其他应用），需将其拉回前台
                     // 再说。恢复次数不设上限：这轮宽限计数只在浴室 App 位于前台时才累加，所以
                     // 反复被切走不会被误判成"落在无法识别的页面"。
                     if (!inForeground) {
@@ -214,10 +214,10 @@ object AutomationFlow {
                         continue
                     }
                     // 这三类页面不会自己变成 HOME：预约页要人点，UNKNOWN 通常是启动闪屏或
-                    // 渲染到一半的树。宽限几轮让闪屏过去，仍认不出来就判失败并把设备收拾回首页
+                    // 渲染到一半的节点树。给予若干轮宽限等待闪屏结束，仍无法识别则判定失败并将设备恢复至首页
                     // ——空等到超时只会让浴室 App 一直停在陌生页面上给现场学生看。
                     //
-                    // **不能回首页后继续等**：下一轮读到的 HOME 会被上面的分支当成正常终态，
+                    // **不得在返回首页后继续等待**：下一轮读取到的 HOME 会被上述分支判定为正常终态，
                     // 于是一次失败被记成成功。主动导航出去的结果只有我们自己知道。
                     unknownRounds++
                     if (unknownRounds >= UNKNOWN_ROUNDS_BEFORE_FAIL) {

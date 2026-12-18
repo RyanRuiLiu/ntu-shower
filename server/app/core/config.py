@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     public_base_url: str = ""  # 对外基址（RFC 9457 问题 type 等绝对引用用）；留空则输出相对引用
 
     # ── 命令等待上限（秒）──
-    # 是环境值：测试需要注入短超时，硬编码会让依赖超时的用例白等一分钟
+    # 是环境值：测试需要注入短超时，硬编码会导致依赖超时的用例无意义等待一分钟
     assign_timeout_s: float = 60.0
     settle_timeout_s: float = 60.0
     photo_timeout_s: float = 15.0
@@ -67,8 +67,8 @@ class Settings(BaseSettings):
     # ── 管理台会话 ──
     # 会话签名密钥（Starlette SessionMiddleware / itsdangerous 的 secret_key）。
     # 必须由环境变量注入；留空时 create_app 拒绝启动——签名密钥是会话安全性的全部，
-    # 进程内临时生成一份会随重启作废（多 worker 时各签各的，互相验不过），只会把
-    # 「没配密钥」这个错误从启动时拖到第一次登录之后。这与 Flask（secret_key 未设
+    # 进程内临时生成一份会随重启失效（多 worker 时各自签名、互不认可），只会将
+    # 「未配置密钥」的错误从启动时推迟至第一次登录之后。这与 Flask（secret_key 未设
     # 即拒绝会话）、Django（SECRET_KEY 缺失即 ImproperlyConfigured）同一语义。
     session_secret: str = ""
     # 会话空闲超时（秒）：即 SessionMiddleware 的 max_age。活跃使用中每过
@@ -91,8 +91,8 @@ class Settings(BaseSettings):
     def effective_database_url(self) -> str:
         """应用与迁移共用的连接串：显式值优先，否则由 db_path 推导。
 
-        `as_posix()`：Windows 下的反斜杠路径放进 `sqlite:///` 会被当成 URL 的一部分，
-        与 `Path` 解析出的文件不是同一个；统一成正斜杠，两端才指向同一份库。
+        `as_posix()`：Windows 下的反斜杠路径放入 `sqlite:///` 会被解析为 URL 的一部分，
+        与 `Path` 解析出的文件不一致；统一使用正斜杠，保证两端指向同一数据库。
         """
         return self.database_url or f"sqlite:///{Path(self.db_path).as_posix()}"
 

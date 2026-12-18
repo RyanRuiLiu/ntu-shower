@@ -447,7 +447,7 @@ th.col-actions {
 
 /* ── 对话框 ──
  * 显隐走标准语义（showModal/close），浏览器自己切 display；这里只给外观。
- * reset 抹掉了 UA 的 margin: auto，不写回来对话框会钉在左上角。 */
+ * reset 移除了浏览器默认的 margin: auto，若未恢复该样式，对话框将停留在左上角。 */
 dialog {
   position: fixed;
   inset: 0;

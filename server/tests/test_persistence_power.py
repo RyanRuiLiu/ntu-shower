@@ -1,6 +1,6 @@
 """电源计划域的持久化：上报事实与 hold 状态在设备影子行上的往返。
 
-这些是读写原语级的测试：对账判定的行为在 test_power.py，这里只钉"写进去的读得回来、
+这些是读写原语级测试：对账判定行为在 test_power.py，此处仅校验"写入后可读回、
 清掉的就是没了"。
 """
 
@@ -58,7 +58,7 @@ def test_hold_lifecycle_round_trip(fresh_db: str) -> None:
         assert hold["assignments"] == []
         assert hold["arming_deadline"] is None  # 意图未发命令：没有布防
 
-    # 布防写入、拨钟未完成：截止单独落库，作为「不能只清状态」的标记
+    # 布防写入、拨钟未完成：截止时刻单独写入数据库，作为「不能只清状态」的标记。
     with session_scope() as session:
         devices_store.mark_hold_armed(session, DEVICE, started)
     with session_scope() as session:

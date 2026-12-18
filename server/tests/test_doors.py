@@ -36,13 +36,13 @@ def _snapshot(
     captured_at: str | None = None,
     source: str = service.SOURCE_DB_WATCH,
 ) -> dict[str, Any]:
-    """构造一帧。
+    """构造单帧数据。
 
-    `captured_at` 是帧的采集时刻，也是推导里唯一的时刻来源。不给时服务端退回本机
-    接收时刻——那对"隔了多久"这类断言没有意义（两帧在测试里只差几毫秒），所以凡是要
-    验时长的用例都得显式给它。
+    `captured_at` 为帧采集时刻，也是派生过程中唯一的时刻来源。缺省时服务端使用本机
+    接收时刻；该值无法反映"间隔时长"，因为测试中两帧仅相差数毫秒，因此所有验证时长的用例
+    均须显式传入。
 
-    `source` 区分事件帧与全貌帧，后者只刷新现态、不派生（见 service 的常量说明）。
+    `source` 区分事件帧与全貌帧，后者仅刷新当前状态而不执行派生（见 service 的常量说明）。
     """
     payload: dict[str, Any] = {"snapshot_id": str(uuid.uuid4()), "source": source, "doors": doors}
     if captured_at is not None:
@@ -95,15 +95,15 @@ def test_derived_segment_never_marks_device_flow_complete() -> None:
 
 
 def test_snapshot_updates_live_state_and_records_events(fresh_db: str) -> None:
-    """帧链路：状态落库、状态迁移记事件、会话随占用开合。"""
+    """帧处理链路：状态写入数据库、状态迁移记录事件、会话随占用状态开启与结束。"""
     device_id = "test-device-0002"
     door_link.feed(device_id, _snapshot([_door(1), _door(2)]))
     live = door_link.get_all_live(device_id)
     assert len(live) == 2
     assert live[1]["state"] == DoorState.FREE.value
 
-    # 三帧的采集时刻由测试显式给出。设备报的 open_time/in_time 只表达"有没有"，
-    # 它们的值一律不参与计算——那是设备的墙上时钟，实测偏差可达 24 小时。
+    # 三帧的采集时刻由测试显式给出。设备上报的 open_time 与 in_time 仅表示"是否存在"，
+    # 其值不参与计算：该值为设备本地墙上时钟，实测偏差可达 24 小时。
     t0 = "2026-09-30T12:00:00.000Z"
     t1 = "2026-09-30T12:01:00.000Z"
     t2 = "2026-09-30T12:02:00.000Z"
@@ -133,44 +133,44 @@ def test_snapshot_updates_live_state_and_records_events(fresh_db: str) -> None:
     session = sessions[0]
     assert session["card_no"] == 2001
     assert session["ended_at"] != ""
-    assert session["total_flow_s"] == 60  # t1 到 t2 那一段：上一帧还在出水，计入
-    assert session["assigned_at"] == t0  # 这台设备没回过 pong、无偏差可平移，起点落在本帧
-    # 设备从没报过 bath_time_s，我们却观测到 60 秒出水——两边对不上，完整性为假。
-    # 它表达的正是这件事：我们的段之和与设备的累计值不一致。
+    assert session["total_flow_s"] == 60  # t1 至 t2 区间：上一帧仍处于出水状态，计入时长。
+    assert session["assigned_at"] == t0  # 该设备未返回 pong、无偏差可平移，起点取本帧时刻。
+    # 设备从未上报 bath_time_s，但观测到 60 秒出水，两者不一致，完整性为假。
+    # 该字段表示：本端分段时长之和与设备累计值不一致。
     assert session["segments_complete"] is False
 
     segments = door_link.list_segments_of(session["id"])
     assert len(segments) == 1
-    assert segments[0]["opened_at"] == t1  # 无偏差可平移，开阀时刻退回首次观测到出水的那一帧
-    assert segments[0]["flow_s"] == session["total_flow_s"]  # 会话时长就是段之和
+    assert segments[0]["opened_at"] == t1  # 无偏差可平移，开阀时刻回退为首次观测到出水的帧。
+    assert segments[0]["flow_s"] == session["total_flow_s"]  # 会话总时长为各分段时长之和。
 
 
 def test_clock_jump_mid_segment_falls_back_to_the_observed_span(fresh_db: str) -> None:
-    """段内钟跳（OTA 重启把无 RTC 的盒子送回出厂钟面）：AB 分歧退回观测。
+    """分段内时钟跳变（OTA 重启使无 RTC 设备恢复出厂时钟）：设备轴与观测轴分歧时回退观测值。
 
-    2026-11-22 生产实证：OTA 重启后钟面短暂 +2 小时，段关闭时设备轴差 7331 秒被
-    原样入库，而观测差只有 257 秒。分歧时宁取观测——跳变量不得计入段长。
+    2026-11-22 生产验证：OTA 重启后设备时钟短暂偏移 +2 小时，分段关闭时设备轴差值 7331 秒
+    原样写入数据库，而观测差值仅为 257 秒。分歧时取观测值，跳变量不得计入分段时长。
     """
     device_id = "dev-clock-jump-01"
-    device_clock.load(device_id, 0.0)  # 钟面与服务端对齐
+    device_clock.load(device_id, 0.0)  # 设备时钟与服务端对齐。
 
     t0 = "2026-09-30T12:00:00.000Z"
     opened = "2026-09-30T12:00:30.000Z"
     t1 = "2026-09-30T12:01:00.000Z"
     t2 = "2026-09-30T12:02:00.000Z"
-    jumped_close = "2026-09-30T14:01:40.000Z"  # 跳变后的钟面：真实关阀 12:01:40 + 2 小时
+    jumped_close = "2026-09-30T14:01:40.000Z"  # 跳变后的设备时钟：实际关阀 12:01:40 + 2 小时。
 
     door_link.feed(device_id, _snapshot([_door(1, card_no=1, cert_no="C1")], t0))
     door_link.feed(device_id, _snapshot([_door(1, card_no=1, cert_no="C1", in_time=opened)], t1))
-    # OTA 重启：钟面跳到真实 +2 小时，跳变被偏差更新直接采信为新值
+    # OTA 重启：设备时钟跳变至实际时间 +2 小时，偏差更新直接采用该值。
     device_clock.load(device_id, -7200.0)
     door_link.feed(device_id, _snapshot([_door(1, close_time=jumped_close)], t2))
 
     segments = door_link.list_segments_of(door_link.list_sessions(device_id)[0]["id"])
     assert len(segments) == 1
     assert segments[0]["source"] == "observed"
-    assert segments[0]["flow_s"] == 90  # 观测差：opened_at 12:00:30 → t2 12:02:00
-    assert segments[0]["closed_raw"] == jumped_close  # 设备原话照存，时刻上的跳变有迹可查
+    assert segments[0]["flow_s"] == 90  # 观测差值：opened_at 12:00:30 → t2 12:02:00。
+    assert segments[0]["closed_raw"] == jumped_close  # 设备原始值按原样保存，时刻跳变可追溯。
 
 
 def _capture_closed_segment(monkeypatch: pytest.MonkeyPatch) -> list[tuple[object, ...]]:
@@ -209,10 +209,10 @@ def test_observed_span_over_the_cap_is_truncated(monkeypatch: pytest.MonkeyPatch
 
 
 def test_live_time_fields_are_on_the_server_axis(fresh_db: str) -> None:
-    """现态的三个时间字段是**服务端轴**上的值，不是设备报的原话。
+    """当前状态的三个时间字段为**服务端轴**取值，并非设备上报原始值。
 
-    这台设备还没有偏差记录（帧比首次 pong 先到），所以换算不出来，字段是空的：
-    给空值比给设备轴的原值安全。
+    该设备尚无偏差记录（帧先于首次 pong 到达），无法换算，字段为空：
+    空值较设备轴原始值更安全。
     """
     device_id = "dev-rawtime-01"
     opened = "2026-09-30T12:00:00.000Z"
@@ -387,41 +387,41 @@ def test_doors_api_exposes_last_used(fresh_db: str) -> None:
 
 
 def test_paused_keeps_this_segments_open_time(fresh_db: str) -> None:
-    """已暂停时 `in_time` 仍给出**本段**的开阀时刻——不是空串，也不是别的段。
+    """已暂停时 `in_time` 仍返回**本分段**开阀时刻，既非空串，也非其他分段时刻。
 
-    设备在关阀那一刻清空了 `inTime`（`bathTime` 的累加与它同一条 SQL），帧里于是没有开阀
-    时刻。但这一段是什么时候开的，是服务端记下过的事实（段表的 `opened_at`）：`in_time`
-    的含义本来就是"当前这一段的开阀时刻"，与阀此刻开着还是关着无关——"此刻在不在出水"
-    由 `state` 回答。它一空，管理台与小程序那一格就都跟着空。
+    设备在关阀时清空 `inTime`（与 `bathTime` 的累加位于同一 SQL 语句），因此帧中无开阀
+    时刻。但本分段开阀时刻是服务端已记录的事实（分段表的 `opened_at`）：`in_time`
+    语义为"当前分段的开阀时刻"，与阀门当前开闭状态无关；"当前是否出水"由 `state` 表示。
+    若该字段为空，管理台与小程序对应单元格也会为空。
 
-    **分两段是有意的**：只验一段的话，"拿 `close_time − bath_time_s` 反推"与"取成第一
-    段"这两种错法都看不出来。`bath_time_s` 是多段之和，反推出来会落在两段之间。
+    **分为两段是有意设计**：若仅验证单段，"以 `close_time − bath_time_s` 反推"与"取第一段"
+    两种错误实现均无法识别。`bath_time_s` 为多段之和，反推结果会落在两段之间。
     """
     device_id = "dev-paused-open-time"
-    t0 = "2026-09-30T12:00:00.000Z"  # 分配并开阀
-    t1 = "2026-09-30T12:01:30.000Z"  # 第一段关阀（90 秒）
-    t1b = "2026-09-30T12:03:00.000Z"  # 仍在同一段暂停里：关阀之后又来了一帧上报
-    t2 = "2026-09-30T12:05:00.000Z"  # 第二段开阀
-    t3 = "2026-09-30T12:07:30.000Z"  # 第二段关阀；bath_time_s 已累到 240
+    t0 = "2026-09-30T12:00:00.000Z"  # 分配并开阀。
+    t1 = "2026-09-30T12:01:30.000Z"  # 第一段关阀（90 秒）。
+    t1b = "2026-09-30T12:03:00.000Z"  # 同一暂停段：关阀后再次到达一帧上报。
+    t2 = "2026-09-30T12:05:00.000Z"  # 第二段开阀。
+    t3 = "2026-09-30T12:07:30.000Z"  # 第二段关阀；bath_time_s 累计至 240。
     device_clock.load(device_id, 0.0)
 
     door_link.feed(device_id, _snapshot([_door(1, acc_no="A001", open_time=t0, in_time=t0)], t0))
     door_link.feed(device_id, _snapshot([_door(1, acc_no="A001", open_time=t0, close_time=t1, bath_time_s=90)], t1))
     live = door_link.get_door_live(device_id, 1)
     assert live["state"] == "paused"
-    assert live["in_time"] == t0, "第一段：这一段的开阀时刻"
+    assert live["in_time"] == t0, "第一段：该分段开阀时刻。"
 
-    # 暂停会一直持续到结算，关阀之后每一帧都还要答得出（真机上这一段是几分钟到几十分钟）。
-    # 只验关阀那一帧的话，"答案只活一帧"这种错法看不出来——而那正是运维实际看到的帧。
+    # 暂停持续至结算，关阀后的每一帧均须返回该值（真实设备上该阶段持续数分钟至数十分钟）。
+    # 仅验证关阀帧无法识别"结果仅存活一帧"的错误实现，而该帧正是运维实际观察到的帧。
     door_link.feed(device_id, _snapshot([_door(1, acc_no="A001", open_time=t0, close_time=t1, bath_time_s=90)], t1b))
-    assert door_link.get_door_live(device_id, 1)["in_time"] == t0, "同一段暂停的后续帧，答案不变"
+    assert door_link.get_door_live(device_id, 1)["in_time"] == t0, "同一暂停段的后续帧结果不变。"
 
     door_link.feed(device_id, _snapshot([_door(1, acc_no="A001", open_time=t0, in_time=t2, bath_time_s=90)], t2))
     door_link.feed(device_id, _snapshot([_door(1, acc_no="A001", open_time=t0, close_time=t3, bath_time_s=240)], t3))
     live = door_link.get_door_live(device_id, 1)
     assert live["state"] == "paused"
-    assert live["in_time"] == t2, "第二段：本段的开阀时刻，不是第一段的，也不是反推出来的"
-    assert door_link.list_doors(device_id)[0]["in_time"] == t2, "接口上给的是同一个值"
+    assert live["in_time"] == t2, "第二段：本段开阀时刻，非第一段时刻，也非反推值。"
+    assert door_link.list_doors(device_id)[0]["in_time"] == t2, "接口返回同一取值。"
 
 
 def test_waiting_still_has_no_open_time(fresh_db: str) -> None:
@@ -522,27 +522,27 @@ def test_stream_with_device_filter_only_pushes_that_device(client: TestClient, f
 
 
 def test_stream_client_close_ends_session_cleanly(client: TestClient, fresh_db: str) -> None:
-    """客户端主动关闭：服务端探测到帧即退出推送循环，收尾不残留。"""
+    """客户端主动关闭：服务端检测到帧后退出推送循环，收尾无残留。"""
     with client.websocket_connect("/api/v1/stream") as ws:
         door_link.feed("dev-stream-close", _snapshot([_door(1)]))
-        json.loads(ws.receive_text())  # 确认推送通道活着
+        json.loads(ws.receive_text())  # 确认推送通道正常。
         ws.close()
 
 
 def test_startup_snapshot_keeps_events_out_but_still_runs_the_session(fresh_db: str) -> None:
-    """全貌帧（`source=startup`）不记迁移，但会话照常派生。
+    """全貌帧（`source=startup`）不记录状态迁移，但会话仍正常派生。
 
-    它与"状态是否变化"无关——重连与开机都会推一遍，而设备侧状态可能一直没变，拿它写
-    `door_state_event` 会记出一串从未在那一刻发生的迁移。**会话是另一回事**：那一帧带着
-    设备当时的完整读数，占用中的门能从 `open_time` 平移出真实起点。曾经连会话一起跳过，
-    代价是"重连时正有人洗着"的那一场整场消失。
+    该行为与"状态是否变化"无关：重连与开机均会推送全貌帧，而设备侧状态可能未变化，
+    若据此写入 `door_state_event` 会记录并未在该时刻发生的迁移。**会话处理属于另一回事**：
+    全貌帧包含设备当时的完整读数，占用中的门可由 `open_time` 平移得出真实起点。此前
+    曾同时跳过会话处理，导致"重连时正在使用"的会话整体丢失。
     """
     device_id = "dev-startup-1"
     device_clock.load(device_id, 0.0)
-    # 起始是空闲：这一帧走 db_watch，且它不涉及占用
+    # 起始状态为空闲：该帧来源为 db_watch，且不涉及占用。
     door_link.feed(device_id, _snapshot([_door(1)], "2026-09-30T12:00:00.000Z"))
 
-    # 全貌帧里喷头显示被占着、正在出水。它是"当前是什么样"，不是"刚刚有人分配进来"
+    # 全貌帧中喷头显示为被占用且正在出水。该帧表示当前状态，不表示刚完成用户分配。
     door_link.feed(
         device_id,
         _snapshot(
@@ -560,8 +560,8 @@ def test_startup_snapshot_keeps_events_out_but_still_runs_the_session(fresh_db: 
         ),
     )
 
-    assert door_link.get_all_live(device_id)[1]["state"] == DoorState.BATHING.value  # 现态确实刷新了
-    assert door_link.list_events(device_id) == []  # 但没有迁移
+    assert door_link.get_all_live(device_id)[1]["state"] == DoorState.BATHING.value  # 当前状态已刷新。
+    assert door_link.list_events(device_id) == []  # 但无状态迁移记录。
     session = door_link.get_open_session(device_id, 1)
     assert session is not None, "会话照常开出来"
     assert session["assigned_at"] == "2026-09-30T12:01:00.000Z"  # 起点由 open_time 平移
@@ -632,13 +632,13 @@ def test_gap_beyond_session_limit_is_not_counted(fresh_db: str) -> None:
 
 
 def test_session_survives_process_restart(fresh_db: str) -> None:
-    """进程重启不丢状态：会话的延续全靠库里的两处持久状态。
+    """进程重启后状态不丢失：会话延续仅依赖数据库中的两处持久状态。
 
-    处理一帧用到的一切都在表里——`door_live` 给出上一帧的状态与时刻，`usage_session`
-    给出进行中的会话与已累计的出水。处理过程本身没有内存状态（只剩一把按设备分的锁，
-    而锁不承载语义），所以"重启"不是一件需要恢复的事，只是下一帧照常处理。
+    处理帧所需数据均存于表中：`door_live` 提供上一帧的状态与时刻，`usage_session`
+    提供进行中的会话与已累计出水时长。处理过程本身无内存状态（仅保留按设备划分的锁，
+    且锁不承载语义），因此"重启"无需恢复流程，下一帧按常规处理即可。
 
-    这个用例同时钉住"重启后不会把同一次占用重开成两条会话"。
+    本用例同时验证"重启后不会将同一次占用拆分为两条会话"。
     """
     device_id = "dev-restart-1"
     t0 = "2026-09-30T12:00:00.000Z"
@@ -646,38 +646,37 @@ def test_session_survives_process_restart(fresh_db: str) -> None:
 
     door_link.feed(device_id, _snapshot([_door(1, card_no=1, cert_no="A", in_time=t0)], t0))
 
-    # 模拟重启：清掉进程内的一切。库不动——这正是状态所在之处。
+    # 模拟重启：清除进程内全部状态，数据库保持不变，状态保存在数据库中。
     service._device_locks.clear()
 
     door_link.feed(device_id, _snapshot([_door(1, card_no=1, cert_no="A", in_time=t0)], t1))
 
     rows = door_link.list_sessions(device_id)
-    assert len(rows) == 1, "重启不该把同一次占用重开成两条会话"
-    assert rows[0]["assigned_at"] == t0, "起点仍是原来那一帧"
-    assert rows[0]["total_flow_s"] == 60, "上一帧在出水的证据跨重启仍然有效"
+    assert len(rows) == 1, "重启不应将同一次占用拆分为两条会话。"
+    assert rows[0]["assigned_at"] == t0, "起点仍为该帧时刻。"
+    assert rows[0]["total_flow_s"] == 60, "上一帧处于出水状态的证据跨重启仍然有效。"
 
 
 def test_door_no_must_be_a_strict_in_range_integer(fresh_db: str) -> None:
-    """门号必须是 1..48 的严格整数；不截断、不宽容。
+    """门号必须为 1..48 范围内的严格整数，不得截断或宽容处理。
 
-    门号决定"这是哪个喷头"。`3.7` 截成 `3` 会把一条坏数据伪装成 3 号喷头的真实读数，
-    脏账记到别人头上——其余数值字段可以宽容，这一个不行。
+    门号决定"对应哪个喷头"。`3.7` 截断为 `3` 会将无效数据伪装为 3 号喷头的真实读数，
+    导致错误记录归属至其他用户；其余数值字段可宽容处理，此字段不可。
     """
     device_id = "dev-door-no"
     result = door_link.feed(
         device_id,
         _snapshot([_door(1), _door("2"), _door(3.0), _door(3.7), _door(0), _door(49), _door("abc")]),
     )
-    assert result == 3  # 只有 1、"2"、3.0 合法
+    assert result == 3  # 仅 1、"2"、3.0 合法。
     assert sorted(door_link.get_all_live(device_id)) == [1, 2, 3]
 
 
 def test_duplicate_door_no_in_one_frame_keeps_the_last(fresh_db: str) -> None:
-    """同一帧里重复的门号取最后一条。
+    """同一帧内重复门号取最后一条记录。
 
-    设备按门号整行读取，重复只可能来自拼装错误，取后者与"后来者覆盖"的直觉一致。
-    一帧只处理一次——否则"甲"会先开一条会话、"乙"再触发换人，同一帧里凭空多出一个
-    人和一条账。
+    设备按门号整行读取，重复记录仅可能来自拼装错误，取后者符合"后出现数据覆盖前者"的语义。
+    每帧仅处理一次，否则同一帧中会先以甲创建会话、再以乙触发换人，产生额外用户与会话记录。
     """
     device_id = "dev-dup-door"
     door_link.feed(device_id, _snapshot([_door(1)]))
@@ -686,17 +685,16 @@ def test_duplicate_door_no_in_one_frame_keeps_the_last(fresh_db: str) -> None:
     live = door_link.get_all_live(device_id)
     assert live[1]["cert_no"] == "乙"
 
-    # 去重之后只开一条会话。不去重的话"甲"会先开一条、"乙"再触发换人结旧开新——同一帧
-    # 里凭空多出一个人和一条账。
+    # 去重后仅创建一条会话。若不去重，将先以甲创建会话、再以乙触发结束旧会话并创建新会话，同一帧产生额外用户与记录。
     sessions = door_link.list_sessions(device_id)
     assert [row["cert_no"] for row in sessions] == ["乙"]
 
 
 def test_numeric_fields_are_clamped_not_trusted(fresh_db: str) -> None:
-    """负卡号归零、出水秒数夹进 [0, 一天]。
+    """负卡号归零，出水秒数限制在 [0, 一天]。
 
-    负卡号会凭空造出一个占用者（占用判据是"卡号非 0"）；出水秒数的负值与天文数字都只
-    可能是脏数据。夹到一天而不是设备上限——那个上限由配置下发、随时可能变大。
+    负卡号会生成无效占用者（占用判据为"卡号非 0"）；出水秒数的负值与超大值均属于无效数据。
+    上限取一天而不是设备上限，因为设备上限由配置下发，可能随时调整。
     """
     device_id = "dev-clamp"
     door_link.feed(device_id, _snapshot([_door(1, card_no=-5, cert_no="A", bath_time_s=-1)]))
@@ -707,10 +705,10 @@ def test_numeric_fields_are_clamped_not_trusted(fresh_db: str) -> None:
 
 
 def test_occupant_falls_back_to_acc_no_when_cert_no_is_blank(fresh_db: str) -> None:
-    """证件号为空时占用者退回账户号。
+    """证件号为空时占用者回退为账户号。
 
-    退回只覆盖极端输入（实测两者始终同时有值），但少了它，一条只有 `acc_no` 的帧会被
-    当成"无人认领"，按人统计时凭空多出一个空身份。
+    回退仅覆盖极端输入（实测两者始终同时有值）；若缺失该逻辑，仅含 `acc_no` 的帧会被
+    视为"无人认领"，按用户统计时生成空身份。
     """
     device_id = "dev-occupant"
     door_link.feed(device_id, _snapshot([_door(1, card_no=0, cert_no="", acc_no="7000000001")]))
@@ -721,9 +719,9 @@ def test_occupant_falls_back_to_acc_no_when_cert_no_is_blank(fresh_db: str) -> N
 
 
 def test_derivation_failure_returns_ok(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """派生失败在 service 内部止住：返回 ok，回执照发。
+    """派生失败在 service 内部处理：返回 ok 并正常发送回执。
 
-    扣下回执只会让设备重发同一条、把队列堵死；漏掉的边沿由下一帧的 diff 补上。
+    不返回回执会导致设备重发同一条数据并阻塞队列；遗漏的状态边沿由下一帧的 diff 补齐。
     """
 
     failure = RuntimeError("boom")

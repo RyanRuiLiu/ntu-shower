@@ -1,11 +1,11 @@
-"""会话域服务：分配、结算的领域入口（HTTP 与后台任务共用）。
+"""会话域服务：分配与结算的领域入口（HTTP 与后台任务共用）。
 
-从 routes 下沉的原因：scheduler（自动结算/续期）与 power（重分配）
-复用同一套「预检 + 下发 + 过载拒绝」，领域入口不该住在 HTTP 层里——否则
-scheduler 与他模块的 service 反向 import routes，导入顺序脆弱且有循环。
+从 routes 下沉的原因：scheduler（自动结算与续期）与 power（重分配）
+复用同一套"预检、下发与过载拒绝"流程，领域入口不应位于 HTTP 层，否则
+scheduler 与其他模块的 service 会反向导入 routes，导入顺序脆弱且易产生循环。
 
-命令传输（下发、排队、审计、等待）与过载转换（reject_overloaded）都在
-devices.actions：那是设备 I/O，不属于任何单个业务功能。
+命令传输（下发、排队、审计与等待）与过载转换（reject_overloaded）位于
+devices.actions：该部分属于设备 I/O，不归属于单个业务功能。
 """
 
 import time
@@ -31,7 +31,7 @@ from app.modules.device import commands as device_actions
 from app.modules.door import service as doors_service
 from app.modules.session.schemas import AssignRequest, SessionSettled, SettleRequest
 
-#: 结算成功后的跨域订阅者（power 用它取消该学号的 hold 重分配）。
+#: 结算成功后的跨域订阅者（power 用于取消该学号的 hold 重分配）。
 #: 订阅关系由组合根装配；本模块不 import 任何业务模块。
 _settled_subscribers: list[Callable[[SessionSettled], None]] = []
 
@@ -56,11 +56,10 @@ def _notify_settled(event: SessionSettled) -> None:
 
 
 def _require_assignable_door(session: Session, device_id: str, door_no: int) -> None:
-    """分配前的喷头现态预检。
+    """返回分配前的喷头当前状态预检结果。
 
-    两种失败分开报：喷头从未上报过是 404（编号不存在），状态不可分配是 409。
-    判据在 doors 域——那扇门此刻能不能分配是它的事，这里只负责转成领域异常；
-    喷头编号不硬编码，存在哪些喷头是设备上报的事实。
+    两类失败分别处理：喷头从未上报返回 404（编号不存在），状态不可分配返回 409。
+    判据位于 doors 域，本函数仅负责转换为领域异常；喷头编号不硬编码，当前喷头以设备上报为准。
     """
     found = doors_service.can_assign(session, device_id, door_no)
     if found is None:
@@ -71,16 +70,16 @@ def _require_assignable_door(session: Session, device_id: str, door_no: int) -> 
 
 
 def _reject_duplicate_session(session: Session, device_id: str, cert_no: str) -> None:
-    """同一学号已有活跃会话则拒绝。"""
+    """同一学号已有活跃会话时拒绝分配。"""
     door_no = doors_service.open_session_door(session, device_id, cert_no)
     if door_no is not None:
         raise ApiProblemError(DUPLICATE_SESSION, f"该学号已在喷头 {door_no} 有进行中的会话")
 
 
-#: 分配命令结束后继续占住租约的观察宽限（秒）。命令结果与帧派生之间有窗口：
-#: 2026-12-10 23:48 的重复分配里，第二条命令在第一条结束 3 毫秒后下发，而第一次
-#: 分配产生的会话行在 253 毫秒后才落库。租约必须覆盖这个窗口，否则第二个调用方
-#: 会看到「没有会话」的旧现态。
+#: 分配命令结束后继续保留租约的观察宽限（秒）。命令结果与帧派生之间存在窗口：
+#: 2026-12-10 23:48 的重复分配中，第二条命令在第一条结束 3 毫秒后下发，首次
+#: 分配产生的会话记录在 253 毫秒后才写入数据库。租约必须覆盖该窗口，否则第二个调用方
+#: 会读取到"没有会话"的旧状态。
 ASSIGN_OBSERVE_GRACE_S = 3.0
 
 #: (设备, 资源类型, 资源值) → 租约到期时刻（time.monotonic()）。
@@ -100,7 +99,7 @@ def _prune_pending(now: float | None = None) -> None:
 
 
 def _reject_pending_assign(device_id: str, door_no: int, cert_no: str) -> None:
-    """在途分配租约检查：覆盖命令已下发、会话行尚未派生出来的窗口。"""
+    """进行中分配租约检查：覆盖命令已下发、会话记录尚未派生的窗口。"""
     _prune_pending()
     if (device_id, "door", str(door_no)) in _pending_assigns:
         raise ApiProblemError(DOOR_NOT_FREE, f"喷头 {door_no} 正在分配中")
@@ -114,7 +113,7 @@ def _claim_assign(
     cert_no: str,
     timeout_s: float,
 ) -> tuple[tuple[str, str, str], ...]:
-    """登记在途分配租约；到期时刻覆盖整条命令的预算。"""
+    """登记进行中分配租约；到期时刻覆盖整条命令的预算。"""
     expires_at = time.monotonic() + timeout_s + ASSIGN_OBSERVE_GRACE_S
     keys = _pending_keys(device_id, door_no, cert_no)
     for key in keys:
@@ -132,10 +131,10 @@ def _release_assign(keys: tuple[tuple[str, str, str], ...], *, completed: bool) 
 
 
 def has_inflight_assign(device_id: str) -> bool:
-    """该设备是否有分配正在进行（含刚结束、等待帧派生的观察宽限）。
+    """判断该设备是否存在进行中的分配（含刚结束、等待帧派生的观察宽限）。
 
-    power 的 hold 施加、恢复与自动校时会清空喷头；在途分配必须先让路，否则
-    刚分配的会话会被跳钟清掉且不在 hold 的重分配名单里。
+    power 的 hold 施加、恢复与自动校时会清空喷头，进行中的分配必须先行避让，否则
+    刚分配的会话会被时钟跳变清空且不在 hold 的重分配名单中。
     """
     _prune_pending()
     return any(key[0] == device_id for key in _pending_assigns)

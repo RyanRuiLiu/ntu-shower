@@ -14,7 +14,7 @@ import java.util.TimeZone
  * `server_time` 与每一轮 `link.ping` 的 `sender_time` 立锚点；格式化的另一个消费者是
  * 浴室 App 本地时刻转协议时间（features.doors 的 DoorRaw）。
  *
- * **墙钟本身不得用于"判断某个时刻过了没有"**——那类判定依赖两台机器的时钟一致，而这
+ * **墙钟本身不得用于"判断某个时刻是否已过"**——该判定依赖两台机器的时钟一致，而本
  * 台设备没有 NTP；命令的有效期因此仍是相对时长（见 `protocol/schema/device.command.json`
  * 的 `timeout_ms`）。读墙上钟只回答"设备此刻的读数是什么"这一种事实（偏差测量、与
  * 浴室 App 同源的字段），"过了多久"走 [Uptime]，外发时刻走 [ServerClock]。
@@ -22,7 +22,7 @@ import java.util.TimeZone
  * `SimpleDateFormat` 非线程安全（Java 官方文档明示），心跳、自动化、主线程会并发调用，
  * 故访问以 `@Synchronized` 串行——调用频率是每帧毫秒级，监视器开销可忽略。Android 4.4
  * 没有 `java.time`，它是本 API 级别下的标准选择。命名见 [wallClockRfc3339]：三个对象
- * 都能给"现在"，名字不写出轴，调用方就分不出拿的是哪一条——而分错是静默的。
+ * 均提供"当前时间"，命名未标明时间轴时，调用方无法区分所获取的时间轴，而混淆时间轴不会产生显式错误。
  */
 object Clock {
 
@@ -46,7 +46,7 @@ object Clock {
 
     /**
      * 解析服务端输出的 RFC 3339 毫秒字符串。格式不符返回 null，处置是调用方的业务
-     * 语义（core 层不依赖日志设施，不在此留痕）。
+     * 语义（core 层不依赖日志设施，不在此记录日志）。
      */
     @Synchronized
     fun parseRfc3339(value: String): Date? = try {

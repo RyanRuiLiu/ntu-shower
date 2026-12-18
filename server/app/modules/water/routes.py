@@ -11,9 +11,9 @@
 
 ## 数据源（设备端）
 
-- 控制/门数/板坐标：`data.xml` 的 `waterList` + `BathControlPosno`；
-- 板配置展示：板子 `F4 B1`（可能是 24 门/30 分钟，只展示）；
-- 板状态：`F4 B3`，只取 `waterList.nozzlenumber` 条，多出的门不返回。
+- 控制、喷头数与板坐标：`data.xml` 的 `waterList` 与 `BathControlPosno`；
+- 板配置展示：板卡 `F4 B1`（可能为 24 个喷头、30 分钟，仅展示）；
+- 板状态：`F4 B3`，仅取 `waterList.nozzlenumber` 条，多余喷头不返回。
 
 本域的 `nozzle`（喷头位）与 doors 域的 `door`（门位）指同一物理位置：两个词各自
 锚定各自的外部来源——`t_doorlist`（浴室 App 的表）与 `waterList.nozzlenumber`
@@ -88,7 +88,7 @@ async def read_status(device_id: str) -> CommandOutcome:
     """读取该设备 waterList 中每块板的配置与状态。
 
     结果 `data.boards[]`：waterList 的板信息、`F4 B1` 的 `door_num/bath_min`、
-    只含 `waterList.nozzlenumber` 条的 `doors[]`。板上多出的门不返回。
+    只含 `waterList.nozzlenumber` 条的 `doors[]`。板卡多出的喷头不返回。
     """
     return await device_action(
         device_id,

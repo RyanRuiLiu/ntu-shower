@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * [bathAppInForeground] 只由 A11yService 的窗口状态事件维护；[automationInProgress] 只由
  * 自动化调度置位、由 A11yService.onDestroy 复位。其余模块只读；[bathFullLaunchPending]
- * 是唯一另有写入方的标志，它的置位与清除见它自己的注释。
+ * 是唯一存在其他写入方的标志，其置位与清除说明见该标志的注释。
  */
 object A11yRuntime {
 
@@ -35,11 +35,11 @@ object A11yRuntime {
      *
      * 名单只在浴室 App 启动时被读一次（`WelcomeActivity.getsetting()`），而"把界面拉回
      * 前台"的常规通路走的是主界面、不做初始化。没有这个标志的话，名单写完就只能等设备
-     * 重启、或者浴室 App 崩溃后自动拉起才生效——设备连续运转几周都不会有那种时机。
+     * 重启、或者浴室 App 崩溃后自动拉起时才生效——设备连续运行数周均不会出现该时机。
      *
      * **不在这里立刻拉起**：服务端的约定是"名单在下次启动时生效，无需在数十秒内生效"
      * （见 `freelist/routes.py` 的 `write_freelist`），而写完名单就拉起会把正在操作的学生
-     * 切走、中断进行中的会话。所以只记下来，等下一次自然的拉起时机走完整通路。
+     * 暂停操作、中断进行中的会话。因此仅记录该标志，等待下一次自然启动时机执行完整启动通路。
      *
      * 由 DeviceMaintenance 写完名单后置位；由 A11yService 选通路时在完整启动成功之后清除。
      */
@@ -64,19 +64,19 @@ object A11yRuntime {
     /**
      * 一次页面重算已完成（由 BathAppPage 的重算线程调用）：放行正在等页面变化的调用方。
      *
-     * 由重算线程调用而不是由事件回调调用，是这次线程模型调整的关键：事件回调跑在主线程，
+     * 由重算线程调用而非由事件回调调用，是本次线程模型调整的关键：事件回调运行在主线程，
      * 那里不能做重算要的同步 IPC；而「放行等待者」必须发生在**状态已经跟上之后**，等待方
-     * 被唤醒就会立刻读 BathAppPage.snapshot，反过来就是它醒来看见旧值、再空转一轮。
+     * 等待方被唤醒后立即读取 BathAppPage.snapshot；反之会读取旧值并多执行一轮空转。
      *
      * 多次界面变化可能合并成一次重算，所以这个计数不再等于「内容变化次数」，而是「重算
-     * 次数」——对 [awaitPageChangeAfter] 的用法（只比「是否大于动手前那个 mark」）没有影响。
+     * 次数」——对 [awaitPageChangeAfter] 的用法（仅比较「是否大于操作前记录的 mark」）没有影响。
      */
     fun onPageRefreshed() {
         pageChangeCount.incrementAndGet()
         synchronized(pageChangeLock) { pageChangeLock.notifyAll() }
     }
 
-    /** 取当前的变化计数。**在动手之前取**——之后拿它判断「这一下有没有让页面变」。 */
+    /** 获取当前变化计数。**必须在执行操作前获取**，随后用于判断「本次操作是否引起页面变化」。 */
     fun pageChangeMark(): Long = pageChangeCount.get()
 
     /**
@@ -100,7 +100,7 @@ object A11yRuntime {
         }
     }
 
-    /** 阻塞等待下一次页面变化或超时；不关心「此前是否已经变过」的场景用它。 */
+    /** 阻塞等待下一次页面变化或超时；适用于不关注此前是否已发生变化的场景。 */
     fun awaitPageChange(timeoutMs: Long) {
         synchronized(pageChangeLock) { pageChangeLock.wait(timeoutMs) }
     }

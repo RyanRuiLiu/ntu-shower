@@ -42,7 +42,7 @@ interface A11yNodeSource {
      * `SYSTEM_UI_FLAG_*` 重设一遍——浴室 App 只在 `onCreate` 设它，所以重建正是恢复
      * "导航栏隐藏"的唯一通路。主界面未导出，拉起要经 root shell，见实现。
      *
-     * 进程不存在时主界面入口起不来（`am start` 返回成功但没有界面），必须走完整通路
+     * 进程不存在时主界面入口无法启动（`am start` 返回成功但没有界面），必须执行完整启动通路
      * （LAUNCHER 入口）；免费名单有改动待生效时同样如此，因为名单只在启动时读取。
      * 由实现按进程状态与 `A11yRuntime.bathFullLaunchPending` 选择，调用方不必知道。
      */

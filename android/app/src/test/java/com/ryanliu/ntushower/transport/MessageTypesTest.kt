@@ -8,7 +8,7 @@ import org.junit.Test
  * 消息类型登记表的对账。
  *
  * 取值在这里**写成字面量集合**而不引用常量：常量本身改错时，跟着它一起错的测试什么都
- * 发现不了（与 BathAppPageTest 对资源 ID 的处理同理）。反射遍历那半边守的是另一件事：
+ * 否则无法发现（与 BathAppPageTest 对资源 ID 的处理同理）。反射遍历校验另一项内容：
  * 新增常量忘了放进 [MessageTypes.ALL]，服务端就不认识这条消息。
  */
 class MessageTypesTest {

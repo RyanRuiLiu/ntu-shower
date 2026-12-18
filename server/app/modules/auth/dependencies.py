@@ -138,7 +138,7 @@ def _resolve(
 ) -> Caller | None:
     """会话 Cookie 优先，其次 Bearer 凭据；都没有即匿名。
 
-    Bearer 凭据只比对摘要，明文不落库、不进日志（审计只记摘要前 12 位）。
+    Bearer 凭据仅比对摘要，明文不写入数据库、不写入日志（审计仅记录摘要前 12 位）。
     """
     if account is not None:
         return _from_session(account)

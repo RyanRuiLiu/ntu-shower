@@ -25,7 +25,7 @@ import java.security.MessageDigest
  * 2. 下载新 APK 到 /sdcard/ntu-shower/ 并做 sha256 与长度校验；
  * 3. 先停进程再 root `pm install -r` 静默安装（进程存活时替换会被 ROM 静默丢弃）；
  *    原始输出落盘，以整行 `Success` 判定安装成败；无论成败都尝试恢复服务；
- * 4. 安装生效由重启后的 `link.hello` 确认。"新版本是否真的在跑"的唯一确认是
+ * 4. 安装生效由重启后的 `link.hello` 确认。"新版本是否实际运行"的唯一确认是
  *    `version_code`（服务端据此标记 `ota_release_install`）；真未生效时发布保持
  *    待装，按调用侧退避重装收敛。无障碍重绑由 A11yGuard 看门狗负责。
  */
@@ -66,7 +66,7 @@ class OtaUpdater(
      * 同一版本刚尝试过安装则按 [RETRY_BACKOFF_MS] 退避——安装结果只由脱手脚本
      * 落盘，靠"隔一段时间再试"收敛，避免把下载、安装、重启的循环压到秒级。
      *
-     * 退避状态在**磁盘上**（`attemptLock` 的 mtime），不在内存：安装脚本会杀死本
+     * 退避状态在**磁盘上**（`attemptLock` 的 mtime），不在内存：安装脚本会终止本
      * 进程，内存里的记忆随之清零——2026-10-07 4F 实测，安装失败 + 进程重启的循环
      * 把重试压到了每 20 秒一次。跨重启的退避才能真收敛。
      */
@@ -104,7 +104,7 @@ class OtaUpdater(
                 return false
             }
             installState.cleanupAttemptFiles(code)
-            // 锁先落盘再动手：安装脚本杀死本进程后，下一次启动看到它才知道"刚试过"。
+            // 锁先持久化再执行后续操作：安装脚本终止本进程后，下一次启动读取到它才能确认"已尝试过"。
             // 锁写成功后才计为一次尝试，避免准备阶段的磁盘失败消耗安装上限。
             lock.writeText(versionStamp(manifest) + "\n")
             installState.writeAttemptCount(code, attempts + 1)
@@ -172,16 +172,16 @@ class OtaUpdater(
     /**
      * 脱手安装：杀进程 → 安装 → 拉起服务，日志只落命令的原始输出。
      *
-     * 不能用常驻通道，也不能用一次性进程：`pm install -r` 会为了替换 APK 而杀掉本
-     * 进程，而那条进程是本进程的子进程，会跟着一起死——脚本跑到一半就断，结果也
-     * 永远读不回来。独立进程会成为孤儿被 init 收养，把脚本跑完。
+     * 不能使用常驻通道，也不能使用一次性进程：`pm install -r` 会为了替换 APK 终止本
+     * 进程，而该进程是本进程的子进程，会随之终止——脚本执行中断，结果也
+     * 永远无法读回。独立进程会成为孤儿并被 init 收养，负责执行脚本至结束。
      *
      * **pm install 必须在进程确认死亡之后执行**：本 ROM 在应用进程存活时替换 APK，
-     * `pm install` 返回 Success 但替换未生效——旧版本继续跑（2026-10-02 首次实测；
-     * 2026-10-07 4F 再证，force-stop 之后进程也可能仍活着，当天 0.4.32 的安装全部
+     * `pm install` 返回 Success 但替换未生效——旧版本继续运行（2026-10-02 首次实测；
+     * 2026-10-07 4F 再次确认，force-stop 之后进程也可能仍在运行，当天 0.4.32 的安装全部
      * 空转、设备陷入每 20 秒一轮的安装循环）。所以这里不用任何"停一下"的猜测：
-     * agent 把**自己的 PID** 写进脚本，先执行 `kill -9 <自己>`，再执行
-     * `am force-stop`——SIGKILL 即时生效，pm 运行那一刻进程必然已死。脚本自身的
+     * agent 将**自身 PID** 写入脚本，先执行 `kill -9 <自身 PID>`，再执行
+     * `am force-stop`——SIGKILL 即时生效，pm 运行时进程必然已终止。脚本自身的
      * PID 与 agent 不同，不会被这条 kill 终止；不使用 ps/awk 过滤进程。
      *
      * ## 安装结论只有一个来源：`pm install` 的原始输出
@@ -191,7 +191,7 @@ class OtaUpdater(
      * `versionName` 全空、包实际已生效——本 ROM 强停换包走的路径重，安装提交后
      * `dumpsys package` 的落定窗口没有上界，轮询验证是在猜时机，只会产出假阴性
      * （那次它把成功的安装写成了 OTA_NOT_APPLIED，污染唯一的调查证据）。
-     * "新版本是否真的在跑"由此只有一个权威确认：重启后 `link.hello` 自报
+     * "新版本是否实际运行"由此仅有唯一权威确认：重启后 `link.hello` 自报
      * `version_code`，服务端标记安装（`ota_release_install`）——它发生在全链路
      * 终点，不存在时机问题；真未生效时发布保持待装，按调用侧退避重装收敛。
      *
@@ -206,7 +206,7 @@ class OtaUpdater(
         val statePath = installState.attemptLock(versionCode).absolutePath
         val pkg = BuildConfig.APPLICATION_ID
         val myPid = android.os.Process.myPid()
-        // 这里只记录"已发起"，不把 root 进程创建成功当成安装成功。
+        // 此处仅记录"已发起"，不将 root 进程创建成功视为安装成功。
         deviceLog.lifecycle("ota.install-started", "version=$version")
         val script = OtaInstallState.installScript(
             log,
@@ -249,7 +249,7 @@ class OtaUpdater(
     }
 
     /**
-     * 下载 APK，字节数由 `expectedSize` 卡死。
+     * 下载 APK，字节数由 `expectedSize` 严格限制。
      *
      * 无上限地 `copyTo` 会把"服务端给了个巨大的东西"直接变成"设备磁盘写满"，那时 OTA 与门
      * 状态发件箱一起失效，而现场没有任何人能看到原因。按服务端报的大小收，多一个字节就中止
@@ -277,7 +277,7 @@ class OtaUpdater(
     }
 
     /**
-     * 读干输入流并写进文件，长度必须与声明一致。
+     * 读取输入流至末尾并写入文件，长度须与声明一致。
      *
      * 超了就中止：多出来的字节说明链路上来的不是那个包。少了也报错。返回时文件长度一定
      * 等于 `expectedSize`。
@@ -318,7 +318,7 @@ class OtaUpdater(
         /** 同一版本安装尝试的退避窗口：窗口内不重复下载与安装。 */
         private const val RETRY_BACKOFF_MS = 5 * 60_000L
 
-        /** 同一版本的安装尝试上限：到顶停手留痕等人工，防"Success 而版本未变"的无限循环。 */
+        /** 同一版本的安装尝试上限：达到上限后停止并记录，等待人工处理，防止"Success 而版本未变"无限循环。 */
         private const val MAX_INSTALL_ATTEMPTS = 3
     }
 }
@@ -367,7 +367,7 @@ internal class OtaInstallState(private val workDir: File) {
         epochFile(code).writeText(epoch.toString())
     }
 
-    /** 换新版本时清掉其他版本的锁、计数与世代；当前版本的文件保留。 */
+    /** 切换新版本时清除其他版本的锁、计数与世代；保留当前版本相关文件。 */
     fun cleanupAttemptFiles(currentCode: Int) {
         val prefixes = listOf("ota-attempt-", "ota-attempts-", "ota-rearm-epoch-")
         val keep = setOf(

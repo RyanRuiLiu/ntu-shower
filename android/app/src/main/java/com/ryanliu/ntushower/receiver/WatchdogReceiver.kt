@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.ryanliu.ntushower.service.AgentService
 
-/** 看门狗：定时拉活服务，对存活服务为幂等调用。 */
+/** 看门狗：定时启动服务，对已运行服务为幂等调用。 */
 class WatchdogReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {

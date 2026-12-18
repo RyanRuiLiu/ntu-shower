@@ -24,22 +24,22 @@ enum class CommandChannel {
 /** 调度器产出的命令结果（与 device.command_result payload 对应）。 */
 data class CommandOutcome(
     val commandId: String,
-    // status 的合法取值唯一来源是 transport/OutcomeStatus（与服务端 outcomes.py 对账），
-    // 这里不重复列举——列了就会漂移（此前写着 blocked，那个值早已废弃）
+    // status 的合法取值唯一来源为 transport/OutcomeStatus（与服务端 outcomes.py 核对），
+    // 此处不重复列举，避免产生偏差（此前记录的 blocked 取值已废弃）。
     val status: String,
-    val reasonCode: String, // 结构化错误码；成功时为 ""
-    val terminalMessage: String, // 浴室 App 结果页人读文本
-    val data: JSONObject? = null, // photo/screen.capture 携带 base64 图片
+    val reasonCode: String, // 结构化错误码；成功时为 ""。
+    val terminalMessage: String, // 浴室 App 结果页面向用户显示的文本。
+    val data: JSONObject? = null, // photo/screen.capture 携带 base64 图片。
 )
 
 /**
- * 命令调度器：自动化类命令（分配/结算）经 [SerialCommandQueue] 串行放行——
- * 浴室 App 的 UI 操作必须串行，并发会让节点定位互相错位；
- * 拍照/截图资源独立，走单独执行器并行处理。
+ * 命令调度器：自动化类命令（分配与结算）通过 [SerialCommandQueue] 串行执行。
+ * 浴室 App 的界面操作必须串行，并发会导致节点定位错位；
+ * 拍照与截图资源独立，使用独立执行器并行处理。
  *
- * 每条通道的保证一致：**结果只回报一次**（回报后失败的收尾不补发第二条），
- * 执行前判过期（服务端已不等结果的命令不执行），队满如实报过载。
- * 维护类命令不经本调度器——它们的执行与过期判定在 [com.ryanliu.ntushower.service.DeviceMaintenance]。
+ * 各通道保证一致：**结果仅回报一次**（回报后失败的收尾步骤不补发第二条），
+ * 执行前判断过期（服务端已不再等待结果的命令不执行），队列已满时如实返回过载。
+ * 维护类命令不经过本调度器，其执行与过期判定位于 [com.ryanliu.ntushower.service.DeviceMaintenance]。
  */
 @Suppress("TooManyFunctions")
 class CommandScheduler(
@@ -59,12 +59,12 @@ class CommandScheduler(
         class Screen(id: String) : Command(id)
 
         /**
-         * 触摸：点击或滑动，按屏幕坐标。
+         * 触摸：点击或滑动，使用屏幕坐标。
          *
-         * 元素定位应交给选择器（`resource-id` / `text` / `class`），而不是坐标或
-         * 遍历序号——后者会随界面变化错位。选择器尚未实现，因此目前只按坐标。
+         * 元素定位应通过选择器（`resource-id`、`text`、`class`）完成，不应使用坐标或
+         * 遍历序号，后者会随界面变化错位。选择器尚未实现，因此当前仅支持坐标。
          *
-         * 给了 `toX`/`toY` 就是滑动，否则是点击。
+         * 提供 `toX` 与 `toY` 时为滑动，否则为点击。
          */
         class UiTouch(id: String, val x: Int, val y: Int, val toX: Int?, val toY: Int?, val durationMs: Int) :
             Command(id)
@@ -73,13 +73,13 @@ class CommandScheduler(
         class UiKey(id: String, val key: String) : Command(id)
 
         /**
-         * 向焦点控件输入文本。
+         * 向获得焦点的控件输入文本。
          *
-         * [channel] 是**并列的两条通路**，不是主备，调用方必须明确给值：
-         * - `clipboard`——无障碍粘贴，支持中文；本 ROM 的粘贴在"同一字段第二次插入"
-         *   时会带出一个空格（ROM widget 行为）；
-         * - `keys`——shell `input text`（仅 ASCII），无空格问题。
-         * 网页端给使用者一个开关自己选。值缺失或不认识时命令被拒绝，不做静默回落。
+         * [channel] 为**两条并列通路**，并非主备关系，调用方必须显式传值：
+         * - `clipboard`：通过无障碍服务粘贴，支持中文；本 ROM 在同一字段第二次插入时
+         *   会产生一个空格（ROM widget 行为）；
+         * - `keys`：通过 shell `input text` 输入（仅支持 ASCII），不存在空格问题。
+         * 网页端向用户提供开关进行选择。值缺失或无法识别时命令被拒绝，不执行静默回退。
          */
         class UiInput(id: String, val text: String, val channel: String) : Command(id)
 
@@ -87,10 +87,10 @@ class CommandScheduler(
         class UiDump(id: String) : Command(id)
 
         /**
-         * 水控板直控：开/关某个逻辑喷头。
+         * 水控板直接控制：开启或关闭指定逻辑喷头。
          *
-         * 目标板/板内门号在设备端由 waterList 解析；服务端只给逻辑门号。这条路径
-         * 不建会话、不碰浴室 App 的界面与数据库，和 session.* 是并列通路。
+         * 目标板卡与板内喷头编号在设备端由 waterList 解析，服务端仅提供逻辑喷头编号。该路径
+         * 不创建会话，不访问浴室 App 的界面与数据库，与 session.* 为并列通路。
          */
         class WaterOpen(id: String, val doorNo: Int) : Command(id)
         class WaterClose(id: String, val doorNo: Int) : Command(id)
@@ -99,7 +99,7 @@ class CommandScheduler(
         class WaterStatus(id: String) : Command(id)
     }
 
-    /** 停止全部执行器；Service 销毁时调用。注入的执行器如果不是 ExecutorService，由调用方负责。 */
+    /** 停止全部执行器；在 Service 销毁时调用。注入的执行器若非 ExecutorService，由调用方负责。 */
     fun shutdown() {
         listOf(automationExecutor, captureExecutor, waterExecutor)
             .forEach { (it as? ExecutorService)?.shutdownNow() }
@@ -107,45 +107,45 @@ class CommandScheduler(
 
     private val automationQueue = SerialCommandQueue<Command>()
 
-    // 采集与自动化分开排队：图像采集不碰浴室 APP 的界面，一条慢截图不该把操作序列堵住。
-    // 服务端那边它们也是两个通道，允许并发。
+    // 采集与自动化分别排队：图像采集不访问浴室 App 界面，单次较慢的截图不应阻塞操作序列。
+    // 服务端同样将其划分为两个通道，允许并发执行。
     private val captureQueue = SerialCommandQueue<Command>()
 
-    // 水控板 TCP 是独立执行路径：板子请求-响应短、但会与 App 轮询共用串行线；
-    // 单独排队，绝不让开/关阀排在截图或界面操作后面。
+    // 水控板 TCP 为独立执行路径：板卡请求与响应耗时短，但会与应用轮询共用串行线；
+    // 因此单独排队，避免开阀或关阀排在截图、界面操作之后。
     private val waterQueue = SerialCommandQueue<Command>()
 
     fun enqueue(command: Command, expireAtMs: Long) {
         when (channelOf(command)) {
-            // 图像采集资源独立，不占用自动化队列——否则一条慢截图会把
-            // 浴室 APP 的操作序列堵住
+            // 图像采集资源独立，不占用自动化队列；否则单次慢速截图会阻塞
+            // 浴室 App 的操作序列。
             CommandChannel.CAPTURE -> dispatch(command, captureQueue, expireAtMs) { runCapture(it) }
 
-            // 板子 TCP 独立执行器：授权出水/断水/读状态不与界面、截图互堵
+            // 板卡 TCP 使用独立执行器：授权出水、断水与读取状态不与界面操作、截图互相阻塞。
             CommandChannel.WATER -> dispatch(command, waterQueue, expireAtMs) {
                 runWater(it)
             }
 
-            // 读节点树走自动化队列：它读的就是那份 UI 节点树，与 ui.touch / ui.key
-            // 并行会读到操作到一半的界面。它和截图则毫无关系——早先归在采集队列是
-            // 错的，那会让"看界面"和"读界面"互相排队，服务端并发取这两个时必有一个
-            // 被拒（同通道互斥）
+            // 读取节点树归入自动化队列：其读取的即为当前 UI 节点树，与 ui.touch、ui.key
+            // 并行会读取操作中间状态的界面。其与截图无关；此前归入采集队列有误，
+            // 会导致界面查看与界面读取相互排队，服务端并发请求二者时必有一个被拒绝
+            // （同通道互斥）。
             CommandChannel.AUTOMATION -> dispatch(command, automationQueue, expireAtMs) { runAutomation(it) }
         }
     }
 
     /**
-     * 按队列的裁决决定"立刻跑、排队、还是拒绝"。
+     * 根据队列判定结果决定立即执行、排队或拒绝。
      *
-     * 两件事在这里合流：
+     * 本方法处理两项判定：
      *
-     * **过期**——[expireAtMs] 是本机单调时钟上的一个点，超过它就没必要再做了。服务端
-     * 那时已经不再等结果，而命令是有真实副作用的（分配会写浴室 App 的库、界面注入会
-     * 动到别人正在用的会话）。判在这里而不是收到命令的那一刻：排队等待正是要管的场景。
+     * **过期**：[expireAtMs] 为本机单调时钟上的时间点，超过后无需执行。此时服务端
+     * 已不再等待结果，而命令具有实际副作用（分配会写入浴室 App 数据库，界面注入会
+     * 影响其他用户正在使用的会话）。在启动执行前判定而非接收命令时判定，原因是排队等待正是需要覆盖的场景。
      *
-     * **排满**——如实回报"过载"。这类情况主要出现在服务端多次超时之后：它每次超时都
-     * 释放锁放行下一条，而设备这边可能还在跑上一条，排队数于是被超时次数推高。拒掉比
-     * 继续堆着好，堆着的那些迟早也会超时。
+     * **队列已满**：如实返回"过载"。该情况主要出现在服务端多次超时之后：每次超时
+     * 都会释放锁并放行下一条，而设备侧可能仍在执行上一条命令，队列长度会随超时次数增加。
+     * 此时拒绝优于继续堆积，堆积的命令最终也会超时。
      */
     private fun dispatch(
         command: Command,
@@ -187,7 +187,7 @@ class CommandScheduler(
         }
     }
 
-    /** 执行一条采集命令，结束后放行采集队列中的下一条。 */
+    /** 执行一条采集命令，完成后放行采集队列中的下一条。 */
     private fun runCapture(command: Command) {
         captureExecutor.execute {
             var reported = false
@@ -215,10 +215,10 @@ class CommandScheduler(
     }
 
     /**
-     * 执行一条水控板命令，结束后放行队列中的下一条。
+     * 执行一条水控板命令，完成后放行队列中的下一条。
      *
-     * 与采集命令同构：回报只发一次；失败原因由 [WaterHandler] 映射到
-     * `water.*` 原因码。这里不重试、不自动补关阀——一次动作一个结果。
+     * 与采集命令结构相同：结果仅上报一次；失败原因由 [WaterHandler] 映射为
+     * `water.*` 原因码。此处不重试，不自动补发关阀命令，每次操作对应一个结果。
      */
     private fun runWater(command: Command) {
         waterExecutor.execute {
@@ -247,12 +247,11 @@ class CommandScheduler(
     }
 
     /**
-     * 执行一条自动化命令，结束后放行队列中的下一条。
+     * 执行一条自动化命令，完成后放行队列中的下一条。
      *
-     * **结果只回报一次**（`reported` 标记，与 [com.ryanliu.ntushower.service.DeviceMaintenance]
-     * 同构）：回报之后还有慢速收尾（等回首页、撤遮盖、清选中态），那一步失败不能补发第二条
-     * ——服务端按 command_id 关联，收到第二条只会让"这条命令到底成没成"多出一个互相矛盾的
-     * 答案，而第一条才是真的。
+     * **结果仅上报一次**（`reported` 标记，与 [com.ryanliu.ntushower.service.DeviceMaintenance]
+     * 结构相同）：上报后仍包含较慢的收尾操作（返回首页、撤除遮盖、清除选中状态），该步骤失败不得补发第二条结果。
+     * 服务端按 command_id 关联结果，收到第二条会产生相互矛盾的结论，而第一条才表示真实原因。
      */
     private fun runAutomation(command: Command) {
         automationExecutor.execute {
@@ -260,10 +259,10 @@ class CommandScheduler(
             var reported = false
             try {
                 val outcome = execute(command) { needsFinish = it }
-                onOutcome(outcome) // 结果先回报
+                onOutcome(outcome) // 先上报结果。
                 reported = true
-                if (needsFinish) { // 再做慢速收尾
-                    // 分配和结算都会留下网格选中态，收尾统一 tap 清掉
+                if (needsFinish) { // 执行较慢的收尾操作。
+                    // 分配与结算均会留下网格选中状态，收尾时统一通过 tap 清除。
                     A11yRuntime.source?.let { AutomationFlow.finish(it, overlay) }
                 }
             } catch (e: Throwable) {
@@ -312,20 +311,19 @@ class CommandScheduler(
     }
 
     /**
-     * 界面检视的手动操作：触摸 / 滑动 / 滚动 / 按键 / 输入 / 读树。
+     * 执行界面检视的手动操作：触摸、滑动、滚动、按键、输入与读取节点树。
      *
-     * **大部分不要求无障碍可用**——点击、滑动、滚动、按键都走 root shell 的
-     * `input` 命令（见 [ShellUiChannel]）。无障碍整体失效时（总开关被系统置 0
-     * 且拒绝写回，恢复办法见 `A11yGuard`），这几项照常工作，是那种局面下远程
-     * 唯一还能碰到设备界面的手段。
+     * **多数操作不要求无障碍服务可用**：点击、滑动、滚动与按键均通过 root shell 的
+     * `input` 命令执行（见 [ShellUiChannel]）。无障碍服务整体不可用时（总开关被系统设为 0
+     * 且拒绝写回，恢复方式见 `A11yGuard`），上述操作仍可执行，是此时远程操作设备界面的唯一可用方式。
      *
-     * 两个例外跟无障碍有关：**读节点树**没有第二条通道（理由见 [UiTreeCodec]）；
-     * **输入**的粘贴通道用无障碍（[A11yUiChannel]），另一条 `keys` 通道走 shell——
-     * 无障碍整体失效时（恢复办法见 `A11yGuard`），输入切到按键通道、加上本组其余
-     * shell 操作，仍然是远程能碰到设备界面的手段。
+     * 两项操作与无障碍服务相关：**读取节点树**无第二条通道（原因见 [UiTreeCodec]）；
+     * **输入**的粘贴通道使用无障碍服务（[A11yUiChannel]），另一条 `keys` 通道通过 shell 执行。
+     * 无障碍服务整体不可用时（恢复方式见 `A11yGuard`），输入切换至按键通道，与本组其余
+     * shell 操作共同构成远程操作设备界面的可用方式。
      *
-     * 同样置 `automationInProgress`——这些操作会改变界面，若与崩溃守护的自动拉起
-     * 并发，用户会看到界面被抢。
+     * 同样设置 `automationInProgress`：这些操作会改变界面，若与崩溃守护的自动拉起
+     * 并发，会干扰用户正在使用的界面。
      */
     private fun executeUiAction(command: Command): CommandOutcome {
         val a11y = A11yRuntime.source
@@ -372,7 +370,7 @@ class CommandScheduler(
     /**
      * 输入有两条并列通道：剪贴板粘贴支持中文，但本 ROM 的粘贴在第二次插入时会带出
      * 空格；按键注入没有空格问题却只走得通 ASCII——所以按键通道在这里再守一次
-     * ASCII，守不住就明确拒绝，不把写坏的内容静默落进输入框。选哪条由网页端的
+     * ASCII，无法保证时明确拒绝，不将损坏内容静默写入输入框。路径选择由网页端的
      * 使用者定；通道值缺失或不认识直接拒绝，不做静默回落。
      */
     private fun executeInput(command: Command.UiInput, a11y: A11yNodeSource?): CommandOutcome {

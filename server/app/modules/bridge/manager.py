@@ -1,13 +1,13 @@
 """ADB 桥：唯一的建立点与回收点。
 
-一条桥持有本机回环监听套接字、到设备的 WS、本机 TCP 流三样资源，生命周期
-完全一致，因此建立与销毁各只有一处：AdbBridge.open 建立（成功后才进注册表），
-AdbBridge.recycle 销毁并摘除注册表。显式关桥、设备 WS 断开、寿命到点等全部
-结束路径都只调 recycle，不做任何自有清理；分散收尾会漏掉监听套接字，端口
-被占后每次开桥都是 Errno 98。
+每条桥持有本机回环监听套接字、到设备的 WebSocket 与本机 TCP 流三类资源，生命周期
+完全一致，因此建立与销毁各有唯一入口：`AdbBridge.open` 负责建立（成功后才进入注册表），
+`AdbBridge.recycle` 负责销毁并从注册表移除。显式关桥、设备 WebSocket 断开与寿命到期等全部
+结束路径均只调用 `recycle`，不执行各自清理；分散收尾会遗漏监听套接字，端口被占用后
+每次开桥均返回 Errno 98。
 
-监听端口按设备固定分配，运维的 adb connect 脚本可以写死；重开时上一轮监听
-尚未完全释放，open 为此退避重试。
+监听端口按设备固定分配，运维的 adb connect 脚本可使用固定端口；重新打开时上一轮监听
+可能尚未完全释放，open 为此执行退避重试。
 """
 
 import asyncio
@@ -24,25 +24,25 @@ from app.core.problems import PORT_UNAVAILABLE, ApiProblemError
 BRIDGE_BUFFER_SIZE = 65536
 PENDING_MAX = 1024 * 1024  # 对端未就绪时的有界缓冲
 
-#: 监听套接字接到一个 adb 客户端时的处理函数。写成字符串是因为注解在类定义时
-#: 求值，而这个别名必须排在类之前才能被方法签名引用。
+#: 监听套接字接收到 adb 客户端时的处理函数。使用字符串注解是因为类定义时注解
+#: 会求值，该别名必须位于类定义之前才可被方法签名引用。
 ClientHandler = Callable[["AdbBridge", asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]]
 
-#: 监听端口被上一轮占用时的退避重试上限，合计约 4.5 秒，压在本项目的单例超时
-#: 约定（5 秒）以内；再长就该去查端口为什么没放。
+#: 监听端口被上一轮占用时的退避重试上限，合计约 4.5 秒，控制在本项目单例超时
+#: 约定（5 秒）内；超过该时长应排查端口未释放的原因。
 BIND_ATTEMPTS = 5
 BIND_BACKOFF_S = 0.3
 
-#: 可分配的回环端口数：与 compose 发布到主机的端口段一致（15555-15564）。
-#: 超出后开桥直接报端口不可用——不分配一个主机上没有映射的端口。
+#: 可分配的回环端口数，与 compose 发布到主机的端口段一致（15555–15564）。
+#: 超出后开桥直接返回端口不可用，不分配主机上未映射的端口。
 MAX_PORTS = 10
 
 
 class AdbBridge:
-    """一条 ADB 桥。只有 open 能创建它，只有 recycle 能销毁它。
+    """单条 ADB 桥；仅 open 可创建，仅 recycle 可销毁。
 
-    不做成 dataclass：字段之间有一致性要求（有 tcp_writer 才有 tcp_reader、server
-    只在建立成功后非空），构造过程由 open 收在一处，不会出现半成品。
+    不使用 dataclass：字段之间存在一致性要求（存在 tcp_writer 才有 tcp_reader，server
+    仅在建立成功后非空），构造过程由 open 统一完成，不会产生不完整实例。
     """
 
     def __init__(self, device_id: str, port: int, generation: int) -> None:
@@ -61,11 +61,11 @@ class AdbBridge:
 
     @classmethod
     async def open(cls, device_id: str, generation: int, port: int, on_client: ClientHandler) -> AdbBridge:
-        """建桥：绑定本机回环监听，成功后登记进注册表。
+        """建立桥：绑定本机回环监听，成功后登记至注册表。
 
-        失败一律抛出且不留半个桥：没进注册表的东西没人回收，因此这里保证要么
-        完整（监听已绑、已在注册表），要么什么都不存在。登记也在此完成，调用方
-        不必记得 attach。
+        失败一律抛出且不保留不完整桥：未进入注册表的对象无人回收，因此此处保证要么
+        完整（监听已绑定且已登记），要么不存在任何残留。登记在此完成，调用方
+        无需另行调用 attach。
         """
         bridge = cls(device_id, port, generation)
         bridge.opened_at = asyncio.get_running_loop().time()
@@ -116,16 +116,16 @@ class AdbBridge:
         return True
 
     async def detach_client(self) -> None:
-        """断开当前 adb 客户端，保留桥，回到等待下一个客户端的状态。
+        """断开当前 adb 客户端，保留桥并恢复等待下一个客户端的状态。
 
-        泵任务取消后不 await：TCP socket 关闭会让它的 read 立即抛异常退出，等待
-        反而会在 WS 断开与 drain 并发时形成相互等待。
+        取消泵任务后不 await：TCP socket 关闭会使 read 立即抛出异常退出；等待
+        会在 WS 断开与 drain 并发时形成相互等待。
         """
         if self.pump_task is not None and not self.pump_task.done():
             self.pump_task.cancel()
         self.pump_task = None
         if self.tcp_writer is not None:
-            # 对端可能已消失，关闭动作会抛；清理路径必须继续走完
+            # 对端可能已消失，关闭动作可能抛出异常；清理流程必须继续执行。
             with contextlib.suppress(Exception):
                 self.tcp_writer.close()
         self.tcp_writer = None
@@ -133,11 +133,11 @@ class AdbBridge:
         self.pending_to_tcp.clear()
 
     async def recycle(self, reason: str) -> None:
-        """拆掉这条桥并从注册表摘除，幂等。
+        """销毁该桥并从注册表移除，幂等。
 
-        reason 只用于日志，但必需：多条结束路径可能同时关同一条桥，而日志必须
-        能回答这条桥何时、因何被关。幂等同样必需：asyncio.Server.close() 重复
-        调用会撞上内部已清空的成员。
+        reason 仅用于日志但为必需参数：多条结束路径可能同时关闭同一条桥，日志须
+        能说明该桥何时、因何关闭。幂等同样为必需项：重复调用 asyncio.Server.close()
+        会访问内部已清空的成员。
         """
         if self.recycled:
             return
@@ -154,7 +154,7 @@ class AdbBridge:
 
         await self.detach_client()
         if self.device_ws is not None:
-            # 连接可能已经断了，关闭失败不影响回收
+            # 连接可能已断开，关闭失败不影响回收。
             with contextlib.suppress(Exception):
                 await self.device_ws.close()
             self.device_ws = None
@@ -168,22 +168,22 @@ class AdbBridge:
 
 
 class BridgeRegistry:
-    """全局索引：只回答"这台设备现在有没有桥"，不掌管桥的生命周期。
+    """全局索引：仅查询该设备是否存在桥，不管理桥的生命周期。
 
-    四份映射是四种不同的信息（待配对、已建、端口分配、世代），改写只发生在
+    四份映射对应四类信息（待配对、已建立、端口分配、世代），修改仅发生在
     attach 与 detach 两处。
     """
 
     def __init__(self) -> None:
-        # device_id → (generation, nonce, 下发时刻)。带时刻让"设备一直不连"的
-        # 待配对状态能过期，而不是永久挂起。
+        # device_id → (generation, nonce, 下发时刻)。记录时刻使"设备一直未连接"的
+        # 待配对状态可以过期，不会永久挂起。
         self.pending: dict[str, tuple[int, str, float]] = {}
         self._active: dict[str, AdbBridge] = {}
         self._ports: dict[str, int] = {}
         self._generation: dict[str, int] = {}
 
-        # 开与关共用一把全局锁：两者中间都有 await，会让出事件循环，并发请求会
-        # 交错读到半成品状态。开关桥是罕见操作，串行化代价可忽略。
+        # 开桥与关桥共用同一把全局锁：两者中间均含 await，会让出事件循环，并发请求会
+        # 交错读取不完整状态。开关桥属于低频操作，串行化代价可忽略。
         self.op_lock = asyncio.Lock()
 
     def get(self, device_id: str) -> AdbBridge | None:
@@ -193,16 +193,16 @@ class BridgeRegistry:
         self._active[bridge.device_id] = bridge
 
     def detach(self, bridge: AdbBridge) -> None:
-        """只摘自己的那一条。
+        """仅移除当前实例对应的记录。
 
-        按对象比对而非按 device_id：同一台设备可能已换了新桥（旧桥的回收晚到），
-        按 id 摘会摘掉新桥，它的监听从此无人回收。
+        按对象身份比较而非 device_id：同一设备可能已创建新桥（旧桥回收较晚），
+        按 id 移除会误删新桥，导致其监听套接字无人回收。
         """
         if self._active.get(bridge.device_id) is bridge:
             del self._active[bridge.device_id]
 
     def open_session(self, device_id: str, now: float) -> tuple[int, int, str]:
-        """开一个新会话世代：世代严格递增、端口稳定、nonce 一次性。"""
+        """创建新会话世代：世代严格递增、端口保持稳定、nonce 仅使用一次。"""
         port = self._ports.get(device_id)
         if port is None:
             if len(self._ports) >= MAX_PORTS:
@@ -228,9 +228,9 @@ class BridgeRegistry:
     def reset(self) -> None:
         """清空全部会话状态（测试隔离用）。
 
-        监听套接字一并关闭：端口按设备固定分配，只清字典会让下一个用例开桥时
-        撞上残留监听。整段套 suppress 且不 await：这常在事件循环已关闭之后被调
-        （pytest 反向销毁夹具），关闭已无效果，但不应让 teardown 报错。
+        监听套接字一并关闭：端口按设备固定分配，仅清空字典会使下一个用例创建桥时
+        与残留监听端口冲突。整段使用 suppress 且不 await：该操作常在事件循环已关闭之后执行
+        （pytest 反向销毁夹具），关闭已无效果，但不应使 teardown 报错。
         """
         with contextlib.suppress(Exception):
             for bridge in self._active.values():

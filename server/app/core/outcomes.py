@@ -2,16 +2,16 @@
 
 | 取值 | 含义 |
 |---|---|
-| ok | 做完了 |
-| failed | 动手了但没成 |
-| timeout | 超过时限，没有结论：设备可能还在跑，也可能已卡死 |
-| rejected | 前置条件不满足，未产生副作用，重试安全 |
+| ok | 操作已成功完成 |
+| failed | 已执行操作但未成功 |
+| timeout | 超过时限且结果未知：无法确定操作是否成功 |
+| rejected | 未执行操作：前置条件不满足，无副作用，可安全重试 |
 
-timeout 与 failed 的分界是有没有结论；rejected 与 failed 的分界是有没有副作用。
+timeout 与 failed 的分界是结果是否可确定；rejected 与 failed 的分界是操作是否执行且产生副作用。
 取值是跨端契约，协议 schema 的 enum 与之对齐，由 tests/test_outcome_contract.py
 对账。
 
-terminal_message 是给人看的一句话：失败时服务端经 reason_codes.describe() 补齐，
+terminal_message 是面向人工阅读的文本：失败时服务端经 reason_codes.describe() 补齐，
 保证非空；成功时设备有值得转达的内容才填（如浴室 App 界面显示的原文）。分支
 判定用 status 与 reason_code，不用它。
 """
@@ -42,7 +42,7 @@ VALUES: frozenset[str] = frozenset(item.value for item in ALL)
 #: 各动作在成功时返回的 data：动作 → {字段名: 含义}。
 #:
 #: 字段名是两端共同约定，由 tests/test_outcome_contract.py 解析设备端源码对账；
-#: 写错一个键不报错，只会让前端取到空值。未登记的动作表示成功时不回 data。
+#: 键名错误不会触发异常，只会使前端获取空值。未登记的动作表示成功时不返回 data。
 ACTION_DATA: dict[str, dict[str, str]] = {
     "camera.capture": {"image_base64": "JPEG 图像的 Base64 编码"},
     "screen.capture": {"image_base64": "JPEG 图像的 Base64 编码"},
@@ -64,19 +64,19 @@ ACTION_DATA: dict[str, dict[str, str]] = {
     },
     "water.open": {
         "door_no": "逻辑喷头号",
-        "board_door": "换算后的板内门号",
+        "board_door": "换算后的板内喷头编号",
         "board": "命中的板信息（waterList 的 code/name/ip/port/pos/start/count）",
         "ack": "板子是否接受（F4 B2 返回码为 0）",
         "raw": "板子回包的十六进制原文",
     },
     "water.close": {
         "door_no": "逻辑喷头号",
-        "board_door": "换算后的板内门号",
+        "board_door": "换算后的板内喷头编号",
         "board": "命中的板信息（waterList 的 code/name/ip/port/pos/start/count）",
         "ack": "板子是否接受（F4 B2 返回码为 0）",
         "raw": "板子回包的十六进制原文",
     },
     "water.status": {
-        "boards": "每块板的 waterList 信息、F4 B1 配置与 F4 B3 状态（只含 waterList 门数）",
+        "boards": "每块板的 waterList 信息、F4 B1 配置与 F4 B3 状态（仅含 waterList 喷头数）",
     },
 }

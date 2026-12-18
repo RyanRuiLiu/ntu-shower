@@ -10,51 +10,50 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 /**
- * 一条常驻 root shell 通道。
+ * 单条常驻 root shell 通道。
  *
- * 进程只 spawn 一次，命令经 stdin 持续下发，以标记行分隔输出（旧系统真机验证
- * 过的模式）。为什么不用"每次命令独立 spawn"：测量显示 spawn 成本占主导
- * （~100ms/次）；常驻进程后单命令降为毫秒级。
+ * 进程仅启动一次，命令通过 stdin 持续下发，并以标记行分隔输出（该模式已在旧系统真机验证）。
+ * 不采用"每条命令独立启动进程"的原因：测量结果表明进程启动成本占主导
+ * （约 100ms/次）；改为常驻进程后，单条命令耗时降至毫秒级。
  *
- * ## 一条通道 = 一个串行队列
+ * ## 单通道对应串行队列
  *
- * 命令由 `@Synchronized` 串行化，**同一条通道上的命令必然互相排队**。所以通道
- * 的划分依据是用途而不是性能：把读数据库和界面注入放进同一条，一条慢命令就会
- * 让喷头状态晚上报同样长的时间。该分几条、按什么分，见 [RootShell] 的类注释。
+ * 命令由 `@Synchronized` 串行化，**同一通道上的命令必然相互排队**。因此通道
+ * 的划分依据为用途而非性能：若将数据库读取与界面注入放入同一通道，单条慢命令会
+ * 导致喷头状态上报延迟相同时间。通道数量与划分方式见 [RootShell] 的类文档。
  *
- * 超时是必须的：`readLine()` 在命令不返回时会永久阻塞，而这里是串行的——一条
- * 挂住的命令（等输入、卡在内核）会冻结本通道的全部调用，进而拖死它的使用者。
+ * 超时为必需项：命令未返回时 `readLine()` 会永久阻塞，而该通道为串行执行，一条
+ * 阻塞命令（等待输入或阻塞于内核）会冻结本通道的全部调用，并进一步阻塞其调用方。
  *
- * ## 但超时只让我们不再等它，不会让它停
+ * ## 超时仅停止等待，不会终止命令
  *
- * 真机上因此留下过 99% CPU 的孤儿：超时后 `process.destroy()` 只掀掉 Java 直接启动的那
- * 一层，真正在跑的 `sh` 被 init 收养、继续跑完。取舍与做法见 [wrap] 与
+ * 真机上曾出现占用 99% CPU 的孤儿进程：超时后 `process.destroy()` 仅终止 Java 直接启动的
+ * 进程，实际执行命令的 `sh` 被 init 收养并继续执行至结束。取舍与实现见 [wrap] 与
  * [terminateRunningCommand]。
  */
 class ShellChannel(private val name: String) {
 
     /**
-     * 单条命令的最大累积输出（字节），**运行时可调**。
+     * 单条命令的最大累计输出（字节），**可在运行时调整**。
      *
-     * 由 [RootShell.command] 的拥有方设值（`AgentService.DEVICE_EXEC_MAX_OUTPUT_BYTES`，
-     * 配置同步时写入）。默认不限制，因为常驻通道的命令都是我们自己写的短命令；只有
-     * 承载"内容不可预期"的通道才需要设它。
+     * 由 [RootShell.command] 的调用方设置（`AgentService.DEVICE_EXEC_MAX_OUTPUT_BYTES`，
+     * 在配置同步时写入）。默认不限制，因为常驻通道执行的均为本程序定义的短命令；仅
+     * 承载"内容长度不可预期"的通道需要设置该值。
      *
-     * 它在**读取时**生效，不是读完再截——一条 `dumpsys` 的输出被整块读进内存，足以让
-     * agent 进程被系统杀掉、设备从此失联。
+     * 该限制在**读取时**生效，而非读取后截断；单条 `dumpsys` 输出可一次性读入内存，足以导致
+     * agent 进程被系统终止，设备随之离线。
      */
     @Volatile
     var maxOutputBytes: Int = Int.MAX_VALUE
 
     /**
-     * 一次 shell 调用的结果。
+     * 单次 shell 调用结果。
      *
-     * 成没成**只看 [exitCode]**，没有另设一个布尔字段：两个字段表达同一件事，就有各说各话
-     * 的机会。读不到退出码时取值是 [ShellOutput.UNKNOWN_EXIT_CODE]，与真实的 0 分得开。
+     * 成功与否**仅依据 [exitCode]**，不另设布尔字段，避免两个字段表达同一事实而产生不一致。
+     * 无法读取退出码时取值为 [ShellOutput.UNKNOWN_EXIT_CODE]，与真实退出码 0 区分。
      *
-     * [timedOut] 从失败里单独拎出来，是为了让上层能回报协议的 `timeout` 状态而不是笼统的
-     * `failed`——它俩对客户端的意义不同：超时表示"不知道成没成"，失败表示"有结论，结论是
-     * 没成"。
+     * [timedOut] 与失败分别表示，是为了让上层能够上报协议中的 `timeout` 状态而非笼统的
+     * `failed`；二者对客户端语义不同：超时表示结果未知，失败表示结果已确定且为未成功。
      */
     data class Result(
         val output: String,
@@ -67,12 +66,12 @@ class ShellChannel(private val name: String) {
     private var stdout: BufferedReader? = null
 
     /**
-     * 拉起常驻进程；超过 [SHELL_START_TIMEOUT_MS] 没起来就算失败。
+     * 启动常驻进程；超过 [SHELL_START_TIMEOUT_MS] 未完成即视为失败。
      *
-     * 上限不可省：`Runtime.exec` 本身不可中断，ROM 的 `su` 一旦在启动阶段挂住就再也不会
-     * 返回。真机上出过——本通道的 `@Synchronized` 被那条永不返回的调用一直持有，而调用它
-     * 的执行器是单线程的，于是排在该执行器上的每条命令都无声消失：服务端只看到一串超时，
-     * 设备侧连"我超时了"都回报不出来（回报本身要经同一个执行器）。
+     * 启动上限不可省略：`Runtime.exec` 本身不可中断，ROM 的 `su` 若在启动阶段阻塞则不会
+     * 返回。真机上曾出现该情况：本通道的 `@Synchronized` 被永不返回的调用持续持有，而调用它的
+     * 执行器为单线程，排队在该执行器上的每条命令均无响应，服务端仅观测到连续超时，
+     * 设备侧也无法上报超时（上报同样经过该执行器）。
      */
     @Synchronized
     private fun ensureShell(): Boolean {
@@ -92,25 +91,25 @@ class ShellChannel(private val name: String) {
         return try {
             task.get(SHELL_START_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         } catch (e: Exception) {
-            // 超时意味着那个启动线程大概率仍阻塞在 exec 里，回收不掉，会泄漏一个线程。这是有意
-            // 的取舍：宁可漏一个线程，也不能让本通道把调用方的执行器一起拖死。
+            // 超时表示启动线程可能仍阻塞于 exec，无法回收，会泄漏一个线程。这是有意的
+            // 取舍：允许泄漏单个线程，避免本通道阻塞调用方执行器。
             Log.w(TAG, "[$name] su did not start within ${SHELL_START_TIMEOUT_MS}ms: ${e.message}")
             resetShell()
             false
         }
     }
 
-    /** 真正拉起进程；放在 [ensureShell] 的带超时任务里跑，所以这里不必自己设上限。 */
+    /** 实际启动进程；该调用位于 [ensureShell] 的带超时任务中，因此无需单独设置超时。 */
     private fun startShell(): Boolean = try {
         val started = Runtime.getRuntime().exec("su")
         process = started
         stdin = DataOutputStream(started.outputStream)
-        // 两侧都显式指定 UTF-8。不能依赖平台默认编码：命令可能含中文（远程命令是我们
-        // 自己发下去的，内容不可预期），而 su 链路上的字节是按 UTF-8 交换的。
+        // 两侧均显式指定 UTF-8。不得依赖平台默认编码：命令可能包含中文（远程命令由本程序
+        // 下发，内容长度不可预期），而 su 链路上的字节按 UTF-8 交换。
         stdout = BufferedReader(InputStreamReader(started.inputStream, Charsets.UTF_8))
         Thread {
             try {
-                started.errorStream.readBytes() // 丢弃 stderr，防止缓冲区塞满
+                started.errorStream.readBytes() // 丢弃 stderr，避免缓冲区被填满。
             } catch (_: Exception) {
                 // stderr 读取失败不影响命令执行
             }
@@ -131,11 +130,11 @@ class ShellChannel(private val name: String) {
         val pidFile = "/data/local/tmp/ntushower-$name-$stamp.pid"
         val input = requireNotNull(stdin) { "root shell stdin unavailable after ensureShell" }
         return try {
-            // 用 write(ByteArray) 而不是 writeBytes(String)。
+            // 使用 write(ByteArray) 而非 writeBytes(String)。
             //
-            // `writeBytes` 的语义是"逐字符写出并**丢弃高 8 位**"，中文命令到了设备就变成
-            // 一串 ASCII 噪声。真机上验证过：`echo 测试` 实际执行的是 `echo K-`——因为
-            // 「测」是 U+6D4B、「试」是 U+8BD5，低 8 位分别落到 0x4B 与 0xD5。
+            // `writeBytes` 的语义为"逐字符写出并**丢弃高 8 位**"，中文命令到达设备后会变为
+            // 一串 ASCII 噪声。真机验证：`echo 测试` 实际执行 `echo K-`，原因在于
+            // 「测」为 U+6D4B、「试」为 U+8BD5，低 8 位分别为 0x4B 与 0xD5。
             input.write(wrap(command, marker, pidFile).toByteArray(Charsets.UTF_8))
             input.flush()
             when (val captured = readUntil(marker, timeoutMs, pidFile)) {
@@ -150,11 +149,11 @@ class ShellChannel(private val name: String) {
     }
 
     /**
-     * 读到标记为止；超时或读取异常返回 null。
+     * 读取输出直到标记行；超时或读取异常时返回 null。
      *
-     * 超时路径做两件事，缺一不可：**终止那条命令**（[terminateRunningCommand]）——我们
-     * "不再等它"不等于"它停了"；**销毁进程**——读线程正阻塞在 readLine 上，只有关闭管道
-     * 才能让它退出（否则每次超时都泄漏一个阻塞线程）。
+     * 超时路径执行两项操作，缺一不可：**终止该命令**（[terminateRunningCommand]），因为
+     * "停止等待"不等于"命令已终止"；**销毁进程**，因为读线程正阻塞于 readLine，只有关闭管道
+     * 才能使其退出，否则每次超时都会泄漏一个阻塞线程。
      */
     private fun readUntil(marker: String, timeoutMs: Long, pidFile: String): ShellOutput.Captured? {
         val reader = stdout ?: return null
@@ -180,35 +179,35 @@ class ShellChannel(private val name: String) {
     }
 
     /**
-     * 把一条命令包成可终止的形式。
+     * 将单条命令包装为可终止的形式。
      *
-     * 不包的话，超时之后那条命令**仍在设备上跑**：[resetShell] 的 `process.destroy()`
-     * 只作用于 Java 直接启动的那个进程，而设备上的真实进程链是 `su → su → su → sh`
-     * （真机 `ps` 实测），它只掀掉最上面一层，执行命令的 `sh` 被 init 收养后继续跑完。
-     * 真机上留下过一个 99% CPU 的孤儿，而那次请求早已回报超时。
+     * 若不包装，超时后该命令**仍在设备上执行**：[resetShell] 的 `process.destroy()`
+     * 仅作用于 Java 直接启动的进程，而设备上的实际进程链为 `su → su → su → sh`
+     * （真机 `ps` 实测），该方法仅终止最上层进程，执行命令的 `sh` 被 init 收养后继续执行至结束。
+     * 真机上曾出现占用 99% CPU 的孤儿进程，而对应请求早已上报超时。
      *
-     * 包一层是为了拿到那条命令的 pid：命令放进子 shell 后台跑，pid 落到本次命令专属的
-     * 文件里，超时后由 [terminateRunningCommand] 据它终止。
+     * 包装用于获取该命令的 pid：命令在子 shell 中后台执行，pid 写入本次命令专用
+     * 文件，超时后由 [terminateRunningCommand] 根据该文件终止命令。
      *
-     * `< /dev/null` 不是可选项：后台任务默认继承常驻 shell 的 stdin，一条读 stdin 的命令
-     * 会把**后续命令**从管道中读走，之后每条都得等满超时。
+     * `< /dev/null` 为必需项：后台任务默认继承常驻 shell 的 stdin，读取 stdin 的命令
+     * 会读取**后续命令**的输入，导致后续每条命令均需等待完整超时。
      *
-     * 退出码与标记由同一次 echo 输出，两者必然同行。`$?` 必须紧贴着它要反映的那条命令
-     * （这里中间多了一步 `rm`，所以先存进 `__ntu_rc`），而贴在标记上之后，"读到标记"与
-     * "拿到退出码"就是同一件事了——分两行写过一版，真机上被 `head -c` 打穿过：那条命令
-     * 的输出没有结尾换行，标记粘在内容后面，退出码那一行跟着错位，成败就读不出来了。
+     * 退出码与标记由同一次 echo 输出，二者必然位于同一行。`$?` 必须紧跟对应命令
+     * （此处中间包含一步 `rm`，因此先存入 `__ntu_rc`），附加至标记后，"读取标记"与
+     * "获取退出码"成为同一操作。曾采用分两行输出的实现，真机上被 `head -c` 截断：该命令
+     * 输出不含结尾换行，标记与内容拼接，退出码行随之错位，无法判断成功与否。
      */
     internal fun wrap(command: String, marker: String, pidFile: String): String =
         "( $command ) < /dev/null & __ntu=\$!; echo \$__ntu > $pidFile; " +
             "wait \$__ntu; __ntu_rc=\$?; rm -f $pidFile; echo $marker\$__ntu_rc\n"
 
     /**
-     * 终止那次超时的命令。
+     * 终止超时命令。
      *
-     * 走 [RootShell.execDetached]：此刻本通道已经不可信，只能用一条不经过它的独立进程。
+     * 通过 [RootShell.execDetached] 执行：此时本通道已不可信，只能使用不经过该通道的独立进程。
      *
-     * 依据的是**本次命令专属**的 pid 文件，读不到就什么都不做——命令还没走到写 pid 那一步
-     * 时，杀掉上一条命令残留的 pid 比不杀更糟。
+     * 依据为**本次命令专用**的 pid 文件，无法读取时不执行任何操作；命令尚未执行到写入 pid
+     * 的步骤时，终止上一条命令残留的 pid 会产生更严重的后果。
      */
     private fun terminateRunningCommand(pidFile: String) {
         RootShell.execDetached("kill -9 \$(cat $pidFile 2>/dev/null) 2>/dev/null; rm -f $pidFile")
@@ -243,7 +242,7 @@ class ShellChannel(private val name: String) {
          * 拉起常驻进程的上限。
          *
          * `su` 正常启动不到一秒，给到 10 秒是留给设备过载的余量——真机上 loadavg 长期在 7~8
-         * 之间（八核），而这个应用的每次界面识别还要再压上几十毫秒。
+         * 之间（八核），而该应用的每次界面识别还需额外增加数十毫秒。
          */
         private const val SHELL_START_TIMEOUT_MS = 10_000L
 

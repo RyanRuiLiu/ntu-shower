@@ -4,8 +4,8 @@ package com.ryanliu.ntushower.features.maintenance
 object BathLaunchPolicy {
 
     /**
-     * 进程不存在时必须走完整 LAUNCHER 入口：主界面 `BathMainActivity` 依赖已完成初始化的
-     * 进程，进程已死时 `am start` 虽返回成功，界面不会出现。名单待生效同样需要完整入口
+     * 进程不存在时必须执行完整 LAUNCHER 入口：主界面 `BathMainActivity` 依赖已完成初始化的
+     * 进程，进程已终止时 `am start` 虽返回成功，界面不会出现。名单待生效同样需要完整入口
      * （名单只在启动时读取）。进程存活且无待办时才走主界面快速入口。
      */
     fun useFullLaunch(processAlive: Boolean, fullLaunchPending: Boolean): Boolean = !processAlive || fullLaunchPending

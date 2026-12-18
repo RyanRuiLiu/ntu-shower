@@ -3,12 +3,12 @@ package com.ryanliu.ntushower.transport
 /**
  * 失败原因码（协议 `device.command_result.reason_code` 的取值）。
  *
- * **本文件由 tools/sync_contracts.py 生成，不要手改**——改了会在下一轮生成时被覆盖，
- * 而 `tests/test_contract_sync.py` 也会立刻失败。要动取值或文案，改服务端的
+ * **本文件由 tools/sync_contracts.py 生成，禁止手动修改**，手动修改将在下次生成时被覆盖，
+ * 且 `tests/test_contract_sync.py` 会立即失败。修改取值或文案须修改服务端
  * `app/core/reason_codes.py` 后重新生成。
  *
- * 设备端回报时**必须**用这里的常量：服务端的 `tests/test_reason_codes.py` 会解析
- * 本目录下的 Kotlin 源码，出现未登记的码就失败。
+ * 设备端回报时**必须**使用此处常量：服务端 `tests/test_reason_codes.py` 会解析
+ * 本目录下的 Kotlin 源码，出现未登记的原因码即测试失败。
  */
 object ReasonCodes {
     /** 收到的帧不是合法 JSON */
@@ -122,7 +122,7 @@ object ReasonCodes {
     /** 截屏失败 */
     const val SCREEN_CAPTURE_FAILED = "screen.capture_failed"
 
-    /** 找不到该喷头的板/门映射 */
+    /** 找不到该喷头的板卡与喷头映射 */
     const val WATER_TARGET_NOT_FOUND = "water.target_not_found"
 
     /** 水控板不可达 */

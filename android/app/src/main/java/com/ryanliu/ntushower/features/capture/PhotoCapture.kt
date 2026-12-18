@@ -70,9 +70,9 @@ object PhotoCapture {
 
             val yuv = captured.get() ?: return null
             // 尺寸要回读**相机实际采纳的**，而不是我们请求的：`setPreviewSize` 不保证被接受
-            // （相机常把它夹取到最接近的支持尺寸）。拿请求值去解析 YUV，轻则画面错位花屏、
-            // 重则 `YuvImage` 直接抛异常——两者都被上层收敛成 `camera.capture_failed`，
-            // 现象是"照片随机失败或糊"，而原因藏在一次没人看的参数协商里。
+            // （相机通常将其限制为最接近的支持尺寸）。使用请求值解析 YUV 会导致画面错位或花屏，
+            // 严重时 `YuvImage` 直接抛出异常；两种情况均被上层收敛为 `camera.capture_failed`，
+            // 表现为"照片随机失败或模糊"，原因在于未校验参数协商结果。
             //
             // 回读也可能为 null（支持列表为空时），退回请求值：有尺寸总比没有强。
             val actual = camera.parameters.previewSize
@@ -89,7 +89,7 @@ object PhotoCapture {
     }
 
     /**
-     * 按需降采样；解码失败时返回原图——原图是有效的，丢掉它等于白拍一次。
+     * 按需降采样；解码失败时返回原图——原图有效，丢弃它等同于浪费一次拍摄。
      */
     private fun scaleDown(jpeg: ByteArray): ByteArray {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

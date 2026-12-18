@@ -5,7 +5,7 @@
 - 每会话一次性 nonce，配对即失效（重放无效）；
 - TCP 仅绑定 127.0.0.1（对外经 SSH，认证由 SSH 承担）；
 - 只受绝对寿命约束，到点回收；不设空闲超时——设备连入而未敲命令不是"没人用"；
-- open/close 全量审计留痕（command_audit 单一来源）。
+- open/close 均记录审计事件（command_audit 单一来源）。
 
 ## 一个建立点、一个回收点
 
@@ -81,7 +81,7 @@ def _require_trusted(session: Session, device_id: str) -> None:
 
 
 #: 桥的绝对寿命与配对超时（秒）。曾是配置键（运维从未改过，2026-11-17 精简
-#: 收编为常量）：寿命 3600 是调试会话的实际上限，配对 30 秒覆盖设备侧 start adbd
+#: 固定为常量）：寿命 3600 为调试会话的实际上限，配对 30 秒覆盖设备侧 start adbd
 #: 到 WS 连入的全程。
 BRIDGE_MAX_LIFETIME_S = 3600
 BRIDGE_PAIR_TIMEOUT_S = 30
@@ -96,12 +96,12 @@ def _append(buffer: bytearray, data: bytes) -> None:
 
 @router.websocket("/gateway/bridge/{device_id}")
 async def device_bridge(ws: WebSocket, device_id: str) -> None:
-    """设备二进制桥接端点：接管一条已建立的桥，然后双向搬运字节。
+    """设备二进制桥接端点：接管一条已建立的桥，并在两个方向转发字节。
 
     它不建桥。配对凭据不进 URL（docs/architecture.md 的安全章节「身份标识不放入 URL 查询参数」）：
     nonce 由设备经 `Sec-WebSocket-Protocol` 头在握手期携带，服务端 **accept 之前**
     校验——无效即 4401 关闭，OkHttp 侧表现为握手失败。注册表里没有该设备的桥、
-    nonce 对不上，都说明这次连接不属于任何现役会话（旧世代的残留、重放、或桥已
+    nonce 不匹配，均表示该连接不属于任何有效会话（旧世代残留、重放或桥已
     被关），一律拒绝。桥只能由 `bridge/open` 建立。
     """
     nonce = ws.headers.get("sec-websocket-protocol", "")
@@ -174,7 +174,7 @@ async def device_bridge(ws: WebSocket, device_id: str) -> None:
     finally:
         # 设备 WS 断开意味着通道两端之一消失，整条桥到此为止。recycle 是唯一回收
         # 点，且幂等；device_ws is ws 的判断挡住"新世代已接管"的情况：本协程是旧
-        # 世代的残留，收尾不得把新桥一起拆掉。
+        # 世代的残留，收尾不得同时销毁新桥。
         if bridge.device_ws is ws:
             await bridge.recycle(reason)
             audit_id = _bridge_audit_id()
@@ -202,7 +202,7 @@ async def _pump_tcp_to_ws(bridge: AdbBridge, reader: asyncio.StreamReader) -> No
             await device_ws.send_bytes(data)
     except OSError, WebSocketDisconnect, RuntimeError:
         # 本端流结束：对端断开或设备 WS 已消失。未预料的异常不在此捕获，
-        # 应暴露到 asyncio 日志而不是被吞掉。
+        # 应记录到 asyncio 日志，不得被静默忽略。
         pass
     finally:
         bridge.pump_task = None
@@ -306,7 +306,7 @@ async def adb_close(device_id: str) -> BridgeCloseResult:
             return {"device_id": device_id, "closed": False}
         await bridge.recycle("requested")
         await run_with_session(_audit_end, audit_id, outcomes.OK.value, "", "")
-        # 通知设备停 adbd 的返回值不看：本地已收干净，设备没收到也只是它的 adbd
+        # 不检查通知设备停止 adbd 的返回值：本地清理已完成，设备未收到时仅其 adbd
         # 多开一会儿，下次开桥会重新下发；为一个不影响本地状态的通知改关桥成败
         # 只会让"关没关掉"变成两个问题。
         await manager.send_to(device_id, protocol.envelope(BRIDGE_CLOSE, {}))

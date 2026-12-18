@@ -31,9 +31,9 @@ object BathAppNavigator {
 
     /** 从任意页面回到 HOME；总预算 [budgetMs]。 */
     fun navigateToHome(a11y: A11yNodeSource, budgetMs: Long): Boolean {
-        // 已经在 HOME 就直接收工。ensureForeground 要读一次活动窗口的根节点（一次同步 IPC，
+        // 已在 HOME 时直接返回。ensureForeground 需读取一次活动窗口根节点（一次同步 IPC，
         // 实测 35~70ms），而 HOME 只可能是浴室 App 自己的页面——它在，就说明它在前台。
-        // 每个流程都从"回首页"开始，而绝大多数时候本来就在首页，所以这一下省的是常态开销。
+        // 每个流程都从"回首页"开始，而绝大多数情况下本就在首页，因此该判断节省了常态开销。
         //
         // 两个条件都要：页面状态可能是旧值（重算只在事件到达时发生），而 bathAppInForeground 由
         // 窗口状态事件维护，它才是"浴室 App 此刻在前台"的即时依据。
@@ -63,19 +63,19 @@ object BathAppNavigator {
      *
      * 学生拉下通知栏、按了最近任务键，或者系统弹出自己的对话框（低电量、无响应、权限请求）
      * 时，前台都不是浴室 App。这时直接 `launchBathApp`（走 `REORDER_TO_FRONT`）只会把浴室
-     * App 的任务热切到前台，**那些窗口仍压在最上层**——于是自动化全程正常跑完，屏幕却始终
+     * App 的任务热切换到前台，**这些窗口仍位于最上层**——自动化流程全程正常完成，屏幕却始终
      * 是它们，全屏遮盖层也盖不住（那是系统窗口，不归我们的图层管）。现场学生看到的不是
      * 「网络异常」提示图，而是一张没划上去的通知栏。
      *
      * `ACTION_CLOSE_SYSTEM_DIALOGS` 是 API 19 上不需要 root 的关闭手段，关的是通知栏、
-     * 最近任务、电源菜单这一类系统对话框，对普通应用没有影响。关掉之后要等一拍再拉起：广播
+     * 最近任务、电源菜单这一类系统对话框，对普通应用没有影响。关闭后需等待一个调度周期再拉起：广播
      * 是异步的，紧接着热切前台会把还没收起的面板又留在那里。
      *
-     * 判据按"是不是浴室 App"而不是"是不是某个具体系统包"：系统窗口不止 SystemUI 一家，
-     * 逐个列举必然漏。而关系统对话框这个动作本身就是幂等的——没有可关的时候它什么都不做。
+     * 判据基于"是否为浴室 App"而非"是否为特定系统包"：系统窗口不限于 SystemUI，
+     * 逐一列举必然遗漏。关闭系统对话框的操作本身幂等，无可关闭窗口时不执行操作。
      *
      * 这不是"看见弹窗就找确定键点一下"那类试探：关面板与拉前台都是系统给出的确定动作，而
-     * 认不出的页面一律走失败回报，不去猜它是什么、更不去点它上面的任何东西。
+     * 无法识别的页面一律返回失败，不进行推断，也不点击其上的任何控件。
      */
     // MissingPermission：ACTION_CLOSE_SYSTEM_DIALOGS 的权限声明是后来才有的（signature 级），
     // 目标 API 19 上发送本广播无需任何权限（当年第三方应用即如此使用）。lint 按 compileSdk
@@ -114,14 +114,14 @@ object BathAppNavigator {
     // ── 等待 ──
 
     /**
-     * 等待页面到达指定状态；期间只要浴室 App 不在前台就把它拉回来。
+     * 等待页面到达指定状态；期间浴室 App 不在前台时将其切换回前台。
      *
      * 拉回来走 [ensureForeground]（含关系统面板），不是裸的 `launchBathApp`：离开前台的常见
      * 起因是学生拉下了通知栏或进了最近任务，那时前台是 SystemUI，系统面板压在最上层，
      * 热切前台无济于事，只有先把面板关掉才回得来。
      *
-     * **不限制恢复次数**：反复拉面板的场面这套流程该扛住，而它本来就有总超时收口；[ensureForeground]
-     * 在浴室 App 已在前台时什么都不做，重试不会空转。
+     * **不限制恢复次数**：流程需处理面板反复出现的场景，且已有总超时限制；[ensureForeground]
+     * 在浴室 App 已处于前台时不执行操作，重试不会产生空转。
      */
     fun waitForPage(a11y: A11yNodeSource, target: PageState, timeoutMs: Long): Boolean {
         val start = Uptime.nowMs()
@@ -179,8 +179,8 @@ object BathAppNavigator {
      * 在喷头项的两层子节点里找标题控件（[BathAppResIds.DOOR_TITLE]）。
      *
      * **限深两层**而不是全树递归：喷头项的结构是「容器 → 标题容器 → 标题」，写浅了会漏，
-     * 写深了则可能命中别处同名的控件。原先拆成 `findTitleShallow` 与
-     * `findTitleInGrandchildren` 两个方法互相调用，实际表达的就是"先看子、再看孙"这一件事。
+     * 写深了则可能命中其他位置同名的控件。原先拆成 `findTitleShallow` 与
+     * `findTitleInGrandchildren` 两个方法互相调用，实际表达的是"先检查子节点、再检查孙节点"。
      */
     private fun findTitle(item: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         for (i in 0 until item.childCount) {
@@ -202,7 +202,7 @@ object BathAppNavigator {
     /**
      * 在 [parent] 的**直接**子节点里找资源名为 [resId] 的控件。
      *
-     * 与 [findNode] 的区别是不下钻：标题固定在上面那两层里，搜深了会命中别处同名的控件。
+     * 与 [findNode] 的区别是不下钻：标题固定位于上述两层内，搜索过深会命中其他位置同名的控件。
      */
     private fun findDirectChild(parent: AccessibilityNodeInfo, resId: String): AccessibilityNodeInfo? {
         for (i in 0 until parent.childCount) {
@@ -227,8 +227,8 @@ object BathAppNavigator {
     /**
      * 验证页输入账号密码并确认。
      *
-     * 凭证是**经剪贴板**粘贴进去的（API 19 没有 `ACTION_SET_TEXT`），所以从写进剪贴板
-     * 那一刻起，任何一条失败路径都必须负责清掉它——`clearClipboard` 挂在这个方法唯一的
+     * 凭证**通过剪贴板**粘贴输入（API 19 没有 `ACTION_SET_TEXT`），因此从写入剪贴板
+     * 写入剪贴板后，所有失败路径均须负责清除——`clearClipboard` 置于该方法的唯一
      * 出口上，而不是挂在成功分支里。Android 4.4 的剪贴板任何应用可读，而这台设备就挂在
      * 公共浴室的墙上。
      */
@@ -252,8 +252,8 @@ object BathAppNavigator {
         certNo: String,
         password: String,
     ): Boolean {
-        // 三个控件一趟收齐：原先是三个 findNode 各走一遍整棵树，而同一棵树走三遍是白花的
-        // ——每次 getChild 都是一次跨进程调用。真机上这一段量到 211ms，其中约 90ms 花在这
+        // 三个控件一次遍历收齐：原实现为三个 findNode 各遍历整棵树，同一棵树遍历三次产生额外开销
+        // ——每次 getChild 均为一次跨进程调用。真机实测该段耗时 211ms，其中约 90ms 用于
         // 三遍遍历上。
         val fields = findNodes(
             root,
@@ -274,7 +274,7 @@ object BathAppNavigator {
     /**
      * 一趟遍历收集多个资源 ID 对应的控件；没找到的不放进结果。
      *
-     * 找齐就停：验证页那三个控件是并列的兄弟，不必为其中一个走完整棵树。
+     * 全部找到即停止：验证页那三个控件为并列兄弟节点，不必为其中一个遍历完整棵树。
      */
     private fun findNodes(root: AccessibilityNodeInfo, resIds: Set<String>): Map<String, AccessibilityNodeInfo> {
         val found = HashMap<String, AccessibilityNodeInfo>()

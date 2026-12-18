@@ -3,7 +3,7 @@
 `device_action` 是「守卫 + 下发 + 等结果」这一串的唯一实现，`/devices/*` 下的动作端点
 （devices 域自己的一批、免费名单域的一批）共用它——差别只在动作名、参数与超时，
 各写一遍迟早分叉。守卫本体在 auth.dependencies：config / bridge /
-sessions 的写路径也要过同一道闸，放这里会与 devices → config 的依赖方向顶死。
+sessions 的写路径也需经过同一校验，置于此处会与 devices 到 config 的依赖方向冲突。
 """
 
 from sqlalchemy.orm import Session

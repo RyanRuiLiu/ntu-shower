@@ -14,11 +14,11 @@ import com.ryanliu.ntushower.service.AgentService
 import java.io.File
 
 /**
- * 崩溃自愈：未捕获异常 → 落 crash.log → 告警 1 秒后重启主服务 → 结束进程。
+ * 崩溃自愈：未捕获异常 → 写入 crash.log → 延时 1 秒告警并重启主服务 → 结束进程。
  *
  * 闹钟走 [AlarmManager.ELAPSED_REALTIME_WAKEUP] 而不是 RTC：这里要的是"1 秒之后"，
  * 不是"某个墙上时刻"。目标设备没有 NTP，系统时间会被运维改动、也会在掉电重启后跳变；
- * 用 RTC 的话时钟被往回调会让这次重启静默推迟——崩溃自愈最不该依赖一个会被改的基准。
+ * 使用 RTC 时，时钟回拨会导致本次重启静默推迟——崩溃自愈不应依赖可被修改的基准。
  *
  * 这个类由 AndroidManifest 的 `android:name` 挂上，少那一行它一行都不会执行。
  */
@@ -29,8 +29,8 @@ class NtuShowerApplication : Application() {
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             Log.e(TAG, "uncaught on ${thread.name}: ${throwable.message}", throwable)
-            // 堆栈落文件：管理台 device.exec 可直接拉取（远程无 logcat 时的问题追踪手段）。
-            // 写失败由 CappedLogFile 内部吞掉，不能阻碍后续的重启流程。
+            // 将堆栈写入文件：管理台可通过 device.exec 直接读取（远程无 logcat 时的故障追踪方式）。
+            // 写入失败由 CappedLogFile 内部忽略，不得阻碍后续重启流程。
             val dir = File(AppConfig.WORK_DIR).apply { mkdirs() }
             CappedLogFile.append(
                 File(dir, AppConfig.CRASH_LOG_NAME),
@@ -68,7 +68,7 @@ class NtuShowerApplication : Application() {
     companion object {
         private const val TAG = "NtuShowerApplication"
 
-        /** 崩溃到重启之间的间隔：留一点时间让系统把进程收干净。 */
+        /** 崩溃到重启之间的间隔：预留时间使系统完成进程清理。 */
         private const val RESTART_DELAY_MS = 1_000L
     }
 }

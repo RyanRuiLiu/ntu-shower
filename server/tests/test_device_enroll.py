@@ -135,7 +135,7 @@ def test_enroll_fails_closed_when_not_configured(client: TestClient) -> None:
 def test_enroll_preserves_the_trusted_bit(
     client: TestClient, enroll_settings: None, admin_headers: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """已在册且已信任的设备（转换搬来的 6 台同型）：注册刷新档案、信任位不动。"""
+    """已在册且已受信的设备（由转换流程迁入的 6 台同型设备）：注册刷新档案，受信状态不变。"""
     device_link.register_trusted_device("dev-trusted-enroll")
     r = _enroll(client, {**ENROLL_BODY, "device_id": "dev-trusted-enroll"})
     assert r.status_code == 200

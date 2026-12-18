@@ -44,9 +44,9 @@
   组件化与统一交互口径。
 - `server/web/core/contract.js` 生成物随旧树退役；`sync_contracts.py` 不再产出网页端
   常量，网页端取数全部走生成的类型。
-- 旧 `test_web_apis.py`（网页取数 URL 与 openapi 逐条对账，2026-11-22 审计页 404 事故的
-  钉子）由类型链取代：`client.GET('/api/v1/…')` 的路径字面量在 vue-tsc 处对 schema.d.ts
-  校验，schema.d.ts 又被逐字节守卫锚回应用——URL 漂移在构建期即红。旧
+- 旧 `test_web_apis.py`（网页取数 URL 与 openapi 逐条核对，2026-11-22 审计页 404 事故的
+  防护）由类型链取代：`client.GET('/api/v1/…')` 的路径字面量在 vue-tsc 处对 schema.d.ts
+  校验，schema.d.ts 又被逐字节校验锚回应用；URL 漂移在构建期即失败。旧
   `test_web_styles.py` 的标记语义契约（内联样式、运行时几何只写自定义属性、动作列、
   按钮组件体系、表格时刻、设备名单一实现、看板按 job 分组）迁到网页端的
   `src/fitness.test.ts`。

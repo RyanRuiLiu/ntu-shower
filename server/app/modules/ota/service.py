@@ -9,7 +9,7 @@
    永远"有新版"。APK 的真实版本从二进制 manifest 解析（apk_manifest），
    它是发布内容的唯一可信来源；发布端以 `-SkipBuild` 复用陈旧构建产物在此被拒；
 3. 非 force 发布的 `version_code` 必须大于当前最大——`latest_for` 只认 `>`，
-   更小的版本号永远不会被任何设备拉取，登记它就是把死发布写进注册表；
+   更小的版本号永远不会被任何设备拉取，登记该版本等同于将无效发布写入注册表；
 4. target 设备必须存在且未停用——否则发布静默永不生效；
 5. 落盘 + 注册（同版本 upsert）+ 按保留个数裁剪。
 
@@ -148,9 +148,9 @@ def _reject_stale_version_code(session: Session, version_code: int, force: bool)
 
 
 def publish_release(version: str, version_code: int, data: bytes, force: bool, targets: list[str]) -> str:
-    """跑完闸门链 1–5，登记发布，返回 sha256。
+    """执行闸门链 1–5，登记发布，返回 sha256。
 
-    会话在本函数内部开、内部关（整体在线程池上跑）；推送与终局日志由路由在
+    会话在本函数内部创建与关闭（整体在线程池中执行）；推送与终局日志由路由在
     事件循环上执行——推送要 await 连接表。
     """
     _reject_oversize(version, data)
@@ -175,8 +175,8 @@ def publish_release(version: str, version_code: int, data: bytes, force: bool, t
 def prune_releases(session: Session, keep: int) -> list[str]:
     """只留最近 keep 个发布（version_code 优先），其余连注册行带文件一起删。
 
-    旧的 APK 留在盘上只有体积没有意义，但上一两个版本要留作回滚点，所以 keep
-    是配置而不是写死的 1。注册行与盘上文件可能因删除或库重建而脱节，孤儿文件
+    旧的 APK 留在磁盘上仅占用存储空间而无实际用途，但上一两个版本需保留作为回滚点，因此 keep
+    应为配置项，而非硬编码为 1。注册行与磁盘文件可能因删除或数据库重建而脱节，孤儿文件
     （盘上有、注册表里没有）一并清理，不积累无效文件才算完整。
     """
     removed: list[str] = []

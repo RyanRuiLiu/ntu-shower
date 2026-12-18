@@ -93,7 +93,7 @@ SCREEN_CAPTURE_FAILED = Reason("screen.capture_failed", "截屏失败")
 # 目标映射来自设备上的 data.xml waterList；板子本身没有会话/鉴权，失败原因按
 # "映射找不到 / 板子连不上 / 板子不回 / 回包不合法 / 板子拒绝" 分开，排障时指向不同动作。
 
-WATER_TARGET_NOT_FOUND = Reason("water.target_not_found", "找不到该喷头的板/门映射")
+WATER_TARGET_NOT_FOUND = Reason("water.target_not_found", "找不到该喷头的板卡与喷头映射")
 WATER_BOARD_UNREACHABLE = Reason("water.board_unreachable", "水控板不可达")
 WATER_TIMEOUT = Reason("water.timeout", "水控板未在时限内回应")
 WATER_FRAME_INVALID = Reason("water.frame_invalid", "水控板回包不合法")

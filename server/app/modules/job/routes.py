@@ -4,7 +4,7 @@
 配置页对 `*_students` 键直接操作，写后同样触发 `sessions_scheduler.reload()`
 （见 config/routes.py 的推送编排）。
 
-看板是纯只读的组合：三处（全局配置、power 的落库状态、调度器内存里的定时器）
+看板为纯只读组合：三处（全局配置、power 的持久化状态、调度器内存中的定时器）
 各自公开自己的只读读数，这里不做任何判断——判据只有一个出处，看板只报告状态。
 """
 
@@ -34,7 +34,7 @@ admin_router = APIRouter(
 def jobs_status(session: Session = Depends(get_db)) -> schemas.JobsStatus:
     """后台任务的当前态：开关与名单、hold 中的设备、调度器的即时计划。
 
-    纯只读的组合：三处（全局配置、power 的落库状态、调度器内存里的定时器）
+    纯只读组合：三处（全局配置、power 的持久化状态、调度器内存中的定时器）
     各自公开自己的只读读数，这里不做任何判断——判据只有一个出处，看板只报告状态。
     """
     config = config_store.global_effective(session)
@@ -49,7 +49,7 @@ def jobs_status(session: Session = Depends(get_db)) -> schemas.JobsStatus:
                 students_count=len(students) if isinstance(students, dict) else 0,
             )
         )
-    # 行的形状由来源模块保证（模块注释），这里只做类型收口；字段断言在看板测试
+    # 行的结构由来源模块定义（模块注释），此处仅进行类型约束；字段断言见看板测试
     return schemas.JobsStatus(
         jobs=jobs,
         holds=power_service.holds(session),

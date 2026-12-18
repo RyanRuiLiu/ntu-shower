@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicLong
  * 学号、密码、令牌、剪贴板内容**永不入日志**——它们只允许存在于内存与系统剪贴板
  * （用后即清）。落盘的只有事件名、id、状态码与原因码这类结构性事实。
  *
- * 写失败一律吞掉（[CappedLogFile] 的约定）：日志比不上命令本身重要。
+ * 写入失败一律忽略（[CappedLogFile] 的约定）：日志的重要性低于命令本身。
  */
 class DeviceLog(private val dir: File, private val maxBytes: Long = CappedLogFile.DEFAULT_MAX_BYTES) {
     private val file = File(dir, FILE_NAME)
@@ -92,7 +92,7 @@ class DeviceLog(private val dir: File, private val maxBytes: Long = CappedLogFil
         )
     }
 
-    /** 关键错误（catch 到的异常摘要）。堆栈细节留在 Logcat，这里记可检索的事实。 */
+    /** 关键错误（捕获到的异常摘要）。堆栈细节保留在 Logcat，此处记录可检索的事实。 */
     fun error(event: String, detail: String) {
         criticalCount.incrementAndGet()
         write(

@@ -38,7 +38,7 @@ def test_artifact_matches_generated_content(path: Path) -> None:
 
 
 def test_artifacts_carry_the_generated_mark() -> None:
-    """每个生成物都要声明自己是生成的，否则会被当成手写文件直接改。"""
+    """每个生成物均须声明其为生成文件，否则会被视为手写文件直接修改。"""
     for path, content in sync_contracts.artifacts().items():
         assert sync_contracts.GENERATED_MARK in content, _rel(path)
 
@@ -69,7 +69,7 @@ def test_wire_types_are_never_written_as_raw_strings() -> None:
     wire_types = sorted(sync_contracts._schema_message_types())
     pattern = re.compile("|".join(f'"{re.escape(t)}"' for t in wire_types))
     # actions.py 持有桥动作的**动作名**（bridge.open/close 以裸消息下发，动作名即
-    # 消息名——双登记，同值由 test_bridge_action_names_match_their_message_types 钉住）
+    # 消息名双登记，同值由 test_bridge_action_names_match_their_message_types 校验）
     offenders: list[str] = []
     for path in (REPO_ROOT / "server" / "app").rglob("*.py"):
         if path.name in ("message_types.py", "actions.py"):
@@ -82,7 +82,7 @@ def test_wire_types_are_never_written_as_raw_strings() -> None:
 
 def test_bridge_action_names_match_their_message_types() -> None:
     """桥动作用裸消息下发（无命令信封）：动作登记表与消息登记表各自持有同名值，
-    双登记不可漂移——同值由这里钉住。"""
+    双登记不可漂移，同值由本测试校验。"""
     from app.core import actions, message_types
 
     assert actions.BRIDGE_OPEN == message_types.BRIDGE_OPEN

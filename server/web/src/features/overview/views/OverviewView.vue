@@ -14,7 +14,7 @@ import { KPI_STATES } from '../utils/doorState'
  * 概览：喷头状态的公开展示面（KPI 六格 + 喷头卡片墙）。
  * 访客与登录者看到同一份数据；管理操作在各自的 feature 里。
  *
- * 设备切换后的门状态重拉在 App 层统一处理：顶栏切设备在任何页面都可用，
+ * 设备切换后的喷头状态重新加载在 App 层统一处理：顶栏切设备在任何页面都可用，
  * 本页在别的页面切完再进入时不会收到一次新的 deviceId 变化。
  */
 const doors = useDoorsStore()

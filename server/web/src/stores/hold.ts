@@ -1,9 +1,9 @@
 /**
- * 今晚延长服务的状态与动作：状态行、按钮文案、确认流程的唯一实现。
+ * 今晚延长服务的状态与动作：状态行、按钮文案与确认流程的唯一实现。
  *
- * 状态判据只有服务端 hold.state 一处（applied/arming/pending），前端不推断。
- * hold 存在时（含尚未施加）改时间/重启会被服务端 409 拒——这里先行拦截，
- * 省掉"先弹确认框再被拒"的多余步骤。操作结果走全局通知；状态行就地常驻。
+ * 状态判据仅来自服务端 hold.state（applied、arming、pending），前端不进行推断。
+ * hold 存在时（含尚未施加）修改时间或重启会被服务端以 409 拒绝；此处提前拦截，
+ * 避免先弹出确认框再被拒绝的无效步骤。操作结果通过全局通知展示，状态行就地常驻。
  */
 import { defineStore } from 'pinia'
 import { api } from '@/api'
@@ -74,7 +74,7 @@ export const useHoldStore = defineStore('hold', {
         this.statusFailed = statusOf(error) !== 404
       }
     },
-    /** 页面可能跨过恢复时刻：点击先取最新状态，确认框才不会把"已自动恢复"当成仍在延长。 */
+    /** 页面可能跨过恢复时刻：点击时先获取最新状态，避免确认框将已自动恢复误判为仍在延长。 */
     async doHold(): Promise<void> {
       const devices = useDevicesStore()
       const toast = useToastStore()

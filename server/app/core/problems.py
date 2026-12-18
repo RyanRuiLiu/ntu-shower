@@ -55,7 +55,7 @@ TASK_NOT_FOUND = Problem("task-not-found", 404, "找不到后台任务")
 # ── 访问授权 ──
 # 失败码对齐 RFC 6750 §3.1 的 error code：凭据无效 invalid-token、权限不足
 # insufficient-scope（scope 是 OAuth2 对权限的官方称谓，与守卫的 WWW-Authenticate
-# 头同一词汇）。unauthenticated 不是 Bearer 语义（还没带凭据），不属 RFC 6750。
+# 头同一词汇）。unauthenticated 不属于 Bearer 语义（尚未提供凭据），不属于 RFC 6750。
 UNAUTHENTICATED = Problem("unauthenticated", 401, "需要身份")
 INVALID_TOKEN = Problem("invalid-token", 401, "凭据无效")
 INSUFFICIENT_SCOPE = Problem("insufficient-scope", 403, "权限不足")
@@ -117,7 +117,7 @@ REGISTRY: tuple[Problem, ...] = (
 class ApiProblemError(Exception):
     """携带登记过的问题类型的 API 异常。
 
-    路由只抛本异常；错误码必须先在本模块登记再抛，避免随手写字符串当错误码。
+    路由仅抛出本异常；错误码必须在本模块登记后再抛出，避免将随意字符串作为错误码。
     """
 
     def __init__(

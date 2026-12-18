@@ -1,15 +1,14 @@
-"""审计横切层：api_call、command_audit、job_run 三张表的模型与存取。
+"""审计横切层：api_call、command_audit 与 job_run 三张表的模型与存取。
 
-审计是横切基础设施，不是业务模块：写入方是全部模块与网关生命周期，读取方是
-audit 域的只读出口。本模块保留 CommandAudit 与 JobRun 两张表；ApiCall 的模型在
-models.py、写入与查询在 api_calls.py。三张表都是只追加的时间序列，因此每条都有时刻列与索引；
-保留期统一单一数值（全部表跟随 audit_retention_days，登记与执行见
-app/infrastructure/retention.py 的 RETENTIONS 与
-api_calls.prune）。设备网关的连接与断开事实的唯一出处是 devices 的
-device_link_events，本表不重复记录（同一事实一处）。
+审计属于横切基础设施，不属于业务模块：写入方为全部模块与网关生命周期，读取方为
+audit 域的只读接口。本模块保留 CommandAudit 与 JobRun 两张表；ApiCall 的模型位于
+models.py，写入与查询位于 api_calls.py。三张表均为仅追加的时间序列，因此每条均包含时刻列与索引；
+保留期统一为单一数值（全部表跟随 audit_retention_days，登记与执行见
+app/infrastructure/retention.py 的 RETENTIONS 与 api_calls.prune）。设备网关连接与断开事实
+的唯一来源是 devices 的 device_link_events，本表不重复记录（同一事实仅保留一处）。
 
-JobRun 的 session_id 外键指向 door_sessions（字符串表名，不需要 import 会话模型）：
-审计行引用业务行，业务行不反向依赖审计层。
+JobRun 的 session_id 外键指向 door_sessions（字符串表名，无需导入会话模型）：
+审计记录引用业务记录，业务记录不反向依赖审计层。
 """
 
 from __future__ import annotations
@@ -33,13 +32,13 @@ from app.persistence.models import ApiCall
 
 
 class CommandAudit(CreatedAtMixin, Base):
-    """下发给设备的命令及其终态，保留期随 audit_retention_days 配置（默认 90 天）。"""
+    """下发给设备的命令及其终态，保留期跟随 audit_retention_days 配置（默认 90 天）。"""
 
     __tablename__ = "command_audits"
     __table_args__ = (Index("ix_command_audits_device_id_created_at", "device_id", "created_at"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    #: 端到端幂等身份，重投不会产生第二条
+    #: 端到端幂等标识，重复投递不会生成第二条记录。
     command_id: Mapped[str] = mapped_column(String(64), unique=True)
     device_id: Mapped[str | None] = mapped_column(String(64), default=None)
     action: Mapped[str] = mapped_column(String(64))
@@ -51,12 +50,12 @@ class CommandAudit(CreatedAtMixin, Base):
     terminal_message: Mapped[str | None] = mapped_column(Text, default=None)
     trace_id: Mapped[str] = mapped_column(String(64), default="")
     #: 设备在成功时回传的数据，字段名由 core.outcomes.ACTION_DATA 登记；
-    #: 与 device.command_result 帧、CommandOutcome.data 同一个词
+    #: 与 device.command_result 帧及 CommandOutcome.data 使用同一术语。
     data: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
 
 
 class JobRun(CreatedAtMixin, Base):
-    """后台任务的一次执行记录，保留期随 audit_retention_days（统一单一旋钮）。"""
+    """后台任务的一次执行记录，保留期跟随 audit_retention_days。"""
 
     __tablename__ = "job_runs"
     __table_args__ = (Index("ix_job_runs_device_id_occurred_at", "device_id", "occurred_at"),)
@@ -123,7 +122,7 @@ def finish(
 
 
 def abort_pending(session: Session, now: datetime) -> int:
-    """启动时收尾上一进程留下的 pending 命令，返回受影响行数。"""
+    """启动时收尾上一进程遗留的 pending 命令，返回受影响行数。"""
     rows = session.scalars(select(CommandAudit).where(CommandAudit.status.is_(None))).all()
     for row in rows:
         row.finished_at = now
@@ -205,13 +204,13 @@ def record_job_run(
     threshold_s: int | None = None,
     extra: dict[str, object] | None = None,
 ) -> None:
-    """后台任务终局的唯一写路径：日志与 job_runs 表同一条路。
+    """后台任务终态的唯一写入路径：日志与 job_runs 表共用同一路径。
 
-    sessions（自动结算/续期）与 power（电源计划）两个域共用——散在各域
-    各写一份迟早出现「记了日志、没落表」。`event` 是完整日志事件名（各域自带
-    前缀，如 `job.settled` / `power.hold-applied`）；`extra` 只进日志（状态码、
-    设备原话这类给人看的细节）。door_no/cert_no 是设备级行的可空事实：不针对
-    某个喷头（如 hold 的施加）就是 None，不设占位值。
+    sessions（自动结算与续期）与 power（电源计划）两个域共用；分散在各域分别写入
+    会导致"记录了日志但未写入数据表"的不一致。`event` 为完整日志事件名（各域自带
+    前缀，如 `job.settled`、`power.hold-applied`）；`extra` 仅写入日志（状态码与
+    设备原始说明等供人工查看的细节）。door_no、cert_no 为设备级记录的可空事实：不针对
+    某个喷头（例如 hold 施加）时为 None，不设置占位值。
     """
     log_fields: dict[str, object] = {"device_id": device_id, "job": job, **(extra or {})}
     if door_no is not None:
@@ -236,7 +235,7 @@ def record_job_run(
 
 
 def _job_run_view(row: JobRun) -> JobRunView:
-    """模型行 → 视图字典。构造只此一处，读方不各自抄字段。"""
+    """将模型记录转换为视图字典；构造仅在此处实现，读取方不重复映射字段。"""
     return {
         "id": int(row.id),
         "occurred_at": format_rfc3339(row.occurred_at),
@@ -267,7 +266,7 @@ def list_window_job_runs(
 ) -> list[JobRunView]:
     """按功能集合与时刻窗取行（id 升序），供续期意图派生重放。
 
-    意图的真相是 job_runs 本身（`settled` 行即"结算已成功、等门空补分配"的登记），
+    意图的真相是 job_runs 本身（`settled` 行即"结算已成功、等待喷头空闲后补分配"的登记），
     派生按窗口重放这些行。`device_id` 缺省取全部设备：对账轮不按设备枚举，
     一次取回后按设备分组。
     """

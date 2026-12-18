@@ -1,11 +1,11 @@
-"""后台任务：在**从生产库拉下来的真实会话与段**上验判据。
+"""后台任务：在**从生产库提取的真实会话与分段数据**上验证判据。
 
-下面两张表是 2026-10-04 从生产库 `usage_session` / `usage_segment` 抄下来的原样（只留了
-判据用得上的列），不是编的。凭记忆编数据会漏掉真实形状——实测全库 5629 场会话里 96% 是
-`observed + continuous + 段齐`；段的来源 9676 段里 `measured` 有 9557、`capped` 只有 1 段、
-`derived` 与 `unclosed` 一段都没有（后两者只在冷启动接手与重放历史时出现）。
+下方两张表为 2026-10-04 从生产库 `usage_session` 与 `usage_segment` 原样提取（仅保留
+判据所需列），并非构造数据。凭记忆构造数据会遗漏真实数据形态：实测全库 5629 场会话中 96% 为
+`observed + continuous + 段齐`；9676 个分段中 `measured` 为 9557、`capped` 仅 1 个、
+`derived` 与 `unclosed` 均为 0（后两者仅在冷启动接手与重放历史时出现）。
 
-判据运行时只读这两张（加喷头现态），原始帧一概不读——那是重算的退路，不是查询入口。
+判据运行时仅读取这两张表（及喷头当前状态），不读取原始帧；原始帧仅用于重算，不作为查询入口。
 """
 
 import asyncio
@@ -137,23 +137,23 @@ REAL_SESSIONS: tuple[tuple[object, ...], ...] = (
     ),
 )
 
-#: 最老一场分配的时刻：时长上限以它为基准（见下）。
+#: 最老一场分配的时刻：时长上限以此为基准（见下）。
 _OLDEST_ASSIGNED_AT = min(row[2] for row in REAL_SESSIONS)
 
-#: 判据要看的两个学号都在名单里——真实行里就是两个人（一台设备、两间浴室间）。名单外的
-#: 一概不碰，所以这里必须与下面的真实 `cert_no` 对上。
+#: 判据涉及的两个学号均在名单中；真实数据中为两名用户（一台设备、两间浴室）。
+#: 名单外用户一律不处理，因此此处必须与下方真实 `cert_no` 一致。
 #:
-#: 时长上限跟着真实行的年龄走：真实行的日子是写死的，随真实日期漂移只会越来越老，
-#: 固定的上限迟早被"现在"追上（2026-10-05 就追上过一次：行的年龄跨过了当时的
-#: 86400 秒上限，判据停手、测到的是"没动手"）。上限取"最老一场分配到此刻"的距离
-#: 再加一小时余量，每次导入重算——行龄以天计，余量以小时计，永远够用。
-#: 上限本身由 test_policies.py 盯。
+#: 时长上限随真实数据的行龄变化：真实日期固定，随时间推移行龄不断增大，
+#: 固定上限最终会被"当前时刻"追上（2026-10-05 已出现一次：行龄超过当时
+#: 86400 秒上限，判据停止，测试结果为"未执行操作"）。上限取"最老一场分配至当前时刻"的距离
+#: 再加一小时余量，每次导入重新计算；行龄以天计，余量以小时计，始终足够。
+#: 上限本身由 test_policies.py 验证。
 _RUN_AGE_S = seconds_between(_OLDEST_ASSIGNED_AT, now_rfc3339()) + 3600
 
 
 def _lift_renew_wait_cap(monkeypatch: pytest.MonkeyPatch) -> None:
-    """时长上限收编为常量后，真实行（月龄）需要把 renew_wait 上限抬到 _RUN_AGE_S。
-    上限本身的取值逻辑由 test_policies.py 盯。"""
+    """时长上限固定为常量后，真实数据（月龄）需将 renew_wait 上限提高至 _RUN_AGE_S。
+    上限本身的取值逻辑由 test_policies.py 验证。"""
     from dataclasses import replace
 
     import app.modules.session.policies as policies
@@ -219,7 +219,7 @@ def _read_snapshots(device_id: str) -> list:
 
 
 def _moment(text: str) -> datetime:
-    """RFC 3339 文本 → UTC datetime（模型列的落库形状）。"""
+    """RFC 3339 文本转为 UTC datetime（模型列的数据库存储形态）。"""
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
@@ -233,7 +233,7 @@ def _device_pk() -> int | None:
 
 
 def _seed() -> None:
-    """把上面这些真实行原样插进库。段通过 (设备, 喷头, 学号) 认领它所属的那一场会话。"""
+    """将上述真实数据行按原样写入数据库。分段通过 (设备, 喷头, 学号) 关联其所属会话。"""
     from app.modules.door.models import DoorSegment, DoorSession
 
     pk = _device_pk()
@@ -317,22 +317,22 @@ def test_the_real_two_segment_session_adds_up(real_rows: None) -> None:
 
 
 def test_the_real_pause_would_be_cut_by_a_sixty_second_threshold(real_rows: None) -> None:
-    """真实数据里的那一次暂停：63.6 秒之后他又开了阀。
+    """真实数据中的一次暂停：63.6 秒后用户再次开阀。
 
-    按 60 秒的自动结算阈值，我们会在第 60 秒把他结算掉——而他还打算继续洗。这条测试把
-    "60 秒的代价"钉在真实数字上：全库 4960 次暂停里，60 秒内又开阀的占 70.8%，
-    90 秒内占 87.2%，180 秒内占 98.8%。阈值调大，被打断的人就越少。
+    按 60 秒自动结算阈值，系统将在第 60 秒完成结算，而用户仍计划继续淋浴。该测试将
+    "60 秒阈值的代价"固定于真实数字：全库 4960 次暂停中，60 秒内再次开阀占 70.8%，
+    90 秒内占 87.2%，180 秒内占 98.8%。提高阈值可减少被中断的用户数量。
     """
     sessions = [row for row in door_link.list_sessions("dev-1") if row["door_no"] == 6]
     segments = [seg for row in sessions for seg in door_link.list_segments_of(row["id"])]
     hold = seconds_between(str(segments[0]["closed_at"]), str(segments[1]["opened_at"]))
 
-    assert hold == 63  # 秒级取整（截断）：16:58:27.568 → 16:59:31.213
-    assert hold > 60  # 所以 60 秒的阈值会在他回来之前动手
+    assert hold == 63  # 秒级取整（截断）：16:58:27.568 → 16:59:31.213。
+    assert hold > 60  # 60 秒阈值将在用户返回前执行操作。
 
 
 def test_the_real_incomplete_session_reports_a_mismatch(real_rows: None) -> None:
-    """段没记齐的那一场：设备报 900 秒，我们的两段只累到 600——差额就是"有段没进表"。"""
+    """分段记录不完整的一场会话：设备上报 900 秒，本端两段合计 600 秒，差额对应缺失分段。"""
     row = next(item for item in door_link.list_sessions("dev-1") if item["door_no"] == 2)
 
     assert row["total_flow_s"] < row["device_flow_s"]
@@ -344,20 +344,20 @@ def test_the_real_incomplete_session_reports_a_mismatch(real_rows: None) -> None
 
 
 def test_run_started_at_on_the_real_consecutive_run(real_rows: None) -> None:
-    """真实的那一串：同一喷头同一学号，间隔 92 秒与 12 秒 → 算同一串，起点是最早那场。
+    """真实连续会话：同一喷头、同一学号，间隔 92 秒与 12 秒，判定为同一串，起点为最早一场。
 
-    这一串是手工连点出来的，但形状与我们的续期一样：都是"先释放、几秒后又分配"。
-    差别只在间隔量级——我们自己的续期是秒级，真人走了再回来是分钟级；而这里隔了 92 秒，
-    仍落在 300 秒那条线以内。
+    该串由手工连续操作产生，形态与续期一致：均为"先释放、数秒后再次分配"。
+    差异仅在间隔量级：系统续期为秒级，用户离开后返回为分钟级；此处间隔 92 秒，
+    仍处于 300 秒阈值内。
     """
     from app.modules.door import crud as doors_store
 
     with session_scope() as session:
-        # 同一喷头同一学号：间隔 92 秒仍落在 300 秒那条线以内，起点是最早那场
+        # 同一喷头、同一学号：间隔 92 秒仍处于 300 秒阈值内，起点为最早一场。
         assert doors_store.run_started_at(session, "dev-1", 3, "9999000001", 300) == "2026-10-03T18:50:22.210Z"
-        # 把那条线收到 60 秒：92 秒那一跳被划断，起点跟着挪到最后两场里最早的那一场
+        # 将阈值收紧至 60 秒：92 秒的间隔被判定为断开，起点后移到最后两场中最早的一场。
         assert doors_store.run_started_at(session, "dev-1", 3, "9999000001", 60) == "2026-10-03T18:52:18.233Z"
-        # 另一个喷头、另一个学号：只有一场，它自己就是起点
+        # 另一喷头与另一学号：仅一场会话，其自身即为起点。
         assert doors_store.run_started_at(session, "dev-1", 6, "9999000002", 300) == "2026-10-03T16:53:57.213Z"
 
 
@@ -465,21 +465,21 @@ def test_snapshots_walks_real_rows_and_the_live_view(real_rows: None) -> None:
     found = _read_snapshots("dev-1")
 
     assert len(found) == 1
-    assert found[0].state is DoorState.WAITING  # 分配了、还没开阀
+    assert found[0].state is DoorState.WAITING  # 已分配但尚未开阀。
     assert found[0].cert_no == "9999000001"
-    assert found[0].paused_at == ""  # 没暂停过
-    assert found[0].run_started_at == found[0].assigned_at  # 只此一场，起点就是它自己
+    assert found[0].paused_at == ""  # 无暂停记录。
+    assert found[0].run_started_at == found[0].assigned_at  # 仅此一场，起点为自身。
 
 
 def test_a_real_shape_ends_in_a_settle(
     real_rows: None, client: TestClient, admin_headers: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _lift_renew_wait_cap(monkeypatch)
-    """拿真实形状跑全链路：一帧进来，到命令出去。
+    """使用真实数据形态执行全链路：单帧进入直至命令发出。
 
-    领域层的两个入口在这里**真跑**（前置检查、守卫都在），只把命令下发换成可控的桩。
-    所以设备必须已信任且在线——那是领域层的第一句守卫。
+    领域层两个入口在此**真实执行**（包含前置检查与校验），仅将命令下发替换为可控桩。
+    因此设备必须已受信且在线，这是领域层执行的首项检查。
     """
+    _lift_renew_wait_cap(monkeypatch)
     calls: list[tuple[str, object]] = []
 
     async def fake_send(_device_id: str, action: str, params: object, **_kw: object) -> object:
@@ -495,7 +495,7 @@ def test_a_real_shape_ends_in_a_settle(
             card_no=0,
             cert_no="9999000001",
             acc_no="7000000001",
-            open_time="2026-10-03T20:57:03.000Z",  # 一小时前分配、一直没开阀
+            open_time="2026-10-03T20:57:03.000Z",  # 一小时前分配，一直未开阀。
         ),
     )
 

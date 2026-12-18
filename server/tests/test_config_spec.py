@@ -68,17 +68,17 @@ def test_device_keys_are_all_scoped_to_device() -> None:
 
 
 def test_each_group_holds_one_scope_and_sits_in_the_matching_section() -> None:
-    """一组里的键必须同属一个 scope，且与它所在的分区相符。
+    """分组内键必须同属一个 scope，且与所属分区一致。
 
-    分区的划分依据就是"这个键去哪"：服务端那些在服务器上运行、不下发；设备那些会推到
-    设备。一组混两种 scope，页面上那张卡片就同时属于两个页签，而后续所有按去处做的判断
-    （要不要推送、能不能单台覆盖）都会在它身上失效——所以这里连"混"都不许。
+    分区依据键的适用位置划分：服务端键在服务器运行且不下发；设备键下发至设备。
+    若一组混用两种 scope，页面卡片将同时属于两个页签，后续所有按位置判断的逻辑
+    （是否推送、能否单台覆盖）均会失效，因此禁止混用。
     """
     for group in GROUPS:
         keys = [spec for spec in CONFIG_SPECS if spec.group == group.key]
-        assert keys, f"分组 {group.key} 一个键都没有"
+        assert keys, f"分组 {group.key} 不包含任何键"
         scopes = {spec.scope.value for spec in keys}
-        assert len(scopes) == 1, f"分组 {group.key} 混了两种 scope：{sorted(scopes)}"
+        assert len(scopes) == 1, f"分组 {group.key} 混用了两种 scope：{sorted(scopes)}"
         assert group.section == scopes.pop(), f"分组 {group.key} 的分区与它的 scope 不符"
 
 

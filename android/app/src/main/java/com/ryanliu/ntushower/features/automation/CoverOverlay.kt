@@ -19,21 +19,21 @@ import com.ryanliu.ntushower.core.threading.MainThread
 /**
  * 自动化遮盖层：分配/结算期间盖住整屏，防止现场学生误触。
  *
- * **背景用浴室 APP 自己的「网络异常」提示图**（`fm_hint.png`），默认文案是
- * 「网络连接中，请稍后重试...」——两样均沿用旧项目的线上取值。现场学生看到网络
- * 问题会安静等一会儿，看到「系统正在远程操作」则可能去拔电源或找来管理员。
- * 遮盖要挡的不只是手指，还得让这段等待显得合理。
+ * **背景采用浴室 App 的「网络异常」提示图**（`fm_hint.png`），默认文案为
+ * 「网络连接中，请稍后重试...」，两项均沿用旧项目的线上取值。用户看到网络提示
+ * 会等待，而「系统正在远程操作」可能促使其拔掉电源或寻找管理员。
+ * 遮盖层既用于阻止触控，也用于合理说明等待原因。
  *
- * 文案与样式钉为本文件常量（沿用旧项目线上取值，运维从未改过）；要改一句话需要发版。
+ * 文案与样式固定为本文件常量（沿用旧项目线上取值，运维未修改）；修改文案需发布新版本。
  *
  * 窗口类型必须是 [WindowManager.LayoutParams.TYPE_SYSTEM_ERROR]，不能用 TYPE_PHONE：
  * KitKat 的层级（PhoneWindowManager.windowTypeToLayerLw）里 TYPE_PHONE 是第 3 层，在
  * 状态栏（16）、下拉通知面板（15）、虚拟按键（20）之下——这台 ROM 的边缘划出手势是
- * 死的，系统栏一旦出现就永远挂着，遮盖盖不住它们不说，遮盖期间虚拟按键还浮在遮罩
+ * 不可见，系统栏一旦出现将始终显示且遮盖层无法覆盖；遮盖期间虚拟按键还会浮于遮罩
  * 之上可被点按。TYPE_SYSTEM_ERROR 在第 22 层，高于上述全部系统窗口；权限仍是已有的
  * SYSTEM_ALERT_WINDOW，不新增。
  *
- * `WindowManager.addView` 内部会创建 Handler，必须由带 Looper 的线程调用；流程跑在
+ * `WindowManager.addView` 内部会创建 Handler，必须由带 Looper 的线程调用；流程运行在
  * 后台线程，故经主线程 Handler 投递并用 CountDownLatch 同步。
  */
 class CoverOverlay(context: Context) {
@@ -50,9 +50,9 @@ class CoverOverlay(context: Context) {
     /**
      * 盖住屏幕。重复调用是空操作。
      *
-     * 主线程繁忙时 [MainThread.runAndWait] 会超时放弃，那时遮盖其实没盖上。**不因此中断流程**
-     * ——遮盖是给现场学生看的，自动化本身不依赖它；但必须留痕，否则「学生点到了界面」会被
-     * 当成灵异事件查。
+     * 主线程繁忙时 [MainThread.runAndWait] 会超时返回，此时遮盖实际未显示。**不因此中断流程**
+     * ——遮盖层供现场学生查看，自动化本身不依赖它；但必须记录日志，否则"学生点击了界面"
+     * 将无法追溯原因。
      */
     fun show() {
         val completed = MainThread.runAndWait {

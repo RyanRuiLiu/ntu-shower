@@ -33,7 +33,7 @@ import org.json.JSONObject
  *   各自的 WS 协议层 ping 承担——本端是 OkHttp 的
  *   [OkHttpClient.Builder.pingInterval]（等不到 pong 框架自动断开走
  *   [WebSocketListener.onFailure]），服务端是其 uvicorn 协议层 ping（默认 20 秒）
- *   ——半开连接（拔线、NAT 超时）不再靠服务端替本端发现，服务端死了本端也能
+ *   ——半开连接（拔线、NAT 超时）不再依赖服务端替本端发现，服务端终止时本端也能
  *   自己断开重连；
  * - 断线自动重连，指数退避加抖动（5s 起、60s 封顶；实际等待落在各级的一半到上限之间，
  *   几十台设备共用一次断网时不至于同一波次同时重连）；
@@ -52,7 +52,7 @@ import org.json.JSONObject
  *
  * ## 一条连接，几类消息：字段该走哪一条
  *
- * 判定依据是**那个字段多久变一次**，以及接收方**需要它多新**——而不是塞进碰巧已有的那一条。
+ * 判定依据为该字段的变更频率，以及接收方对其时效性的要求，而非将其放入已有通道。
  *
  * | 通道 | 时机 | 放什么 |
  * |---|---|---|
@@ -102,7 +102,7 @@ class GatewayClient(private val context: Context, private val callback: Callback
      * 业务层：已收到 `link.hello_ack`，会话建立完成。
      *
      * 与 [connected] 分开是必要的——服务端要收到 `link.hello` 才会注册设备并回 ack，而那一步
-     * 要写库。两者之间有一段窗口，只有一个标志的话，`isReady()` 会在设备其实还没被服务端认下
+     * 要写入数据库。两者之间存在时间窗口，若只有一个标志，`isReady()` 会在设备尚未被服务端确认
      * 来的时候就报"就绪"。
      */
     @Volatile private var authenticated = false
@@ -138,7 +138,7 @@ class GatewayClient(private val context: Context, private val callback: Callback
      * 直到下一次 [connect]。
      *
      * 没有它时，Service 销毁（onDestroy → disconnect）触发的 onClosed 仍会排一次重连——
-     * 进程活着而服务已死，一个孤儿客户端从此永远重连、永远没人消费它的回调。
+     * 进程仍在运行而服务已终止，一个孤儿客户端会持续重连、且没有调用方消费其回调。
      */
     @Volatile private var stopped = false
 
@@ -149,7 +149,7 @@ class GatewayClient(private val context: Context, private val callback: Callback
      * 分类判据来自 OkHttp 抛出的异常类型：UnknownHostException = DNS 解析不了
      * （有线网里多半是网线/交换机/ DHCP），SSLException = TLS 层失败，ConnectException
      * 与 SocketTimeoutException = TCP 连不通或超时（路由/防火墙；pingInterval 的
-     * pong 超时也落在这里——对端死了但 TCP 没报错），onClosed = 服务端主动关闭
+     * pong 超时也会进入此分支——对端已终止但 TCP 未报错），onClosed = 服务端主动关闭
      * （正常语义）。服务端轴时刻取自 [ServerClock]——它锚在服务端时间上，
      * 拿这个值做离线时段推断不会带本机钟的偏差。
      */
@@ -226,7 +226,7 @@ class GatewayClient(private val context: Context, private val callback: Callback
                 .put("version_code", BuildConfig.VERSION_CODE)
                 .put("os_version", android.os.Build.VERSION.RELEASE)
                 .put("capabilities", JSONArray(SupportedActions.ALL.toList()))
-                // 自开机以来的秒数。服务端拿它反推开机时刻——本机没有 NTP，墙上时钟的
+                // 自开机以来的秒数。服务端据此反推开机时刻——本机没有 NTP，墙上时钟的
                 // 绝对值不可信；而这是个单调量，不受那个偏差影响。
                 .put("uptime_s", Uptime.nowMs() / 1000)
                 .put("last_offline_reason", lastOfflineReason)
@@ -248,10 +248,10 @@ class GatewayClient(private val context: Context, private val callback: Callback
                     // 供偏差测量的原料）。帧的产生时刻取自锚点，锚点越新越准。
                     //
                     // pong 里的 `device_time` 是给服务端算偏差用的，用途与我们这边的锚点
-                    // 不同：服务端要拿它把帧中的 `open_time`/`in_time` 平移到服务端时间
+                    // 不同：服务端需使用该值将帧中的 `open_time`/`in_time` 平移到服务端时间
                     // 轴——那两个字段是"这次会话从什么时候开始"的唯一线索，而设备钟的
                     // 绝对值不可信。这里报的是**墙上时钟**（[Clock]），不是锚点：锚点本身
-                    // 就是从服务端时刻推出来的，拿它去算偏差等于自己减自己。
+                    // 即由服务端时刻推导得出，以其计算偏差等同于自减。
                     //
                     // 链路判活不在此列：本端由 OkHttp 的协议层 ping 承担（pingInterval），
                     // 服务端由其 WS 协议层 ping 承担——锚点 ping 周期（300 秒）只服务
@@ -312,7 +312,7 @@ class GatewayClient(private val context: Context, private val callback: Callback
             }
             if (Enrollment.shouldReEnroll(code)) {
                 // 1008 = RFC 6455 Policy Violation：服务端按凭据策略拒绝。本地这份
-                // 凭据（可能压根没有——首次安装）已不被接受，清掉并走 claim 自注册
+                // 凭据（首次安装时可能不存在）已不被接受，清除凭据并执行 claim 自注册
                 // 领一枚新的；注册成功后由 onEnrolled 回调重新发起连接。
                 // 这是 fleet provisioning by claim 的标准流程，不另设兼容分支。
                 DeviceCredential.clear(context)

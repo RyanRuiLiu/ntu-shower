@@ -28,8 +28,8 @@ const OUTCOME_PREFIX: Record<string, string> = {
 }
 
 /**
- * 一条结果里最该显示的那句话，格式 `前缀 · 说明`：设备原文单看分不出成败。
- * `terminal_message` 为空时只显示前缀。
+ * 结果的主要展示文案，格式为 `前缀 · 说明`：仅设备原文无法区分执行结果。
+ * `terminal_message` 为空时仅显示前缀。
  */
 export function outcomeText(result: CommandOutcome): string {
   const prefix = OUTCOME_PREFIX[result.status] || '未完成'

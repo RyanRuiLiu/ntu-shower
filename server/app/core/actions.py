@@ -1,10 +1,10 @@
 """设备命令动作名与执行通道的唯一登记处。
 
-动作命名规则为 `<对象>.<动作>`：对象是被操作的东西（session 会话、camera 摄像头、
-water 水控板、screen 屏幕、device 设备、app 本程序、bath 浴室 APP、clock 设备钟、
-power 电源计划、freelist 免费名单、bridge 调试桥、ui 界面），不是代码
-模块或用途。HTTP 路径遵循同一套词：集合用复数无动词，对单个资源施加动作用
-`<资源>/<动词>`，改档案用 PATCH 带字段。
+动作命名规则为 `<对象>.<动作>`：对象为被操作资源（session 会话、camera 摄像头、
+water 水控板、screen 屏幕、device 设备、app 本程序、bath 浴室 APP、clock 设备时钟、
+power 电源计划、freelist 免费名单、bridge 调试桥、ui 界面），不使用代码模块或用途作为对象名。
+HTTP 路径遵循同一命名规则：集合使用复数且不含动词，对单个资源执行操作使用
+`<资源>/<动词>`，修改档案使用带字段的 PATCH。
 动作名与设备端 transport/SupportedActions.kt 由 tests/test_action_names.py 对账。
 """
 
@@ -25,17 +25,17 @@ CAMERA_CAPTURE = "camera.capture"
 """
 
 # ── 水控板直控 ──
-# 设备端读浴室 App 的 data.xml（waterList + BathControlPosno）解析板 IP/端口/起始门号/
-# 门数，直连板子 TCP 4001。**不建会话、不写浴室 App 数据库、不读写 App 的会话状态**：
+# 设备端读取浴室 App 的 data.xml（waterList 与 BathControlPosno）解析板 IP、端口、起始喷头编号与
+# 喷头数，直连板卡 TCP 4001。**不建会话、不写浴室 App 数据库、不读写 App 的会话状态**：
 # 这是与 session.assign/settle 并列的另一条通路，边界在 UI 上分开显示。
 #
-# 板子的自报门数（F4 B1）可能是 24（2F/5F/6F 实测），但 waterList 的 nozzlenumber
-# 才是本机使用的门数（7）；控制与状态只取 waterList 的前 N 门，F4 B1 只用于页面展示。
+# 板卡自报喷头数（F4 B1）可能为 24（2F、5F、6F 实测），但 waterList 的 nozzlenumber
+# 才是本机使用的喷头数（7）；控制与状态仅取 waterList 的前 N 个喷头，F4 B1 仅用于页面展示。
 
 WATER_OPEN = "water.open"
 """授权出水：params.door_no 为逻辑喷头号。
 
-设备端按 waterList 的 startnumber 换算成板内门号，向板子发 F4 B2（0xAA）。
+设备端按 waterList 的 startnumber 换算为板内喷头编号，向板卡发送 F4 B2（0xAA）。
 **它只置授权位 0x01，不直接出水**；0x02 是按钮位（现场电磁阀），0x04 是出水位，
 只有现场按下电磁阀才会出现。实测空闲喷头从 0x00 变 0x01，淋浴时长仍为 0。
 只发一次、读 3 秒超时；失败不自动补断水，由调用方显式发 water.close。
@@ -44,17 +44,17 @@ WATER_OPEN = "water.open"
 WATER_CLOSE = "water.close"
 """断水：params.door_no 为逻辑喷头号；向板子发 F4 B2（0x00）。
 
-实测清掉授权位 0x01 与出水位 0x04；按钮位 0x02 不清，只能现场再按一次。"""
+实测清除授权位 0x01 与出水位 0x04；按钮位 0x02 不清除，需现场再次按下。"""
 
 WATER_STATUS = "water.status"
 """读水控板信息：对设备 waterList 里的每块板发 F4 B1（板配置）与 F4 B3（状态）。
 
 结果 data.boards 每项含 waterList 的板信息、F4 B1 的 door_num/bath_min、以及只取
-waterList.nozzlenumber 条的 doors（status/bath_s/allopen_s）。板子多出的门不返回，
+waterList.nozzlenumber 条的 doors（status、bath_s、allopen_s）。板卡多出的喷头不返回，
 不做隐式合并。"""
 
 # ── 设备自身 ──
-# 即时执行，不经调度队列：重启与卸载会停掉 agent 进程，排队没有意义。
+# 即时执行，不经过调度队列：重启与卸载会终止 agent 进程，进入队列没有意义。
 # 三者都是管理面动作，设备须已信任在线，结果记入 command_audit。
 
 SCREEN_CAPTURE = "screen.capture"
@@ -85,20 +85,24 @@ DEVICE_REBOOT = "device.reboot"
 # 所以对象是 app 而不是 device——`device.reboot` 才是整机重启，两者不能混用一个对象。
 
 APP_RESTART = "app.restart"
-"""重启 NTU Shower 进程（不重启整机，也不动浴室 APP）。先回报结果再动作：命令会杀死本进程。"""
+"""重启 NTU Shower 进程（不重启整机，也不重启浴室 APP）。先回报结果再执行动作：命令会终止本进程。"""
 
 # ── 浴室 App ──
 # 强停与冷启动由 root shell 完成，即时执行。过程会中断进行中的会话，网页端有确认。
 
 BATH_RESTART = "bath.restart"
-"""重启浴室 App（com.datalook.bath）：先强停再冷启动。排障用——延长服务流程已改用
-power.schedule 直写 MCU，不再依赖重启来重读计划。"""
+"""重启浴室 App（com.datalook.bath）：先强制停止再冷启动。
+
+排障用途；延长服务流程已改用 power.schedule 直接写入 MCU，不再依赖重启来重新读取计划。
+"""
 
 CLOCK_SET = "clock.set"
-"""设置设备系统时钟。params.datetime 为设备本地墙钟时间（YYYY-MM-DD HH:MM:SS）；
-params.rearm（默认 true）控制写钟后是否按电源计划重布 MCU——写钟与重布必须成对，
-钟一动 MCU 里的截止就在真实时间里跟着漂（见 docs/device-poweroff.md），只有
-电源计划的 hold 施加传 false（它自己管理布防：一次布防承担整晚，见 power 域）。
+"""设置设备系统时钟。
+
+params.datetime 为设备本地墙钟时间（YYYY-MM-DD HH:MM:SS）；params.rearm（默认 true）控制写钟后
+是否按电源计划重布 MCU——写钟与重布必须成对，钟面调整后 MCU 中的截止时刻会随真实时间发生漂移
+（见 docs/device-poweroff.md），仅电源计划的 hold 施加传 false（它自行管理布防：一次布防承担整晚，
+见 power 域）。
 
 触发者有三个：网页端手动（设备页「校正时间」）、服务端自动校时（`time_sync_enabled`）、
 电源计划的 hold 施加与恢复。设备端执行见 TimeSync.setWallClock。
@@ -113,7 +117,7 @@ params.off_at 与 params.on_at 是设备**表盘上**的目标时刻（HH:MM）�
 换算成相对延时（分钟粒度）写入 MCU。行为要点全部来自受控实验
 （docs/device-poweroff.md 的 2026-11-21 实验节）与实测：
 
-- 延时是相对时长，**截止判定却用实时钟**——钟被拨到越过已布防的截止即当场断电，
+- 延时是相对时长，**截止判定使用实时钟**——时钟被调整至超过已布防的截止时刻即立即断电，
   回拨则等量推迟。写钟之前必须先布防（power 域 hold 施加的顺序由此而来）。
 - 最后写入唯一生效（更长/更短截止均生效，§12 A/B/D）；enable 固定 3
   （关机+开机都使能），不作为参数暴露——enable=0 连清晨上电一起失效，禁用。
@@ -138,9 +142,9 @@ FREELIST_READ = "freelist.read"
 """
 
 FREELIST_WRITE = "freelist.write"
-"""写免费名单：params.content 是文件原文，整份替换。
+"""写入免费名单：params.content 是文件原文，完整替换。
 
-**空内容是合法内容**——名单为空就等于没人免费，所以不因为空而拒绝它；缺这个参数
+**空内容是合法内容**——名单为空表示无人获得免费资格，因此不因空内容而拒绝；缺少该参数
 才是请求本身不成立。
 """
 
@@ -184,7 +188,7 @@ UI_INPUT = "ui.input"
 """输入文本到当前焦点控件：channel 二选一，无回落。
 
 clipboard 走无障碍粘贴（支持中文；本 ROM 在同一字段第二次插入时会带出空格）；
-keys 走 shell 注入（仅 ASCII），非 ASCII 会被如实拒绝而不是写坏。
+keys 经 shell 注入（仅限 ASCII），非 ASCII 字符会被明确拒绝，不会被错误写入。
 """
 
 #: 全部动作。新增动作必须登记于此，否则对账会漏。
@@ -214,24 +218,25 @@ ALL_ACTIONS: tuple[str, ...] = (
 )
 
 # ── 执行通道 ──
-# 设备端把命令分到四条互不阻塞的路径（自动化队列、采集执行器、维护执行器、
-# 水控板执行器），
-# 服务端按同一划分排队限流：同一通道内每台设备串行，跨通道并行。两侧划分必须
-# 一致，否则服务端会拒掉设备明明做得了的事。
+# 设备端将命令分配至四条互不阻塞的路径（自动化队列、采集执行器、维护执行器、
+# 水控板执行器），服务端按同一划分排队限流：同一通道内每台设备串行，跨通道并行。两侧划分必须
+# 一致，否则服务端会拒绝设备实际支持的操作。
 
 CHANNEL_AUTOMATION = "automation"
 """串行操作浴室 APP 界面：分配、结算与全部 ui.* 动作。"""
 
 CHANNEL_CAPTURE = "capture"
-"""采集：拍照与截屏。与自动化并行，一条慢截图不会堵住操作序列。"""
+"""采集类操作：拍照与截屏；与自动化并行执行，单次较慢的截图不会阻塞操作序列。"""
 
 CHANNEL_MAINTENANCE = "maintenance"
-"""设备自身维护：执行命令、读日志、重启本程序、重启整机、重启浴室 APP、设钟、重布
-定时开关机、读写免费名单。设备端即时执行，不进调度队列；过期判定照常——超时的
-维护命令同样不执行（clock.set、freelist.write 有真实副作用）。"""
+"""设备自身维护命令集合。
+
+包含执行命令、读取日志、重启本程序、重启整机、重启浴室 APP、设置时钟、重布
+定时开关机、读写免费名单。设备端即时执行，不进入调度队列；过期判定照常执行——超时的
+维护命令同样不执行（clock.set、freelist.write 具有实际副作用）。"""
 
 CHANNEL_WATER = "water"
-"""水控板直控：读板配置/状态与授权出水/断水。板子 TCP 是独立执行路径，与界面自动化、采集、维护互不阻塞。"""
+"""水控板直接控制：读取板配置与状态、授权出水与断水；板卡 TCP 为独立执行路径，与界面自动化、采集、维护互不阻塞。"""
 
 #: 动作 → 执行通道。每个动作恰好属于一个通道。
 ACTION_CHANNELS: dict[str, str] = {

@@ -41,11 +41,11 @@ def test_put_global_stores_only_differences(fresh_db: str) -> None:
 
 
 def test_update_global_keeps_the_keys_it_did_not_touch(fresh_db: str) -> None:
-    """在名单上做一次增删，别的键一个不动。
+    """在名单上执行一次增删操作，其余键保持不变。
 
-    `_as_overrides` 判"哪些偏离默认值"看的是**递进去的那份配置**，所以 `augment` 必须
-    回传完整的全局有效配置。只回传要改的那一项，管理员设过的开关会因为"没出现在输入里"
-    而被当成等于默认值剔掉——表现是"我加个人进名单，自动结算被关了"。
+    `_as_overrides` 判断"哪些配置偏离默认值"时依据**传入的配置**，因此 `augment` 必须
+    返回完整的全局有效配置。若只返回被修改项，管理员设置的开关会因"未出现在输入中"
+    而被视为默认值剔除，表现为"向名单添加用户后自动结算被关闭"。
     """
     with session_scope() as session:
         store.put_global_overrides(
@@ -63,7 +63,7 @@ def test_update_global_keeps_the_keys_it_did_not_touch(fresh_db: str) -> None:
 
 
 def test_update_global_drops_a_roster_emptied_back_to_default(fresh_db: str) -> None:
-    """名单清空到等于默认值时那个键从覆盖里消失，回落默认——语义相同。"""
+    """名单清空至与默认值相同时，该键从覆盖项中移除并回退默认值，语义一致。"""
     with session_scope() as session:
         store.put_global_overrides(session, {"auto_settle_students": {"9999999001": "000000"}})
 
@@ -74,11 +74,10 @@ def test_update_global_drops_a_roster_emptied_back_to_default(fresh_db: str) -> 
         assert store.global_effective(session)["auto_settle_students"] == {}
 
 
-#: 生产 `global_config` 里真实存在的那一组覆盖键（2026-10-04 只读查询所得，值取同形状的
-#: 假数据；`boot_time_sync_enabled` 于 2026-10-05 改名 `time_sync_enabled`，覆盖键随之）。
-#: **四个开关在线上全是开的、四份名单各有一人**，所以下面两条测试用的是真事：
-#: `update_global` 少带回任何一个键，那个键就会因为"等于默认值"被剔掉——线上就是关掉一个
-#: 功能、删掉一个人的登记。
+#: 生产环境 `global_config` 中实际存在的覆盖键集合（2026-10-04 只读查询结果，值采用同结构
+#: 测试数据；`boot_time_sync_enabled` 于 2026-10-05 改名为 `time_sync_enabled`，覆盖键同步变更）。
+#: **生产环境四个开关均为开启状态，四份名单各包含一名用户**，因此下方两项测试基于真实场景：
+#: `update_global` 若遗漏任意键，该键将因"等于默认值"被剔除，实际效果等同于关闭功能或删除用户登记。
 PRODUCTION_OVERRIDES = {
     "auto_settle_enabled": True,
     "renew_session_enabled": True,
@@ -94,14 +93,14 @@ PRODUCTION_OVERRIDES = {
 
 
 def test_update_global_keeps_every_override_that_production_actually_has(fresh_db: str) -> None:
-    """改一份名单，其余九个覆盖键逐键不变。
+    """修改一份名单，其余九个覆盖键逐键保持不变。
 
-    键组取自线上（不是随手编几个）：少带回一个，那个开关或那份名单就会被写回默认值。
+    键集合取自生产环境，并非任意构造；遗漏任意键都会使对应开关或名单回退默认值。
     """
     with session_scope() as session:
         store.put_global_overrides(session, dict(PRODUCTION_OVERRIDES))
         before = store.get_global_overrides(session)[1]
-        assert before == PRODUCTION_OVERRIDES, "夹具没能完整写进库里，后面的比对就不成立"
+        assert before == PRODUCTION_OVERRIDES, "测试夹具未能完整写入数据库，后续比较不成立"
 
         new_cert = "9999000005"
         store.update_global(
@@ -121,18 +120,18 @@ def test_update_global_keeps_every_override_that_production_actually_has(fresh_d
 
 
 def test_concurrent_joins_keep_every_entry(fresh_db: str) -> None:
-    """并发登记一个不丢。
+    """并发登记不丢失记录。
 
-    `update_global` 是"读整份 → 改一项 → 整份写回"，三步不在同一把锁里的话，两个线程会
-    各自读到同一份旧名单，后写的把先写的整个替换掉——名单里只剩最后那个人。**必须用真
-    线程**：顺序调用测不出这件事，每一步都能看到上一步的结果。
+    `update_global` 为"读取完整配置 → 修改一项 → 写回完整配置"，若三步不在同一锁内，
+    两个线程会读取同一份旧名单，后写者将完全覆盖先写者的修改，名单仅保留最后一名用户。
+    **必须使用真实线程**：顺序调用每一步均可看到上一步结果，无法验证并发问题。
     """
     cert_nos = [f"2530110{index:03d}" for index in range(16)]
     start = threading.Barrier(len(cert_nos))
 
     def join(cert_no: str) -> None:
         start.wait()
-        with session_scope() as session:  # 会话不能跨线程共享，每个线程各开各的
+        with session_scope() as session:  # 会话不可跨线程共享，每个线程独立创建。
             store.update_global(
                 session,
                 lambda config: {
@@ -152,10 +151,10 @@ def test_concurrent_joins_keep_every_entry(fresh_db: str) -> None:
 
 
 def test_concurrent_device_overrides_keep_revisions_unique(fresh_db: str) -> None:
-    """并发写设备覆盖：修订号逐个递增、不重号。
+    """并发写入设备覆盖：修订号逐次递增且不重复。
 
-    写侧在线程池里执行（ADR-0029），读—改—写不再由事件循环串行兜底。**必须用真线程**：
-    顺序调用每一步都能看到上一步的结果，测不出覆盖与重号。
+    写入侧在线程池中执行（ADR-0029），读—改—写不再由事件循环串行保证。**必须使用真实线程**：
+    顺序调用每一步均可看到上一步结果，无法验证覆盖与重号问题。
     """
     device_link.register_device_raw("dev-concurrent")
     workers = 16
@@ -184,16 +183,16 @@ def test_concurrent_device_overrides_keep_revisions_unique(fresh_db: str) -> Non
 
 
 def test_device_overrides_drop_server_keys(fresh_db: str) -> None:
-    """设备覆盖里混进服务端键时，读侧把它滤掉。
+    """设备覆盖包含服务端键时，读取侧将其过滤。
 
-    服务端的键在服务器上运行、不按设备区分，写入侧（config 域的
-    `_validated_device_overrides`）已经拒掉。读侧再滤一遍是为了让 `effective(device)`
-    与 `global_effective()` **构造上**给出同一个值：后台任务按前者判、接口按后者报状态，
-    一旦分叉，表现是"开关明明开着却没生效"，而库里看不出任何异常。
+    服务端键在服务器运行且不按设备区分，写入侧（config 域的
+    `_validated_device_overrides`）已拒绝该输入。读取侧再次过滤是为确保 `effective(device)`
+    与 `global_effective()` 在**构造上**返回相同结果：后台任务依据前者判定，接口依据后者报告状态，
+    若结果不一致，表现为"开关已开启但未生效"，且数据库中无异常记录。
     """
     device_link.register_device_raw("dev-A")
     with session_scope() as session:
-        # 走持久化层直接落库，绕过 store 的写入口校验——它本来就该拒掉服务端键
+        # 通过持久化层直接写入数据库，绕过 store 写入入口校验；写入入口本应拒绝服务端键。
         config_store_persistence.put_device(
             session, "dev-A", 7, {"bath_db_archive_enabled": False, "auto_settle_enabled": False}
         )
@@ -208,7 +207,7 @@ def test_device_overrides_drop_server_keys(fresh_db: str) -> None:
 
 
 def test_default_change_reaches_devices_with_overrides(fresh_db: str) -> None:
-    """设备覆盖不得冻结全局变更：默认值改了，有覆盖与无覆盖的设备都要跟上。"""
+    """设备覆盖不得阻止全局变更生效：默认值变更后，有覆盖与无覆盖的设备均须同步。"""
     device_link.register_device_raw("dev-A")
     device_link.register_device_raw("dev-B")
     with session_scope() as session:
@@ -242,7 +241,7 @@ def test_device_override_leaves_other_keys_following_global(fresh_db: str) -> No
 
 
 def test_device_effective_excludes_server_only_keys(fresh_db: str) -> None:
-    """服务端自己的键不下发给设备。"""
+    """服务端专属键不下发至设备。"""
     with session_scope() as session:
         device_view = store.device_effective(session, "dev-1")
 
@@ -252,14 +251,14 @@ def test_device_effective_excludes_server_only_keys(fresh_db: str) -> None:
 
 
 def test_unknown_keys_in_stored_overrides_are_ignored(fresh_db: str) -> None:
-    """库里存着登记表已经不认的键时，生效值里不能有它、也不能抛。
+    """数据库中存有登记表已不存在的键时，生效值不得包含该键，也不得抛出异常。
 
-    这一条锁的是一条真实的失效路径：**删掉一个键之后，生产上那份覆盖还在**。而
-    `device_effective` 与配置路由的 `_device_scope` 都要按键查登记表，查不到就是
-    KeyError——两处都在设备上线的路上（`link.hello_ack`），表现是设备一连上就被断开。
+    本用例覆盖一条真实失效路径：**删除键定义后，生产数据库中的覆盖记录仍存在**。
+    而 `device_effective` 与配置路由的 `_device_scope` 均需按键查询登记表，查询失败将抛出
+    KeyError；两处均位于设备上线流程（`link.hello_ack`），表现为设备连接后立即断开。
 
-    走持久化层直接写库而不走 `put_*`：那两处入口本来就该拒绝未知键，这里要造的是
-    "表变了、库没变"。
+    通过持久化层直接写库而不调用 `put_*`：这些入口本应拒绝未知键，此处构造的是
+    "登记表已变更而数据库未变更"的状态。
     """
     with session_scope() as session:
         store.put_global_overrides(session, {"automation_trace_enabled": True})
@@ -284,7 +283,7 @@ def test_put_device_override_bumps_revision(fresh_db: str) -> None:
 
 
 def test_validate_rejects_invalid_values(fresh_db: str) -> None:
-    """未知键、越界、类型不符、布尔冒充整数、映射值非文本一律拒绝。"""
+    """未知键、越界值、类型不符、布尔值冒充整数、映射值非文本均须拒绝。"""
     with pytest.raises(store.InvalidConfigError, match="未知配置键"):
         store.validate({"bogus_key": 1})
     with pytest.raises(store.InvalidConfigError, match="不得小于"):
@@ -332,7 +331,7 @@ def test_device_defaults_are_registered(fresh_db: str) -> None:
 
 
 def test_defaults_returns_independent_maps(fresh_db: str) -> None:
-    """TEXT_MAP 默认值是可变对象：返回副本才不会污染登记表。"""
+    """TEXT_MAP 默认值为可变对象，返回副本以避免污染登记表。"""
     first = store.defaults()
     first["renew_wait_students"]["2021001"] = "pw"
 
@@ -356,7 +355,7 @@ def test_config_spec_rendering_contract(client: TestClient, admin_headers: dict[
     """spec 端点渲染登记表：分区、分组与每键的控件元数据。"""
     spec = client.get("/api/v1/config/spec", headers=admin_headers).json()
 
-    # 两个页签按"这个键去哪"分：服务端的键在服务器上跑、不下发；设备的键会推到设备。
+    # 两个页签按键的适用位置划分：服务端键在服务器运行且不下发；设备键下发至设备。
     assert [s["key"] for s in spec["sections"]] == ["server", "device"]
     assert [s["title"] for s in spec["sections"]] == ["后台任务", "设备下发"]
     groups = {g["key"]: g for g in spec["groups"]}
@@ -376,12 +375,12 @@ def test_device_override_rejects_server_only_keys(
     monkeypatch: pytest.MonkeyPatch,
     fresh_db: str,
 ) -> None:
-    """服务端的键不按设备区分，写进单台覆盖就该被拒。
+    """服务端键不按设备区分，写入单台设备覆盖时须拒绝。
 
-    收进来的话：`device_effective` 会把它滤掉、永不下发，而 `effective` 会把它当真——
-    于是"同一份阈值、每台设备各不相同"这种既推不出去又说得出口的状态就存在了。
+    若接受该输入：`device_effective` 会将其过滤且永不下发，而 `effective` 会按其生效，
+    形成"同一阈值在各设备取值不同"的状态，既无法下发又可在接口中返回。
     """
-    # 设备在线但不回应 ack：推送要等它，默认 15 秒会把测试拖成超时
+    # 设备在线但不回应 ack：推送需等待设备，默认 15 秒会导致测试超时。
     monkeypatch.setattr(config_module.settings, "config_ack_timeout_s", 0.2)
     device_id = "dev-no-server-key"
 
@@ -499,7 +498,7 @@ def test_device_config_lifecycle_without_ack(
     admin_headers: dict[str, str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """设备在线但不应答：notified 为真、applied 为假并带原因；覆盖照常落库。"""
+    """设备在线但不应答：notified 为真、applied 为假并携带原因；覆盖配置仍正常写入数据库。"""
     monkeypatch.setattr(config_module.settings, "config_ack_timeout_s", 0.2)
 
     with device_link.trusted_online(client, "dev-cfg-1", admin_headers):

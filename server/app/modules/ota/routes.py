@@ -81,8 +81,8 @@ def manifest(device_id: str, version_code: int, session: Session = Depends(get_d
         return {"up_to_date": True}
     path = service.release_path(rel["version"])
     if not path.is_file():
-        # 库里有记录、文件却不在（手工清理过目录之类）：当作没有更新，而不是向设备提供
-        # 一个无法完成下载的地址
+        # 数据库存在记录但文件缺失（例如目录被手工清理）：视为无更新，不向设备提供
+        # 无法完成下载的地址。
         log_event("WARNING", "ota.release-file-missing", "发布文件缺失", version=str(rel["version"]))
         return {"up_to_date": True}
     return {
@@ -90,10 +90,10 @@ def manifest(device_id: str, version_code: int, session: Session = Depends(get_d
         "version": rel["version"],
         "version_code": rel["version_code"],
         "url": f"/api/v1/ota/releases/{rel['version']}/download",
-        # sha256 是设备端发起下载前就要读的校验基准，缺了它升级在下载前即中止——
-        # manifest 的字段集是设备硬编码契约，tests/test_ota.py 逐字段断言锁死
+        # sha256 为设备发起下载前读取的校验基准，缺失时升级将在下载前中止；
+        # manifest 字段集属于设备硬编码契约，tests/test_ota.py 逐字段断言固定。
         "sha256": rel["sha256"],
-        # 大小现取文件的：它是文件的属性，存一份副本会在手工替换后对不上
+        # 大小实时读取文件属性；保存副本会在手工替换文件后不一致。
         "size": path.stat().st_size,
         "force": bool(rel["force"]),
         "rearm_epoch": int(rel["rearm_epoch"]),
@@ -161,9 +161,9 @@ async def upload_release(
 ) -> ReleasePublishResult:
     """上传新版本 APK 并登记发布（target='all' 表示全部设备，或逗号分隔的 device_id 列表）。
 
-    编排三步：闸门链与登记在线程池上跑（同步重活，会话在 service.publish_release
-    内部开、内部关）；推送在线目标设备在事件循环上（要 await 连接表）；最后落
-    终局日志——它包含送达台数，只能在推送之后。
+    流程分三步：校验链与登记在线程池中执行（同步阻塞操作，会话在 service.publish_release
+    内部创建与关闭）；推送到在线目标设备在事件循环中执行（需要 await 连接表）；最后写入
+    终态日志，日志包含送达设备数量，必须在推送完成后记录。
     """
     targets = _parse_targets(target)
     data = await file.read()

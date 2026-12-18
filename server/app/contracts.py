@@ -173,11 +173,11 @@ class CommandAuditRecord(TypedDict):
 
 
 class JobRun(TypedDict):
-    """一行后台任务记录：配置好的任务自动替谁做了什么、为什么。
+    """一行后台任务记录：已配置任务的执行对象、执行内容与原因。
 
-    `reason` 是没动手时的中文原因（"不在名单里"这类）；`threshold_s` 是当时生效的
-    阈值——存进这一行，是为了事后不必去找当时的配置就能看懂"为什么是这一刻"。
-    `occurred_at` 是服务端轴：与 `command_audit.created_at` 对照即知这次动作发了哪条命令。
+    `reason` 是未执行操作时的中文原因（"不在名单中"等）；`threshold_s` 是当时生效的
+    阈值——记录在该行中，以便事后无需查询历史配置即可确认该次触发时刻的依据。
+    `occurred_at` 是服务端轴：与 `command_audit.created_at` 对照即可确定该次动作发送的命令。
     """
 
     id: int
@@ -260,7 +260,7 @@ class DeviceRecord(DeviceSummary):
 class DoorView(TypedDict):
     """一个喷头的现态：door_states 全列 + 上次使用。
 
-    只回答**门域**的问题（这扇门什么状态、上次谁用的）；设备域的事实（在不在线、
+    仅回答**喷头领域**的问题（该喷头处于何种状态、上次由谁使用）；设备域事实（是否在线、
     叫什么、能对它做什么）由设备资源回答：GET /devices 与 device.update 推送。
     同一事实只出现在一个接口里，客户端不用调和两份数据源。
 
@@ -268,7 +268,7 @@ class DoorView(TypedDict):
     直接结算"那种从没出过水的会话说不出任何一段。
 
     **三个时间字段都在服务端轴上**。为什么对外不能出现设备轴，见
-    docs/architecture.md 的「两条时间轴」——设备报的原话不落库。
+    docs/architecture.md 的「两条时间轴」：设备上报的原始值不写入数据库。
     """
 
     device_id: str
@@ -376,7 +376,7 @@ class DeviceCaps:
 
     由组合根从设备自报 facts（`device.status` 的 maxbatchtime/maxinspacetime/
     maxbatchspacetime，分钟）换算传入；facts 缺报时用 [DEFAULT_SESSION_CAP_S] 等
-    回退值构造，判定行为与历史上写死常量的时代一致。
+    回退值构造，判定行为与历史上使用硬编码常量的实现一致。
     """
 
     session_cap_s: int = DEFAULT_SESSION_CAP_S

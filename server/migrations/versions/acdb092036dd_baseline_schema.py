@@ -3,7 +3,7 @@
 按业主裁定清空迁移历史——此前的增量链（initial schema、power hold、列更名、
 审计标准化）合并为这一份从当前模型自动生成的基准；此后结构变更在其上生成
 新的增量迁移。产物由 alembic autogenerate 生成，与 metadata 建表逐字节一致
-（test_migrations_reproduce_the_models 钉住）。
+（由 test_migrations_reproduce_the_models 校验）。
 
 生产切换：旧库与该基准的结构差异只在审计两表（api_calls/job_runs，滚动窗口
 数据可弃），切换步骤见部署记录；一次性的数据结转脚本用完即删，不入库。

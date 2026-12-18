@@ -109,7 +109,7 @@ def _tick() -> None:
 
 
 def _drain_async_tasks() -> None:
-    """把 on_frame 排进事件的重分配任务跑完（两轮空转让 create_task 落地）。"""
+    """执行 `on_frame` 安排在事件循环上的重分配任务（两轮空转让于 `create_task` 调度）。"""
     for _ in range(2):
         asyncio.run(asyncio.sleep(0))
 
@@ -140,12 +140,12 @@ def _seed_hold(
     arming_deadline: datetime | None = None,
     monkeypatch: pytest.MonkeyPatch | None = None,
 ) -> None:
-    """hold 状态种子：登记设备并写入 hold 列（offset NULL = 意图未施加）。
+    """hold 状态种子：登记设备并写入 hold 列（offset NULL 表示意图未施加）。
 
-    `hold_started_at` 由 mark_hold_applied 以 `utcnow()` 落库——种子时刻必须与被桩的
-    "现在"自洽，所以把 devices 侧的 utcnow 一并冻结到种子时刻。arming_deadline 默认
-    取种子时刻（已过）：布防可见性把"截止已过"的掉线当断电的正常表现，只有显式给出
-    未来截止的用例才留痕。
+    `hold_started_at` 由 mark_hold_applied 以 `utcnow()` 写入数据库，因此种子时刻必须与被桩的
+    "当前时刻"保持一致，需将 devices 侧的 utcnow 一并冻结至种子时刻。arming_deadline 默认
+    取种子时刻（已过去）：布防可见性将"截止时刻已过"的离线视为断电的正常表现，仅显式指定
+    未来截止时刻的用例才保留记录。
     """
     device_link.register_trusted_device(DEVICE)
     moment = parse_rfc3339(started_at)
@@ -179,12 +179,12 @@ def _get_hold(fresh_db: str) -> dict[str, object] | None:
 
 
 def test_resume_offset_targets_ten_past_midnight() -> None:
-    """偏移量按表盘现算，恢复时刻恒为"午夜后 10 分钟"；凌晨晚关门改为 close+10。"""
+    """偏移量按设备当前表盘实时计算，恢复时刻恒为"午夜后 10 分钟"；凌晨晚关门改为 close+10。"""
 
     def local(hh: int, mm: int) -> datetime:
         return datetime(2026, 11, 20, hh, mm)
 
-    open_minute = 10 * 60 + 55  # 上报的 open 10:55
+    open_minute = 10 * 60 + 55  # 上报的 open 为 10:55。
 
     assert power._resume_offset_s(local(23, 49), 23 * 60 + 58, open_minute) == 21 * 60
     assert power._resume_offset_s(local(23, 55), 23 * 60 + 58, open_minute) == 15 * 60
@@ -243,7 +243,7 @@ def test_trigger_applies_hold_with_night_covering_arm_then_step(fresh_db: str, m
     assert sent[0][1] == {"off_at": "23:58", "on_at": "10:55", "off_day_offset": 1}
     assert sent[1][1] == {"datetime": "2026-11-21 00:10:00", "rearm": False}
 
-    # 施加时刻落库为恢复判定轴：恢复时刻 = 施加时刻 + 偏移；
+    # 施加时刻写入数据库作为恢复判定基准：恢复时刻 = 施加时刻 + 偏移；
     # 布防截止入库为次日 auto_close_time（真实轴）
     with session_scope() as session:
         row = devices_store.get_hold(session, DEVICE)
@@ -441,7 +441,7 @@ def test_incident_timeline_replay(fresh_db: str, monkeypatch: pytest.MonkeyPatch
         power.request_hold(session, DEVICE)
 
     # 23:52:00 对账：一次整夜覆盖布防（断电目标 = 次日 23:58）+ 一次拨钟（到 00:10）
-    # 施加时刻（started_at）由 mark_hold_applied 的 utcnow 落库，冻结到对账这一刻
+    # 施加时刻（started_at）由 mark_hold_applied 的 utcnow 写入数据库，冻结至对账时刻。
     monkeypatch.setattr(devices_store, "utcnow", lambda: at("2026-11-20 23:52:00"))
     tick_at("2026-11-20 23:52:00")
     assert [action for action, _ in sent] == ["power.schedule", "clock.set"]
@@ -475,7 +475,7 @@ def test_incident_timeline_replay(fresh_db: str, monkeypatch: pytest.MonkeyPatch
 
 
 def test_intent_outside_the_window_pends_without_commands(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """触发窗前的意图 pending 到窗内再施加：close 还没到，拨钟只会无谓地跳过 App 的放人线。"""
+    """触发窗前的意图保持 pending，进入窗内后再施加：close 尚未到达，拨钟只会不必要地跳过 App 的放行时刻。"""
     sent: list[tuple[str, object]] = []
     _prepare(monkeypatch, "2026-11-20 23:30:00", sent)
     _seed_hold(fresh_db, "2026-11-20T15:30:00.000Z", offset_s=None, monkeypatch=monkeypatch)  # 23:30 手动点击
@@ -602,7 +602,7 @@ def test_correction_is_silent_during_hold(fresh_db: str, monkeypatch: pytest.Mon
 def test_armed_hold_offline_before_the_arming_deadline_is_flagged_once(
     fresh_db: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """布防在位、截止（次日 close）未到、设备掉线：留痕一次（限频门控日志与审计
+    """布防在位、截止（次日 close）未到、设备离线：记录一次（限频门控日志与审计
     同一路径）；掉线不触发任何补救（人不在就是断电，方向安全）。"""
     sent: list[tuple[str, object]] = []
     _prepare(monkeypatch, "2026-11-20 23:51:00", sent, skew_s=-660.0, online=False)
@@ -628,7 +628,7 @@ def test_armed_hold_offline_before_the_arming_deadline_is_flagged_once(
 def test_armed_hold_offline_after_the_arming_deadline_is_not_flagged(
     fresh_db: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """布防截止已过（到点断电）后的掉线是正常表现：不留痕。"""
+    """布防截止已过（到点断电）后的离线属于正常表现：不记录。"""
     sent: list[tuple[str, object]] = []
     _prepare(monkeypatch, "2026-11-21 00:30:00", sent, skew_s=0.0, online=False)
     _seed_hold(fresh_db, "2026-11-20T15:49:00.000Z", offset_s=660, monkeypatch=monkeypatch)
@@ -643,7 +643,7 @@ def test_armed_hold_offline_after_the_arming_deadline_is_not_flagged(
 
 
 def test_install_reboot_offline_is_not_flagged(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """OTA 自安装的重启掉线（installing 后宽限内）：预期表现，不留痕。"""
+    """OTA 自安装的重启离线（installing 后宽限期内）：预期表现，不记录。"""
     sent: list[tuple[str, object]] = []
     _prepare(monkeypatch, "2026-11-20 23:51:00", sent, skew_s=-660.0, online=False)
     _seed_hold(
@@ -856,7 +856,7 @@ def test_two_frames_during_one_reassign_dispatch_only_one_command(
 
 
 def test_hold_apply_defers_while_an_assign_is_in_flight(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """分配在途（含命令结束后的观察宽限）时不得施加 hold：跳钟会清掉刚分配的会话。"""
+    """分配命令执行中（含命令结束后的观察宽限期）不得施加 hold：跳钟会清除刚分配的会话。"""
     sent: list[tuple[str, object]] = []
     _prepare(monkeypatch, "2026-11-20 23:50:00", sent, skew_s=-660.0)
     _with_session("2026-11-20T15:40:00.000Z")
@@ -876,7 +876,7 @@ def test_hold_apply_defers_while_an_assign_is_in_flight(fresh_db: str, monkeypat
 def test_apply_hold_returns_before_any_command_when_an_assign_is_in_flight(
     fresh_db: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """直接验 `_apply_hold` 的静默检查：有在途分配时连一条命令都不发。"""
+    """直接验证 `_apply_hold` 的静默检查：存在执行中的分配时不下发任何命令。"""
     sent: list[tuple[str, object]] = []
     _prepare(monkeypatch, "2026-11-20 23:50:00", sent, skew_s=-660.0)
     _with_session("2026-11-20T15:40:00.000Z")
@@ -899,7 +899,7 @@ def test_apply_hold_returns_before_any_command_when_an_assign_is_in_flight(
 
 
 def test_apply_hold_defers_while_a_session_job_is_queued(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """执行器里还有会话命令排队时，hold 也不得先跳钟。"""
+    """执行器中仍有会话命令排队时，hold 同样不得先行跳钟。"""
     sent: list[tuple[str, object]] = []
     _prepare(monkeypatch, "2026-11-20 23:50:00", sent, skew_s=-660.0)
     _with_session("2026-11-20T15:40:00.000Z")
@@ -1166,10 +1166,10 @@ def test_resume_endpoint_is_idempotent_when_not_holding(
 def test_resume_endpoint_cancels_a_pending_intent_without_commands(
     client: TestClient, admin_headers: dict[str, str], fresh_db: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """设备关机时建立的意图没有拨钟：恢复只清状态、不发命令，离线也能取消。
+    """设备关机时创建的意图未拨钟：恢复仅清除状态、不下发命令，离线状态也可取消。
 
-    2026-11-24 00:01 现场：设备已关机，手动 hold 只落意图；旧实现仍去写墙钟，失败后
-    返回 resumed=false，界面把它说成「未在延长中」，看板却继续显示 hold。
+    2026-11-24 00:01 现场：设备已关机，手动 hold 仅写入意图；旧实现仍尝试写入墙钟，失败后
+    返回 resumed=false，界面显示「未在延长中」，而看板继续显示 hold。
     """
     _register_device_for_http()
     _seed_facts(fresh_db)
@@ -1199,7 +1199,7 @@ def test_resume_endpoint_defers_a_pending_intent_inside_the_apply_window(
     _register_device_for_http()
     _seed_facts(fresh_db)
     _seed_hold(fresh_db, "2026-11-20T15:49:00.000Z", offset_s=None, monkeypatch=monkeypatch)
-    device_clock.load(DEVICE, 0.0)  # 有偏差记录才具备施加条件；无记录时施加本就不会发命令
+    device_clock.load(DEVICE, 0.0)  # 存在偏差记录才具备施加条件；无记录时施加本就不会下发命令。
     monkeypatch.setattr(power, "_now_utc", lambda: datetime(2026, 11, 20, 15, 50, tzinfo=UTC))  # 23:50 local
     monkeypatch.setattr(power.manager, "is_online", lambda _d: True)
 
@@ -1220,7 +1220,7 @@ def test_resume_endpoint_defers_a_pending_intent_inside_the_apply_window(
 def test_resume_endpoint_clears_an_expired_intent_inside_the_next_window(
     client: TestClient, admin_headers: dict[str, str], fresh_db: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """过期意图即使落在下一天的触发窗内也不再施加，恢复直接清掉。"""
+    """过期意图即使落入次日触发窗也不再施加，恢复时直接清除。"""
     _register_device_for_http()
     _seed_facts(fresh_db)
     _seed_hold(fresh_db, "2026-11-20T15:49:00.000Z", offset_s=None, monkeypatch=monkeypatch)
@@ -1301,7 +1301,7 @@ def test_migration_outcome_check_covers_every_job_outcome(fresh_db: str) -> None
 
 
 def test_correction_skips_when_someone_is_occupying(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """校钟的跳变会清掉会话：有人在用就让位。"""
+    """校钟导致的时间跳变会清除会话：存在占用时让位。"""
     sent: list[tuple[str, object]] = []
     _prepare(monkeypatch, "2026-11-20 20:00:00", sent, skew_s=-120.0)
     _with_session("2026-11-20T14:40:00.000Z")
@@ -1340,12 +1340,12 @@ def test_correction_step_failure_warns_for_the_next_round(fresh_db: str, monkeyp
 
     _tick()
 
-    # 校正失败只留痕不落 job_runs（它不属于四个后台任务看板），下一轮重试
+    # 校正失败仅记录事件，不写入 job_runs（不属于四个后台任务看板），下一轮重试。
     assert True
 
 
 def test_trigger_without_the_first_pong_does_nothing(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """facts 已上报但首次 pong 未到：表盘算不出，触发窗无法判定——整轮不动手。"""
+    """facts 已上报但首次 pong 未到达：表盘无法计算，触发窗无法判定，本轮不执行操作。"""
     sent: list[tuple[str, object]] = []
     _prepare(monkeypatch, "2026-11-20 23:50:00", sent)
     device_clock.clear()
@@ -1358,7 +1358,7 @@ def test_trigger_without_the_first_pong_does_nothing(fresh_db: str, monkeypatch:
 
 
 def test_step_failure_after_arm_records_hold_failed(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """布防成功、拨钟失败：hold-failed 留痕，意图保留重试。"""
+    """布防成功、拨钟失败：记录 hold-failed，意图保留并重试。"""
     sent: list[tuple[str, object]] = []
     _prepare(monkeypatch, "2026-11-20 23:50:00", sent)
     _with_session("2026-11-20T15:40:00.000Z")
@@ -1377,13 +1377,13 @@ def test_step_failure_after_arm_records_hold_failed(fresh_db: str, monkeypatch: 
     hold = _get_hold(fresh_db)
     assert hold is not None
     assert hold["offset_s"] is None
-    # 布防已在位（拨钟失败）：截止必须落库，恢复才能拒绝「只清状态」的取消
+    # 布防已写入但拨钟失败：截止时刻必须写入数据库，恢复时才能拒绝「只清状态」的取消。
     assert hold["arming_deadline"] == datetime(2026, 11, 21, 15, 58, tzinfo=UTC)
     assert calls["n"] == 2
 
 
 def test_reassign_skips_a_student_removed_from_the_roster(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """名单刚被改：不在名单里的人不再分配（凭证也跟着名单走）。"""
+    """名单刚被改：不在名单中的人不再分配（凭证也跟着名单走）。"""
     _prepare(monkeypatch, "2026-11-20 23:51:00", skew_s=-660.0)
     _seed_applied_hold_with_assignment(fresh_db, "2026-11-20T15:49:00.000Z", monkeypatch)
     monkeypatch.setattr(config_store, "effective", lambda _s, _d: {**CONFIG, "hold_students": {}})
@@ -1568,7 +1568,7 @@ def test_trigger_outside_window_offline_does_not_hold_or_audit(fresh_db: str, mo
 
 
 def test_trigger_offline_keeps_pending_intent_until_close(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """触发窗内设备离线：意图照常落库并等回连；close 前未施加只作废一次、留审计行。"""
+    """触发窗内设备离线：意图仍正常写入数据库并等待重连；close 前未施加仅作废一次，记录审计事件。"""
     sent: list[tuple[str, object]] = []
     _prepare(monkeypatch, "2026-11-20 23:50:00", sent, online=False)
     _with_session("2026-11-20T15:40:00.000Z")
@@ -1595,7 +1595,7 @@ def test_trigger_offline_keeps_pending_intent_until_close(fresh_db: str, monkeyp
 
 
 def test_apply_and_resume_tolerate_a_missing_skew_record(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """意图未施加 + 偏差记录缺失：表盘算不出，施加暂缓（下轮重试）。"""
+    """意图未施加且偏差记录缺失：表盘无法计算，施加延后至下一轮重试。"""
     sent: list[tuple[str, object]] = []
     _prepare(monkeypatch, "2026-11-20 23:50:00", sent)
     _with_session("2026-11-20T15:40:00.000Z")
@@ -1608,7 +1608,7 @@ def test_apply_and_resume_tolerate_a_missing_skew_record(fresh_db: str, monkeypa
 
 
 def test_correction_gate_skipped_when_hold_active(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """校正的第一道闸就是 hold 本身：hold 中不进入后续任何校正判定。"""
+    """校正的首要条件为 hold 本身：hold 期间不进入后续任何校正判定。"""
     sent: list[tuple[str, object]] = []
     _prepare(monkeypatch, "2026-11-20 23:51:00", sent, skew_s=-660.0)
     _seed_applied_hold_with_assignment(fresh_db, "2026-11-20T15:49:00.000Z", monkeypatch)
@@ -1710,8 +1710,8 @@ def test_warn_once_throttles_repeated_failures(fresh_db: str, monkeypatch: pytes
 def test_warn_once_logs_the_first_failure_when_the_clock_started_recently(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """单调钟原点是机器启动：读数小于限频窗口时，首轮告警不能被当成「刚说过」
-    ——否则同路的审计行也一并被吞。"""
+    """单调钟原点是机器启动：读数小于限频窗口时，首轮告警不得被视为「已报告过」，
+    否则同路径的审计记录也会一并被忽略。"""
     events: list[str] = []
     monkeypatch.setattr(power.time_module, "monotonic", lambda: 30.0)
     monkeypatch.setattr(power, "log_event", lambda _l, event, _m, **_attrs: events.append(event))
@@ -1724,8 +1724,8 @@ def test_warn_once_logs_the_first_failure_when_the_clock_started_recently(
 def test_resume_endpoint_keeps_the_hold_without_facts(
     client: TestClient, admin_headers: dict[str, str], fresh_db: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """facts 缺失（上报被清）时无从换算表盘目标（时区缺失）：墙钟写回暂缓，
-    hold 保持，等事实恢复后重试。"""
+    """facts 缺失（上报被清除）时无法换算表盘目标（缺少时区）：墙钟写回延后，
+    hold 保持，待 facts 恢复后重试。"""
     _register_device_for_http()
     _seed_hold(fresh_db, "2026-11-20T15:49:00.000Z", offset_s=660, monkeypatch=monkeypatch)
     monkeypatch.setattr(power.manager, "is_online", lambda _d: True)
@@ -1740,7 +1740,7 @@ def test_resume_endpoint_keeps_the_hold_without_facts(
 def test_hold_and_resume_on_unknown_device_return_404(
     client: TestClient, admin_headers: dict[str, str], fresh_db: str
 ) -> None:
-    """device_scope 是 "*" 时守卫不挡未知设备：端点必须自己回答 404，不能 500。"""
+    """device_scope 为 "*" 时鉴权守卫不会拦截未知设备，接口自身必须返回 404 而非 500。"""
     resp = client.post("/api/v1/devices/ghost/hold", headers=admin_headers)
     assert resp.status_code == 404
 
@@ -1749,7 +1749,7 @@ def test_hold_and_resume_on_unknown_device_return_404(
 
 
 def test_offline_devices_never_get_commands(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """离线设备零通信：校正、施加、布防可见性三处都在本地把门，不发命令不落审计行。"""
+    """离线设备零通信：校正、施加与布防可见性三处均在本校校验，不下发命令，不写入审计记录。"""
     sent: list[tuple[str, object]] = []
     _prepare(monkeypatch, "2026-11-20 23:50:00", sent, skew_s=-120.0, online=False)
     _with_session("2026-11-20T15:40:00.000Z")

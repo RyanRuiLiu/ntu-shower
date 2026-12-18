@@ -42,7 +42,7 @@ def parse_rfc3339(text: object) -> datetime | None:
     入参声明为 object 而非 str：设备上报的时间字段是未验证的 JSON 值，类型错误必须
     在这一层被吸收，而不是抛到调用栈上。`fromisoformat` 自 3.11 起原生解析 `Z` 后缀
     （本仓库 requires-python >= 3.15），大写 `Z` 合法、小写按标准外形态拒绝——
-    RFC 3339 的注记虽允许 `T`/`Z` 小写，本系统两端都只产大写，严格认一种。
+    RFC 3339 的注记虽允许 `T`/`Z` 小写，本系统两端仅输出大写形式，并严格只接受大写形式。
     """
     if not isinstance(text, str) or not text:
         return None
@@ -55,8 +55,8 @@ def parse_rfc3339(text: object) -> datetime | None:
 def seconds_between(start: object, end: object) -> int:
     """两个 RFC 3339 时刻之间的整秒数；任一端无法解析时返回 0。
 
-    结果恒为非负：负值只出现在"设备钟被拨动"的数据里，而"时长为负"没有意义，
-    调用方也不该为它单独写分支——在这一层收口。
+    结果恒为非负：负值仅出现在"设备时钟被调整"的数据中，而"时长为负"无意义，
+    调用方也无需单独处理该情况，统一在这一层归一化。
     """
     first = parse_rfc3339(start)
     second = parse_rfc3339(end)
@@ -83,7 +83,7 @@ def to_local(value: object, offset_minutes: int) -> datetime | None:
 
     与 [shift_rfc3339] 的区别是**它不回到字符串**：电源计划要的是本地的日期、小时
     与分钟，再拼一次字符串、再解析一遍纯属绕路。返回的 `datetime` 带着固定偏移，所以
-    `.hour`、`.weekday()`、`.date()` 拿到的直接就是当地时间。
+    `.hour`、`.weekday()`、`.date()` 获取的即为当地时间。
 
     偏移用**固定分钟数**而不是 IANA 时区名：服务对象所在的时区不实行夏令时，用固定
     偏移就不必引入 tz 数据库，也不会在切换日算错一小时。偏移的方向是「本地 − UTC」

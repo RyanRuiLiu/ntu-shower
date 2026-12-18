@@ -301,7 +301,7 @@ class WaterHandlerTest {
     @Test
     fun `open and close transport failures carry their own log wording`() {
         // 传输异常的失败文案就是异常 message；方向措辞（授权/断水）在拒绝路径与
-        // 日志里。这里钉的是：两种方向都把异常原因与 reason code 如实带出，且
+        // 日志中。此处校验：两种方向均将异常原因与 reason code 如实输出，且
         // 目标板信息随失败一起回（target 不因失败丢失）。
         val failing = FakeBoard(failure = WaterBoardException(ReasonCodes.WATER_TIMEOUT, "板子超时"))
         val openOutcome = WaterHandler.execute(

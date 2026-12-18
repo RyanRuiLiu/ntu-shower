@@ -17,7 +17,7 @@
 
 管理面要求 `devices:write`；对单台设备的端点额外做对象级 device_scope 检查，
 下发命令的端点还要求设备已信任且在线（require_trusted_online_device）——把命令
-发给离线设备只会白等超时。
+发往离线设备只会产生无意义的等待超时。
 
 hold 存在时（含尚未施加的意图），`clock-set`、`restart-bath`、`reboot` 额外
 拒绝（409 hold-active）：这三条都会让 MCU 截止在真实时间里平移或让 App/
@@ -79,18 +79,20 @@ router = APIRouter(prefix="/api/v1", tags=["devices"], responses=problem_respons
 def enroll_device(
     req: schemas.DeviceEnrollRequest, request: Request, session: Session = Depends(get_db)
 ) -> schemas.DeviceEnrollResult:
-    """设备自注册：APK 构建期内置一枚全队共享的 claim 令牌，设备首次连接以此
-    换取自身专属的接入凭据（AWS IoT fleet provisioning by claim 同型）。
+    """设备自注册。
 
-    - 通道开关在服务端配置（`DEVICE_ENROLL_TOKEN`）：留空即 fail closed，一律 401；
-    - 注册仅证明「来自本系统的客户端」，**不等于信任**——信任位仍由管理员在
-      设备档案上设置（ADR-0007 模型不变），未信任设备的注册响应仍为
-      `trusted=false`，业务帧仍被网关拒绝；
-    - 每次注册先吊销该设备旧凭据再签发新凭据：重装 APK、凭据丢失均可自助恢复，
-      轮换语义与 `--token-output` 签发的一致；
-    - 已在册设备的档案字段照常刷新，trusted 位保持不变。
+    APK 构建期内置全队共享的 claim 令牌，设备首次连接时以此换取自身专属接入凭据
+    （与 AWS IoT fleet provisioning by claim 同型）。
 
-    凭据明文只出现在本次响应；服务端以哈希后常量时间比较，不暴露时序。
+        - 通道开关在服务端配置（`DEVICE_ENROLL_TOKEN`）：留空即严格拒绝（fail closed），一律 401；
+        - 注册仅证明「来自本系统的客户端」，**不等于信任**——信任位仍由管理员在
+          设备档案上设置（ADR-0007 模型不变），未信任设备的注册响应仍为
+          `trusted=false`，业务帧仍被网关拒绝；
+        - 每次注册先吊销该设备旧凭据再签发新凭据：重装 APK、凭据丢失均可自助恢复，
+          轮换语义与 `--token-output` 签发的一致；
+        - 已在册设备的档案字段照常刷新，trusted 位保持不变。
+
+        凭据明文只出现在本次响应；服务端以哈希后常量时间比较，不暴露时序。
     """
     claim = extract_bearer(request.headers.get("authorization"))
     configured = settings.device_enroll_token
@@ -121,7 +123,7 @@ def enroll_device(
 
 #: 设备管理面分两个 router：对设备集合的（runtime、order）只要求权限；对单台设备的
 #: 全部端点额外做对象级 device_scope 检查（OWASP IDOR）——路由级依赖取路径参数，
-#: 所以按"路径里有没有 {device_id}"划分。
+#: 因此按"路径是否包含 {device_id}"划分。
 admin_router = APIRouter(
     prefix="/api/v1/devices",
     dependencies=[Security(caller, scopes=["devices:write"])],
@@ -185,7 +187,7 @@ def _ui_timeout_s() -> float:
     """界面操作的等待上限。
 
     每个 `ui.*` 命令都要等设备完成一次节点遍历或一次手势注入，耗时随界面复杂度
-    变化。曾是配置键（运维从未改过，2026-11-17 精简收编为常量）。
+    变化。曾为配置项，运维未调整，2026-11-17 精简为常量。
     """
     return float(DEVICE_ACTION_TIMEOUT_S)
 
@@ -336,7 +338,7 @@ async def patch_device(device_id: str, req: DevicePatchRequest) -> DeviceRecord:
 
 @device_router.post("/{device_id}/exec", summary="远程执行 shell 命令")
 async def exec_command(device_id: str, req: DeviceExecRequest) -> CommandOutcome:
-    """远程调试：在设备上以 root 执行 shell 命令并取回输出（审计留痕）。"""
+    """远程调试：在设备上以 root 执行 shell 命令并返回输出，操作写入审计记录。"""
     return await device_action(device_id, actions.DEVICE_EXEC, {"command": req.command}, DEVICE_ACTION_TIMEOUT_S)
 
 

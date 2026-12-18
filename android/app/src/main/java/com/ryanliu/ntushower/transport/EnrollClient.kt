@@ -28,7 +28,7 @@ import java.io.IOException
  * 先注册再连接。每次注册服务端都会吊销旧凭据再签发新的（轮换语义），重装 APK、
  * 凭据丢失都能自助恢复。
  *
- * OkHttp 异步回调跑在自己的线程上，回调统一 `handler.post` 回主线程——与
+ * OkHttp 异步回调运行在独立线程，回调统一通过 `handler.post` 切回主线程——与
  * [GatewayClient] 的线程模型一致。
  */
 class EnrollClient(context: Context, private val callback: Callback) {

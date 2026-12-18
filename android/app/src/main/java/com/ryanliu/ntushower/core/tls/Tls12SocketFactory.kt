@@ -6,13 +6,12 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
 /**
- * 把每个新建套接字的协议集钉到 TLSv1.2。
+ * 将每个新建套接字的协议集固定限制为 TLSv1.2。
  *
- * 设备 ROM 冻结在 Android 4.4，其默认启用的协议集含 TLS 1.0/1.1——这些版本现代
- * 服务端直接拒绝。OkHttp 经 [javax.net.ssl.SSLSocketFactory] 建连接时不会替我们
- * 收窄协议集，所以在工厂这一层统一钉（代理隧道也走同一组 createSocket 重载，无一
- * 漏网）。密码套件的选择交给 [SecureTls] 的 SSLContext 与 OkHttp 的 ConnectionSpec，
- * 这里只管协议版本一件事。
+ * 设备 ROM 固定为 Android 4.4，其默认启用的协议集包含 TLS 1.0/1.1，现代
+ * 服务端会直接拒绝这些版本。OkHttp 通过 [javax.net.ssl.SSLSocketFactory] 建立连接时不会
+ * 收窄协议集，因此在工厂层统一限制（代理隧道同样经过该组 createSocket 重载，无遗漏）。
+ * 密码套件选择交由 [SecureTls] 的 SSLContext 与 OkHttp 的 ConnectionSpec，此处仅负责协议版本。
  */
 class Tls12SocketFactory(private val delegate: SSLSocketFactory) : SSLSocketFactory() {
 

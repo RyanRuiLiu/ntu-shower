@@ -10,7 +10,7 @@ import pytest
 
 from app.core import device_clock
 
-#: 跳变阈值。与配置默认值同量级；测试直接传参，不走配置表。
+#: 跳变阈值。与配置默认值同量级；测试直接传参，不经过配置表。
 THRESHOLD = 60.0
 
 
@@ -29,7 +29,7 @@ def test_first_observation_is_taken_as_is() -> None:
 
 
 def test_slow_drift_is_smoothed_toward_the_observation() -> None:
-    """小变化取 EMA：挪一部分，不一次跳过去。
+    """小变化采用 EMA：按比例调整，不一次跳变。
 
     设备钟的漂移是 8.5 秒/天，相邻两次观测之间的差只有毫秒级——那点抖动来自网络往返，
     不该原样吃进偏差里。

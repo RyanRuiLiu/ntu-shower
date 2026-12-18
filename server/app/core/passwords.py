@@ -18,7 +18,7 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password_hash: str, password: str) -> bool:
-    """校验口令。哈希串损坏或算法不认识时按失败处理，不抛给调用方。"""
+    """校验口令。哈希串损坏或算法无法识别时按失败处理，不向调用方抛出异常。"""
     try:
         return _HASHER.verify(password_hash, password)
     except VerifyMismatchError, VerificationError, InvalidHashError:

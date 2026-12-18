@@ -40,9 +40,9 @@ package com.ryanliu.ntushower.features.water
  * 可能有多帧。这里只做**帧边界与解析**，按 packid 选自己那一帧由
  * [WaterBoardClient] 负责——不要在解析器里假设"一次 read 就是一帧"。
  *
- * 门序：`F4 B3` 的每条记录按板内门号 1..N 排列；`DoorStatus.boardDoor` 就是
- * 这个 1-based 门号。N 是**板子自报**，可能是错的（2F/5F/6F 自报 24，现场实际 7 个
- * 喷头）；逻辑门号只按浴室服务器下发的 waterList 前 `nozzlenumber` 条换算，
+ * 喷头序：`F4 B3` 的每条记录按板内喷头编号 1..N 排列；`DoorStatus.boardDoor` 即
+ * 该 1-based 喷头编号。N 为**板卡自报值**，可能不准确（2F、5F、6F 自报 24，现场实际各 7 个
+ * 喷头）；逻辑喷头编号仅按浴室服务器下发的 waterList 前 `nozzlenumber` 条换算，
  * 即 `waterList.startnumber + boardDoor - 1`，由 [WaterTargetResolver] 负责。
  */
 object WaterFrame {
@@ -77,9 +77,9 @@ object WaterFrame {
      * - `0x07` = 三者都有；`0x03` = 授权+按钮（尚未出水）；`0x00` = 关闭。
      *
      * 远程 `F4 B2 AA` 只置 `0x01`，不置 `0x02/0x04`；远程 `F4 B2 00` 清
-     * `0x01/0x04`，不清 `0x02`。`bathSeconds` 对应 `bathTime`，授权位存在时就会走
-     * （授权计时）；`allOpenSeconds` 对应 `allOpenTime`，出水位存在时才走（淋浴时长）。
-     * 两者均按 `high*255+low` 解析。
+     * `0x01/0x04`，不清除 `0x02`。`bathSeconds` 对应 `bathTime`，授权位存在时触发
+     * （授权计时）；`allOpenSeconds` 对应 `allOpenTime`，出水位存在时触发（淋浴时长）。
+     * 二者均按 `high*255+low` 解析。
      */
     data class DoorStatus(val boardDoor: Int, val status: Int, val bathSeconds: Int, val allOpenSeconds: Int)
 
@@ -132,8 +132,8 @@ object WaterFrame {
     fun build(pos: Int, payload: ByteArray, packId: Int): ByteArray {
         require(payload.isNotEmpty()) { "payload 不能为空" }
         require(payload.size <= 255) { "payload 超过 1 字节长度上限" }
-        // 限在 1..254：原 App 的低字节是 `& 0xFF`，回包按 16 位还原；只用单字节
-        // 序号时高字节为 0，构建与过滤就是同一个值，不碰 255/256 的边界。
+        // 限制在 1..254：原 App 的低字节为 `& 0xFF`，响应按 16 位还原；仅使用单字节
+        // 序号时高字节为 0，构建与过滤使用同一值，不涉及 255/256 边界。
         require(packId in 1..254) { "packid 超出本实现的单字节序号范围" }
 
         val body = ByteArray(HEADER_LEN + payload.size + PACK_ID_LEN)
@@ -185,7 +185,7 @@ object WaterFrame {
      * 以反转流里的 `A5 02`（`end` 指向其中的 `02`）为帧尾，截出并解析一帧。
      *
      * 反转帧里：长度低字节在 `end-5`，高字节在 `end-4`（对应正常帧的
-     * `normal[5]` / `normal[4]`）。原 App 的高字节写死 0，这里仍按源码的
+     * `normal[5]` / `normal[4]`）。原 App 将高字节固定写为 0，此处仍按源码的
      * `high * 255 + low` 合成，避免把将来的长帧截错。
      */
     private fun frameEndingAt(stream: ByteArray, end: Int): Response? {
@@ -226,7 +226,7 @@ object WaterFrame {
         val packId = ((normal[HEADER_LEN + length + 2].toInt() and 0xFF) shl 8) or
             (normal[HEADER_LEN + length + 3].toInt() and 0xFF)
 
-        // F4 B3：data[1] 固定 0x10，data[2] 门数，data[3] 每条 5 字节。
+        // F4 B3：data[1] 固定 0x10，data[2] 喷头数，data[3] 每条 5 字节。
         if (data.size >= 4 && (data[1].toInt() and 0xFF) == STATUS_MARKER) {
             val n = data[2].toInt() and 0xFF
             val recordLen = data[3].toInt() and 0xFF
@@ -242,7 +242,7 @@ object WaterFrame {
             return Response(packId, pos, Kind.STATUS, data, normal, doors = doors)
         }
 
-        // F4 B1：data[1] = 0xB1，data[2] 门数，data[3] 最长洗浴分钟数。
+        // F4 B1：data[1] = 0xB1，data[2] 喷头数，data[3] 最长洗浴分钟数。
         if (data.size >= 4 && (data[1].toInt() and 0xFF) == CMD_CONFIG) {
             return Response(
                 packId = packId,

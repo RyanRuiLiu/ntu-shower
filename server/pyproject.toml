@@ -114,7 +114,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 # 单条用例的超时上限。正常用例在 1 秒内（最慢的是端口退避重试，1.25 秒），
 # 超过 5 秒就说明它在等待一个永不到来的事件——例如权限被拒后，"等设备回帧"
-# 的用例永远等不到。这道闸要卡得紧：宽到 30 秒等于没卡，一次挂起就是白等半分钟。
+# 的用例永远等不到。该限制必须严格：放宽至 30 秒等同于无约束，单次挂起将导致无效等待半分钟。
 timeout = 5
 timeout_method = "thread"
 # 全量 1062 条串行约 65 秒；本机（32 核）实测：6 进程 14.5s / 12 进程 12.9s /
@@ -145,7 +145,7 @@ exclude_lines = [
 # 架构边界：import-linter 官方契约（forbidden / independence）
 # https://import-linter.readthedocs.io/en/stable/contract_types.html
 #
-# 结构（Spring Modulith 的模块化单体模型，白名单边写死在这里）：
+# 结构（Spring Modulith 的模块化单体模型，白名单边界固定在此处）：
 # - 组合根 main 在顶，唯一 import 全部模块；gateway 是传输适配器，auth 在 modules 内；
 # - 共享模块：config（配置中心）、device（设备命令平面）——任何域可引用；
 # - 业务模块彼此零引用（independence），声明边逐条列在 forbidden 里：

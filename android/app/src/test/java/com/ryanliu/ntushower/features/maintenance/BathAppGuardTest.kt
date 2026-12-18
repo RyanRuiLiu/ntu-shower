@@ -91,7 +91,7 @@ class BathAppGuardTest {
      * 退到桌面以外的包：既不拉起、也不记账。
      *
      * 那是现场人员走调试通道（设备断网时远程失效、又插不了线，这条通道是刻意留的）。
-     * **记账会让走通道的人把阈值打满**：连着走几次之后，真需要拉起时反而落进冷却。
+     * **计数会使经过该通道的流程耗尽阈值**：连续执行数次后，真正需要启动时将进入冷却状态。
      */
     @Test
     fun `exit to a non-desktop package is neither relaunched nor counted`() {

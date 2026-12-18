@@ -13,7 +13,7 @@ import com.ryanliu.ntushower.transport.ReasonCodes
  *
  * 点击节点返回 false 时重新读一次页面/节点再点一次。结算刚结束、页面换页或节点被
  * 重建时，`performAction(ACTION_CLICK)` 会返回 false；这时节点还在，只是这一份不是
- * 可点击的那一份。只重试一次，避免把真正的界面异常拖成循环。
+ * 可点击的节点。仅重试一次，避免将真实界面异常放大为循环重试。
  */
 class AssignAction(override val certNo: String, override val password: String, private val doorNo: Int) :
     AutomationFlow.Action {
@@ -24,8 +24,8 @@ class AssignAction(override val certNo: String, override val password: String, p
         var door = BathAppNavigator.findDoor(a11y, doorNo)
             ?: return FlowError(ReasonCodes.DOOR_NOT_FOUND, "喷头 $doorNo 不存在")
         trace?.mark("find-door")
-        // 标记取在点击**之前**：点完才取的话，这一下引起的变化会落在标记之外，
-        // 于是又退回"等满固定间隔"——那正是这套标记要消掉的白等
+        // 标记取在点击**之前**：点击后再取，本次操作引起的变化会落在标记之外，
+        // 于是又退回"等待完整固定间隔"——该标记机制正是为了消除这种无效等待
         val mark = A11yRuntime.pageChangeMark()
         var awaitMark = mark
         var clicked = a11y.performClick(door)

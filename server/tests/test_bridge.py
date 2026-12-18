@@ -1,4 +1,4 @@
-"""ADB 桥：open/close/status、nonce 一次性消费、设备 WS 拒绝、审计留痕与缓冲边界。"""
+"""ADB 桥：open/close/status、nonce 一次性消费、设备 WS 拒绝、审计记录与缓冲边界。"""
 
 import asyncio
 import socket
@@ -84,7 +84,7 @@ def test_bridge_lifecycle_with_nonce_and_tcp_roundtrip(
     admin_headers: dict[str, str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """完整生命周期：开桥、nonce 配对、双向字节透传、回收、审计留痕。"""
+    """完整生命周期：开桥、nonce 配对、双向字节透传、回收与审计记录。"""
     fake = _register_online(monkeypatch)
 
     body = client.post(f"/api/v1/devices/{DEVICE_ID}/bridge/open", headers=admin_headers).json()

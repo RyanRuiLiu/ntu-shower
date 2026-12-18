@@ -26,14 +26,14 @@ import java.io.File
  * **不经调度队列、即时执行**——重启本程序与重启整机会停掉本进程，排队没有意义；
  * 执行类是同步取回输出的短操作。
  *
- * 过期判定与调度器通道同一语义：服务端给的是相对预算（从收到算起），换算成本机
- * 单调钟上的截止点后，在**真正开始执行前**判——维护动作有真实副作用（clock.set
- * 拨钟、freelist.write 覆写文件、power.schedule 重布 MCU），服务端已经不再等结果的
+ * 过期判定与调度器通道语义一致：服务端提供相对预算（从接收时起算），换算为本机
+ * 单调时钟上的截止时间后，在**开始执行前**判断——维护动作具有实际副作用（clock.set
+ * 拨钟、freelist.write 覆盖文件、power.schedule 重新布防 MCU），服务端已经不再等待结果的
  * 命令不执行。终结名动作（重启本程序/整机）同判：执行器是独立的、命令本身毫秒级，
- * 会过期只剩网络延迟一种来源，而那种延迟下"机器重启"仍是调用方要的结果与否，
+ * 过期时仅剩网络延迟一种来源，而在该延迟下"机器重启"是否仍为调用方期望的结果，
  * 以统一语义为准——过期即拒，调用方重发。
  *
- * 重启本程序、重启整机**先回报再动作**：它们会杀死本进程，若不先回报，命令方只能等超时。
+ * 重启本程序、重启整机**先回报再动作**：它们会终止本进程，若不先回报，命令方只能等待超时。
  */
 // TooManyFunctions：维护动作按动作名一对一分派；合并会把每条动作各自的收尾保证藏进
 // 一个长 when，反而更难核对。
@@ -52,7 +52,7 @@ object DeviceMaintenance {
         "ota" to AppConfig.OTA_INSTALL_LOG_NAME,
     )
 
-    /** 本模块负责的 action。调用方据此判断是否要把它挪到工作线程。 */
+    /** 本模块处理的 action；调用方据此判断是否需要调度至工作线程。 */
     private val HANDLED = setOf(
         SupportedActions.APP_RESTART,
         SupportedActions.DEVICE_EXEC,
@@ -102,8 +102,8 @@ object DeviceMaintenance {
      * 对自动化命令有同样的保证。
      *
      * `reported` 这个标记是必要的：`app.restart` 与 `device.reboot` 必须**先回报
-     * 再执行**（那两个操作会杀掉本进程），所以它们的收尾动作跑在结果已发出之后。
-     * 那之后崩了不影响服务端——它已经拿到答复了，不该再收到第二条。
+     * 再执行**（上述两个操作会终止本进程），因此其收尾动作在结果发出之后执行。
+     * 此后进程终止不影响服务端——服务端已收到答复，不应再收到第二条。
      */
     fun handle(
         action: String,
@@ -197,11 +197,11 @@ object DeviceMaintenance {
      * 重启 agent 进程。
      *
      * 脱手执行：本进程随后会被强制停止，这条命令必须挂在一个不随它一起消失的
-     * 进程上——常驻 shell 是本进程的子进程，会一起死。
+     * 同一进程——常驻 shell 是本进程的子进程，会一并终止。
      *
      * 这里保留 `am force-stop`：它会把应用打进 stopped 状态，导致 AlarmManager 与
-     * 广播接收者失效，因此**后面必须紧跟 `am startservice`** 把它拉出 stopped——
-     * 少了这一步，重启后的进程不会有看门狗闹钟，等于自断恢复链路。
+     * 广播接收者失效，因此**其后必须紧跟 `am startservice`** 以将其移出 stopped 状态；
+     * 缺少该步骤时，重启后的进程不会注册看门狗闹钟，等同于中断恢复链路。
      */
     private fun restartAgent() {
         val appId = BuildConfig.APPLICATION_ID
@@ -214,15 +214,15 @@ object DeviceMaintenance {
      * 执行一条 root shell 命令，输出放在 `data.output`。
      *
      * 走 `command` 独占通道：命令内容由调用方给、**不可预期**，与界面操作共用控制通道
-     * 会让一条慢命令把界面注入一起堵住。
+     * 会导致单条慢命令阻塞界面注入。
      */
     private fun execShell(params: JSONObject, commandId: String): CommandOutcome {
         val result = RootShell.command.exec(params.optString("command", ""), EXEC_TIMEOUT_MS)
 
         // 三种去向分开，别都归到 failed：
         // - timedOut：超过时限，**不知道成没成**，客户端据此可以决定是否重试
-        // - exitCode 非 0：跑完了、失败了，重试大概还是失败
-        // - exitCode 为 0：跑完了、成了
+        // - exitCode 非 0：执行完成但失败，重试通常仍会失败
+        // - exitCode 为 0：执行完成且成功
         val status = when {
             result.timedOut -> OutcomeStatus.TIMEOUT
             result.exitCode == 0 -> OutcomeStatus.OK
@@ -249,7 +249,7 @@ object DeviceMaintenance {
     /**
      * 读取日志尾部：与 `device.exec` 分开，只读固定文件、固定行数与字节上限。
      *
-     * `present=false` 是正常结果（crash.log 只在真正崩溃后才产生），不是失败；管理台
+     * `present=false` 属于正常结果（crash.log 仅在实际崩溃后产生），并非失败；管理台
      * 据此能区分“设备上没有这份日志”与“上送链路没工作”。
      */
     private fun logTailOutcome(params: JSONObject, commandId: String): CommandOutcome {
@@ -371,7 +371,7 @@ object DeviceMaintenance {
     }
 
     /**
-     * 写免费名单：整份替换。
+     * 写入免费名单：完整替换。
      *
      * **原地截断重写，不落临时文件再改名**：那个目录（`readfile`）是浴室 App 读的，
      * 多出来的文件会被它一并读到。代价是它恰好在写入那一瞬读时会读到空文件——而空
@@ -391,7 +391,7 @@ object DeviceMaintenance {
         }
         return try {
             File(AppConfig.BATH_FREELIST_PATH).writeText(params.optString("content"))
-            // 名单只在浴室 App 启动时被读一次，所以记一笔"下次拉起走完整通路"。
+            // 名单仅在浴室 App 启动时读取一次，因此记录"下次启动执行完整启动通路"。
             // 不在这里接着拉起：那会把正在操作的学生切走——服务端的约定正是"名单在下次
             // 启动时生效，不急在那几十秒"（见 A11yRuntime.bathFullLaunchPending）。
             A11yRuntime.bathFullLaunchPending = true

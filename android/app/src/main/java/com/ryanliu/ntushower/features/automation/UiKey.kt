@@ -9,7 +9,7 @@ package com.ryanliu.ntushower.features.automation
  *
  * **[RECENTS] 在本 ROM 上实测无效**：`input keyevent 187` 返回成功但界面不变。保留它是因为
  * "有哪些按键"是跨端契约的一部分（服务端的 `DeviceUiKeyRequest` 与网页端都按这套取值），
- * 移除要三处一起改，而它作为选项本身无害。真要 recent 界面得另找通路。
+ * 移除需三处同步修改，而该选项本身无害。若需 recent 界面，应另行设计通路。
  *
  * 方向键组（[DPAD_UP] 等）与 [ENTER]、[DEL] 服务于焦点导航：▲▼◀▶ 在控件间移动焦点
  * 光标、[DPAD_CENTER] 按下焦点控件——对照旧项目 viewer 按钮栏的同名按键（同样走

@@ -88,7 +88,7 @@ android {
         disable += "SdCardPath"
         // ANDROID_ID 即设备身份：设计决策（docs/adr/0019-auth-standardization.md），多设备注册表的唯一键
         disable += "HardwareIds"
-        // okhttp 钉在 3.12.13：4.x 起要求 API 21，设备冻结 4.4（见 docs/architecture.md）
+        // okhttp 固定于 3.12.13：4.x 起要求 API 21，设备冻结于 4.4（见 docs/architecture.md）
         disable += "NewerVersionAvailable"
     }
 
@@ -191,7 +191,7 @@ val frameworkBoundClasses = listOf(
     "**/features/automation/FlowError*",
     "**/transport/Envelope*",
     // 耗时记录：写 /sdcard 并打 Log，依赖真机环境（崩溃日志那套同类）。它的分段计算
-    // 由 AutomationTraceTest 覆盖，守的是"记录器自己绝不能把流程搞挂"
+    // 由 AutomationTraceTest 覆盖，校验"记录器自身不得导致流程异常"。
     "**/features/automation/AutomationTrace*",
 )
 
@@ -215,7 +215,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:3.12.13")
     // 系统 TLS 栈（API 19）没有 AEAD；Conscrypt 自带 BoringSSL，提供 TLS1.2 GCM/CHACHA20。
     implementation("org.conscrypt:conscrypt-android:2.5.3")
-    // 格式规则集（ktlint 规则镜像）：import 顺序/空白等格式强制，与服务端 ruff format 对位
+    // 格式规则集（ktlint 规则镜像）：强制 import 顺序与空白格式，与服务端 ruff format 对应
     detektPlugins("dev.detekt:detekt-rules-ktlint-wrapper:2.0.0-alpha.8")
     testImplementation("junit:junit:4.13.2")
     // 包结构的分层约束由架构测试执行（Konsist 官方库，仅测试期使用）。

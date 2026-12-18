@@ -18,7 +18,7 @@ import javax.xml.parsers.DocumentBuilderFactory
  *
  * - `waterip` / `waterport`：板子 TCP 地址；
  * - `startnumber` / `nozzlenumber`：该板负责的逻辑喷头区间
- *   `[start, start+count-1]`，板内门号 = `逻辑门号 - start + 1`；
+ *   `[start, start+count-1]`，板内喷头编号 = `逻辑喷头编号 - start + 1`；
  * - `watercode` / `watername`：板子编码与名称（只用于展示/日志）。
  *
  * 设备级协议 POS 取同一文件的 `BathControlPosno`（六台实测都是 1）。
@@ -28,9 +28,9 @@ import javax.xml.parsers.DocumentBuilderFactory
  * - `BathControlIP`（192.168.16.222）：旧默认值，不是 waterList；
  * - `DoorCount`（48）：旧默认值；
  * - `t_doorlist.waterCtrl*`：App 派生列，2F 是零，不能当主数据源；
- * - `F4 B1` 的 doorNum：板子本地配置（6F 是 24），不是本机使用的门数。
+ * - `F4 B1` 的 doorNum：板卡本地配置（6F 为 24），不是本机使用的喷头数。
  *
- * 读文件失败/格式坏/门号不在任何区间都会返回空/None，调用方报
+ * 读文件失败、格式无效或喷头编号不在任何区间时均返回空或 None，调用方报
  * `water.target_not_found`；不回落旧默认值、不猜板子。
  */
 object WaterTargetResolver {

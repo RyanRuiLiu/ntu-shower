@@ -60,15 +60,14 @@ watch(
 )
 
 /**
- * 设备上下文的两条从属数据随选择变化：喷头现态（公开）与当前设备的运维档案（admin）。
- * 放在 App 层而不是各页面里：顶栏切设备在任何页面都可用，页面内的 watcher 会漏掉
- * 「在别的页面切完再回来」的路径。
+ * 挂载于 App 层而非各页面，因为顶栏可在任意页面切换设备；页面内 watcher 会遗漏
+ * 在别的页面切换后再返回的路径。
  */
 watch(
   () => devices.deviceId,
   (deviceId) => {
     if (!deviceId) {
-      // 没有设备时门状态没有可查对象：结束加载态，让概览显示空态而不是永久转圈
+      // 没有设备时喷头状态没有可查对象：结束加载态，使概览显示空态而非永久加载。
       doors.setAll([])
       return
     }
@@ -93,7 +92,7 @@ onMounted(async () => {
   try {
     await devices.refresh()
   } catch (error) {
-    // 设备清单是门状态的取数前提：清单失败时让概览显示可重试的错误，而不是停在加载中
+    // 设备清单是喷头状态的取数前提：清单失败时使概览显示可重试错误，而非停留在加载中。
     doors.fail(problemText(error))
   }
   useStreamStore().start()
