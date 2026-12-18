@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# 基镜像按 digest 钉版（tag 供人读，digest 承诺内容不可变）；升版 = 换 digest，走正常评审
+# 基础镜像以 digest 固定，保留可读 tag；digest 保证内容不可变。由 Dependabot 创建 PR 更新，所需检查通过后合并
 FROM python:3.15.3-slim-bookworm@sha256:703fe652e2a2e47adbeaad9e7513221004a80f013c7c2e01a5ddccf2854c43cc AS builder
 
 RUN --mount=type=cache,target=/root/.cache/pip \
@@ -13,7 +13,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # 网页端是构建产物：Vue3+Vite 的 dist 由镜像构建期生成（npm run build 含 vue-tsc
 # 类型门禁）。源码随 server/ 进入构建上下文与运行镜像；node_modules 与本地 dist
-# 由 .dockerignore 排除，构建只在容器内 npm ci。node 基镜像同样按 digest 钉版。
+# 由 .dockerignore 排除，构建只在容器内 npm ci。Node 基础镜像同样以 digest 固定。
 FROM node:26.15.0-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS web-builder
 
 WORKDIR /build

@@ -19,7 +19,7 @@
 1. **计划由设备自报，服务端不定任何时刻**。设备读浴室 App 参数文件（V8
    autoCloseTime/autoOpenTime）经 `device.status` 帧上报，存入设备影子行。配置键
    `power_off_at` / `power_on_at` / `server_zone_offset_minutes` 删除——全部自适应，
-   平台改计划无需任何服务端改动。缺报按"计划未知"处理：不动手、告警，不发明默认值。
+   平台修改计划无需任何服务端改动。缺少上报按"计划未知"处理：不执行操作、触发告警，不发明默认值。
 2. **延长 = hold（恒温器行业语义）**：一次性、按夜定界、自动恢复。影子行
    `hold_started_at / hold_source / hold_offset_s / hold_assignments` 表达；manual
    （设备页按钮）与 automated（名单占用）两种来源共用同一状态机与恢复路径。

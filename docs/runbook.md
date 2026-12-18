@@ -63,7 +63,7 @@ ssh root@ryanliu.cn 'journalctl CONTAINER_NAME=ntu-shower-ntu-shower-1 --since "
 1. 更新版本号：`server/app/core/version.py`、`server/pyproject.toml`、`android/app/build.gradle.kts`
    三处一致（由 `tests/test_version_consistency.py` 强制）。
 2. 更新 `CHANGELOG.md`；破坏性变更单列并给出升级步骤。
-3. 跑全量质量门 `sh scripts/check.sh`；设备端另跑
+3. 执行全量质量检查 `sh scripts/check.sh`；设备端另行执行
    `./gradlew detekt :app:lintDebug :app:testDebugUnitTest :app:jacocoUnitTestCoverageVerification`。
 4. 构建发布物并校验校验和与签名。
 5. 按「部署」执行部署与部署后验证。
@@ -100,7 +100,7 @@ ssh root@ryanliu.cn 'journalctl CONTAINER_NAME=ntu-shower-ntu-shower-1 -n 20 --n
 
 ## 数据库迁移
 
-迁移由编排内置：compose 里的 `migrate` 服务在业务容器启动**之前**跑
+迁移由编排内置：compose 中的 `migrate` 服务在业务容器启动**之前**执行
 `alembic upgrade head`（`depends_on: service_completed_successfully`——迁移失败业务容器
 不会拉起，日志在 `ntu-shower-migrate-1` 容器里单独可查）。日常部署不需要任何手动迁移
 步骤；库已是 head 时 migrate 为 no-op（Exited 0）。
@@ -140,7 +140,7 @@ alembic upgrade head && alembic check
 
 - 运行时由镜像锁定（`python:3.15.3-slim-bookworm`），CI 测的就是同一份依赖集；"本地通过不代表生产通过"
   的旧预检教训由镜像同一性天然解决（历史教训：3.10 时代 `typing.TypedDict` 被
-  pydantic 拒绝，本地全绿线上即崩——那正是当年的 `deploy.sh` 预检存在的理由）。
+  pydantic 拒绝，本地检查全部通过但线上失败——这正是此前 `deploy.sh` 预检存在的原因）。
 - 打包与依赖安装不再存在：依赖变更走 pyproject.toml + uv.lock → CI 镜像 → 发布。
 - 配置的唯一事实来源是仓库的 `compose.yaml` 与 `infra` 的加密配置；**不要在服务器上直接改**。
 - 数据库备份由 `infra` 的主机任务生成快照并上传 R2，应用容器不参与备份。
@@ -197,8 +197,8 @@ keystore 的可用性验证：从备份副本执行 `gradlew assembleRelease` �
 
 ### 恢复演练
 
-备份与恢复链路按季度演练；演练在本地副本或临时目录进行，不在生产机上跑。任一次失败都说明
-备份链路已坏，须在下一轮之前修好。
+备份与恢复链路按季度演练；演练在本地副本或临时目录进行，不在生产机执行。任一次失败均说明
+备份链路存在故障，须在下一轮之前修复。
 
 ## 故障处置
 
@@ -322,9 +322,9 @@ curl -X POST -H "Authorization: Bearer <ntushower_密钥>" \
 .\deploy\publish_apk.ps1 -Token <ntushower_密钥>
 ```
 
-脚本自己从 `android/app/build.gradle.kts` 读版本号、跑门禁、构建、上传（带 `-SkipBuild`
-可用已构建的 APK）。**版本号不手填**：手填等于把手里的值复制一次，而 OTA 覆盖安装要求新旧
-版本可比，填错的表现是设备不升级或反复升级，偏静默。版本号在哪几处、为什么合并不了，
+脚本从 `android/app/build.gradle.kts` 读取版本号，并执行质量检查、构建与上传（带 `-SkipBuild`
+可使用已构建的 APK）。**版本号不得手工填写**：手工填写等同于复制当前值，而 OTA 覆盖安装要求新旧
+版本可比，填写错误会表现为设备不升级或反复升级，且缺乏明显提示。版本号所在位置、无法合并的原因，
 见 `docs/adr/`「OTA 与版本」。
 
 响应里的 `notified_devices` 非空即表示在线设备已收到通知。设备会自行下载安装并重连，
@@ -338,7 +338,7 @@ curl -X POST -H "Authorization: Bearer <ntushower_密钥>" \
 
 处置顺序：**先下架止血**（`DELETE /api/v1/ota/releases/<version>`，设备停手回到当前
 版本），再查原因。服务端发布接口会解析 APK 内容版本并拒绝不一致的发布——那条
-路走通了说明发布本身没问题；设备端同一版本重试 3 次后也会停在
+链路验证通过说明发布本身正常；设备端同一版本重试 3 次后也会停在
 `ota.attempts-exhausted`（device.log，设备页可见），恢复方式是修正发布后重推。
 
 ### 其他

@@ -1,9 +1,9 @@
 name: docker
 
-# docker / build 是分支保护的 required check：PR 上必须每次都报告（GitHub 官方对
-# required check 的要求），不能做 paths 过滤——整个 workflow 被跳过时没有 check run，
-# 保护即无法满足。提速靠并发取消；main 上不取消——build→deploy 是生产链，
-# 中途取消会把部署掐在半路。
+# docker / build 是分支保护的 required check：PR 必须始终上报该检查（GitHub 官方对
+# required check 的要求），不得使用 paths 过滤；workflow 被跳过时不会产生 check run，
+# 分支保护无法满足。并发取消仅用于缩短反馈时间；main 分支不得取消，build→deploy 为
+# 生产发布链路，中途取消会导致部署中断。
 concurrency:
   group: docker-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -14,9 +14,9 @@ on:
   pull_request:
   workflow_dispatch:
 
-# 顶层零权限：docker job 只申请 contents: read；deploy 用不到 GITHUB_TOKEN
-# （webhook 签名密钥走 secrets），其余 job 一律不领令牌——依赖 Actions 默认值的
-# 继承面是权限审计的盲区，显式声明为零。
+# 顶层权限为零：docker job 仅申请 contents: read；deploy 不使用 GITHUB_TOKEN
+# （webhook 签名密钥来自 secrets），其余 job 不申请令牌。依赖 Actions 默认权限会
+# 扩大权限继承范围，因此显式声明为零。
 permissions: {}
 
 jobs:
@@ -27,19 +27,19 @@ jobs:
     with:
       tags: |
         type=ref,event=branch
-    # registry/namespace 是部署侧私有值（同 compose.env 的 IMAGE）：经
-    # secrets 块传入（workflow_call 的 with: 不支持 secrets 上下文），公开文件里
-    # 只剩表达式，值由仓库 secrets 持有。共享仓对空值回退合法 local 名——fork PR
-    # 拿不到 secrets 也能完成 build-only 校验。
+    # registry/namespace 为部署侧私有配置（与 compose.env 的 IMAGE 对应）：通过
+    # secrets 块传入（workflow_call 的 with: 不支持 secrets 上下文），公开文件中
+    # 仅保留表达式，实际值由仓库 secrets 持有。共享工作流对空值使用合法的 local
+    # 名称，fork PR 无 secrets 时仍可完成 build-only 校验。
     secrets:
       ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
       ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
       ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
       ACR_NAMESPACE: ${{ secrets.ACR_NAMESPACE }}
 
-  # main 推送：镜像构建成功后按 SHA + digest 调平台部署钩子。钩子由 infra 的
-  # webhook 校验 HMAC 后执行 deploy.sh：检出该 SHA 的编排、按 digest 拉取、
-  # 健康检查、写发布记录，失败自动回退上一镜像。钩子名见 infra 的 hooks.json。
+  # main 推送：镜像构建成功后，按 SHA 与 digest 调用平台部署钩子。钩子由 infra 的
+  # webhook 校验 HMAC 后执行 deploy.sh：检出该 SHA 的编排、按 digest 拉取镜像、
+  # 执行健康检查并写入发布记录，失败时自动回退至上一镜像。钩子名见 infra 的 hooks.json。
   deploy:
     needs: docker
     if: github.ref_name == github.event.repository.default_branch && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')

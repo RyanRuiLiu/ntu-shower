@@ -11,12 +11,12 @@ AI 协作者的唯一入口。人类协作者从 [README.md](README.md) 开始�
 ## 开工
 
 1. 读本文件。
-2. 跑 `sh scripts/check.sh`，确认基线全绿再动手。
+2. 执行 `sh scripts/check.sh`，确认基线检查全部通过后再开始修改。
 3. 按任务查下方「文档索引」，不要通读全部文档。
 
 ## 规则分两类
 
-### 一、机器执行的（不靠自觉）
+### 一、机器执行的（不依赖人工自觉）
 
 | 约束 | 执行者 | 定义处 |
 |---|---|---|
@@ -28,7 +28,7 @@ AI 协作者的唯一入口。人类协作者从 [README.md](README.md) 开始�
 | 行为、契约、时间轴、状态派生 | `pytest`，当前覆盖率 96%（重构后 80%） | `server/pyproject.toml` |
 | 后台动作意图持久化、时钟驱动收敛、动作幂等、装配契约缺失拒绝启动（不变量 10–13） | `pytest`（对账轮、启动校验与竞态回归用例） | `server/tests/test_scheduler.py`、`docs/architecture.md` 不变量节 |
 | 三端契约一致：动作名、状态、配置键、原因码、版本形状 | `test_contract_sync.py` 逐字节比对生成物 | `server/tools/sync_contracts.py` |
-| 提交信息格式 | commitlint（`@commitlint/config-conventional`）；本地 commit-msg，Dependabot PR 由 CI 重跑 | `commitlint.config.mjs` |
+| 提交信息格式 | commitlint（`@commitlint/config-conventional`）；本地 commit-msg，Dependabot PR 由 CI 重新执行 | `commitlint.config.mjs` |
 | 依赖锁定与版本一致性 | `uv lock --check` | `server/pyproject.toml`、`server/uv.lock` |
 | 依赖漏洞 | `uv run pip-audit` | `.github/workflows/ci.yml` |
 | 依赖变更审查（Dependabot PR） | `dependency-review` | `.github/workflows/ci.yml` |
@@ -52,7 +52,7 @@ AI 协作者的唯一入口。人类协作者从 [README.md](README.md) 开始�
 
 1. **依据**：改动要能指向标准编号、RFC、官方文档或 ADR；指不出，就在提交信息里标为「项目约定」。
 2. **不兜底**：不写降级路径、兼容层与「以后再删」的临时代码；确需过渡的，写明移除条件并当期移除。
-3. **一次一件事**：一个提交只做一类变更；顺手发现的问题单独提交，不混进来。
+3. **单一职责**：每个提交只处理一类变更；附带发现的问题应单独提交，不混入当前变更。
 4. **不确定就停**：见下方「停止条件」。
 
 ## 质量门规范
@@ -60,20 +60,22 @@ AI 协作者的唯一入口。人类协作者从 [README.md](README.md) 开始�
 目标、默认配置与迁移顺序见 [ADR-0028](docs/adr/0028-quality-gates.md)。执行时必须遵守：
 
 - 应用仓库只保留应用级检查；TLS、部署、回滚、备份、密钥、主机安全、日志归 infra。
-- 人工改动直接推 `main`；Dependabot 走 PR；CI 监听 `push: main` 与 `pull_request`；部署只在 `main` 推送时
-  触发。CI 为 4 个 job：server、web、android、security-docs。
+- 人工变更直接推送至 `main`；Dependabot 通过 PR 提交；CI 监听 `push: main` 与 `pull_request`；部署仅在 `main` 推送时
+  触发。CI 包含 4 个 job：server、web、android、security-docs。
 - 迁移期间现有门禁继续按当前配置执行；未落地的检查不得写入「机器执行」表。
 - Python 依赖由 uv 管理：`[project]` 是运行时，`[dependency-groups].dev` 是开发工具，`uv.lock` 是唯一
-  锁文件；不再新增 `requirements*.txt`。升级用 `uv lock --upgrade [--package <name>]` + `uv sync`；
-  网页端与设备端由 Dependabot 提 PR。
+  锁文件；不再新增 `requirements*.txt`。Dependabot 每周为服务端、网页端、设备端、GitHub Actions
+  与基镜像创建 PR；patch/minor 与 docker digest-only 自动合并，major 与预发布由人工审阅。
+  需要立即升级时用 `uv lock --upgrade [--package <name>]` + `uv sync`。共用规则见
+  [共享仓 README](https://github.com/RyanRuiLiu/.github/blob/main/README.md#依赖更新与发布策略)。
 - 覆盖率在重构完成后切到服务端 80%、Web/Android 70%；重构期间保留当前门槛。
-- 本地 pre-commit 按变更文件所在端运行：Python 跑 ruff/mypy，Web 跑 prettier/eslint，Kotlin 跑 detekt，
-  任何变更都跑 gitleaks；不跑测试、SAST、构建。全量检查由 `scripts/check.sh` 与 CI 执行。
+- 本地 pre-commit 按变更文件所属端执行：Python 执行 ruff/mypy，Web 执行 prettier/eslint，Kotlin 执行 detekt，
+  任何变更均执行 gitleaks；不执行测试、SAST、构建。全量检查由 `scripts/check.sh` 与 CI 执行。
 - 明确不引入变异测试、E2E、SBOM、SLSA、Scorecard、Trivy、DAST。
 
 ## 分支与提交
 
-- `main` 始终可发布。人工改动直接推 `main`；Dependabot 走 PR，在 required checks 全绿后自动合并。
+- `main` 始终保持可发布状态。人工变更直接推送至 `main`；Dependabot 通过 PR 提交，并在 required checks 全部通过后自动合并。
 - 需要审阅或并行实验时可用短生命周期分支 `<类型>/<kebab-case-slug>`，但不作为必经路径。
 - 提交信息采用 Conventional Commits 1.0.0：
 
@@ -94,13 +96,13 @@ AI 协作者的唯一入口。人类协作者从 [README.md](README.md) 开始�
 
 - 审阅的目标是找出事实错误、规则冲突、遗漏、歧义、安全隐患与风格不一致；机器门禁通过不等于审阅通过。
 - 只改文档或内部实现时，至少读变更文件与直接上下文；改接口、数据、安全控制、设备控制或部署流程时，
-  必须读完整文件与相关所有者，不得抽样。
+  必须完整阅读文件及所有相关部分，不得抽样。
 - 推送前与发布前不得有 S1（数据丢失、安全事件、服务不可用、设备失控、契约破坏）与
   S2（关键功能错误、不可回滚部署、规范冲突、事实错误、失效链接、关键路径缺测试）；
   S3（歧义、风格不一致、缺少示例、文案不清）当前变更或下一迭代修复，S4（文字、样式、体验问题）排期。
-- 每个发现必须有位置、规则、影响与修正方案；修复后重新阅读修改行与直接上下文，跑相关质量门，
+- 每个发现必须有位置、规则、影响与修正方案；修复后重新阅读修改行与直接上下文，执行相关质量检查，
   并在全仓排查同类问题。
-- 禁止只搜关键词、只读差异、只查格式、以“看起来没问题”代替逐项检查、把作者自述当作证据。
+- 禁止仅搜索关键词、仅阅读差异、仅检查格式、以主观判断代替逐项检查或将作者自述作为证据。
 - 需要 PR 的变更，审阅记录写入 PR；直接推送时记录在提交信息或变更单。记录范围、发现、级别、处置、
   复验结果与放行结论；不得以沉默表示同意。
 - 作者不得把未解决的 S1 或 S2 标记为已解决。

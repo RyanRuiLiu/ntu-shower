@@ -7,7 +7,7 @@
 ## 背景
 
 项目由单人维护，后续要大幅精简。现有门禁是在功能扩张期逐步累积的：12 条 import-linter 契约、
-服务端 96% 与设备端 98% 覆盖率、pre-commit 跑全量 `check.sh`、6 条自定义 semgrep 规则，
+服务端 96% 与设备端 98% 覆盖率、pre-commit 执行全量 `check.sh`、6 条自定义 semgrep 规则，
 以及应用仓库内的 Litestream、nginx、SSH 部署资产。
 
 平台层能力已由 infra 集中提供：Caddy 负责 TLS 与安全响应头，`deploy.sh` 负责部署、健康检查与回滚，
@@ -22,7 +22,7 @@
 ## 决策
 
 1. **职责边界**：应用仓库只保留应用级检查；TLS、部署、回滚、备份、密钥、主机安全、日志归 infra。
-2. **工作流**：人工改动直接推 `main`；Dependabot 走 PR 并在 required checks 全绿后自动合并；CI 监听
+2. **工作流**：人工变更直接推送至 `main`；Dependabot 通过 PR 提交并在 required checks 全部通过后自动合并；CI 监听
    `push: main` 与 `pull_request`；部署只在 `main` 推送时触发。
 3. **应用级门禁**：
    - Python：`uv lock --check` 与版本一致性、ruff format/check、mypy strict、pytest、覆盖率 80%（重构后）、
@@ -34,9 +34,9 @@
    - 文档：markdownlint、lychee、actionlint。
 4. **覆盖率过渡**：重构期间保留服务端 96%、设备端 98% 与网页端现有门槛；重构完成、结构稳定后一次性
    切换到 80/70/70。不得在重构中途全局降低门槛，也不得靠豁免清单抬高数字。
-5. **本地 pre-commit**：按变更文件所在端运行，只跑格式、lint、类型与秘密扫描；测试、SAST、构建不进
-   pre-commit，由 `scripts/check.sh` 与 CI 执行。Python 跑 ruff/mypy，Web 跑 prettier/eslint，
-   Kotlin 跑 detekt；任何变更都跑 gitleaks。
+5. **本地 pre-commit**：按变更文件所属端执行，仅包括格式、lint、类型与秘密扫描；测试、SAST、构建不由
+   pre-commit 执行，由 `scripts/check.sh` 与 CI 执行。Python 执行 ruff/mypy，Web 执行 prettier/eslint，
+   Kotlin 执行 detekt；任何变更均执行 gitleaks。
 6. **明确不引入**：变异测试、Playwright E2E、SBOM、SLSA provenance、OpenSSF Scorecard、Trivy 镜像扫描、DAST。
 7. **平台迁移**：服务器切换时，在 infra 增加 Caddy 站点与备份路径，应用 CI 改为调用部署 webhook；
    验证后删除应用仓库的 Litestream、nginx、SSH deploy。迁移前保留现有平台资产。
@@ -65,7 +65,7 @@
 | markdownlint | 默认规则 | 关闭 MD013/MD024/MD060 | 中文长行、重复标题与表格列样式是项目排版约定 |
 | lychee | 默认配置 | CI 检查仓库内相对链接 | 文档移动后的断链是真实故障；外链避免网络抖动 |
 | actionlint | 默认配置 | CI 执行 | workflow 语法与表达式错误在合并前发现 |
-| Dependabot | 官方 weekly | uv/npm/gradle/actions/docker 五生态，patch/minor 分组自动合并 | major 与预发布人工审阅 |
+| Dependabot | 官方 weekly | uv/npm/gradle/actions/docker 五生态；patch/minor 与 docker digest-only 自动合并 | major 与预发布人工审阅；共用规则见[共享仓 README](https://github.com/RyanRuiLiu/.github/blob/main/README.md#依赖更新与发布策略) |
 
 ## 备选方案
 
@@ -104,5 +104,5 @@
 ## 验证
 
 - 文档：markdownlint、lychee、ADR 索引测试。
-- 迁移期间：`sh scripts/check.sh` 与 CI 全绿。
+- 迁移期间：`sh scripts/check.sh` 与 CI 检查全部通过。
 - 重构完成后：覆盖率门槛按本 ADR 生效，以 CI 输出为准。

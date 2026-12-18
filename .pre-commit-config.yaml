@@ -1,5 +1,5 @@
 # pre-commit 框架配置。官方文档：https://pre-commit.com
-# 本地只跑与变更文件所在端相关的快检；全量测试、SAST、构建留 CI。
+# 本地仅执行与变更文件所属端相关的快速检查；全量测试、SAST 与构建由 CI 执行。
 # 启用：cd server && uv run pre-commit install
 default_install_hook_types: [pre-commit, commit-msg]
 default_stages: [pre-commit]

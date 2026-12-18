@@ -11,7 +11,7 @@
 
 ## 决策
 
-- **门禁是机器强制，不靠自觉**，且本地与 CI 跑同一组命令——命令清单见 `README.md` 的「质量门」
+- **门禁由机器强制，不依赖自觉执行**，且本地与 CI 执行同一组命令——命令清单见 `README.md` 的「质量门」
   与 `.github/workflows/ci.yml`（两者逐条对应），此处不复述。
 - **两端都设覆盖率门，并配赦免清单**：能抽成纯逻辑覆盖的必须覆盖，只有真正无法在 JVM 上覆盖
   的类才排除。设备端豁免登记在 `android/app/build.gradle.kts` 的 `frameworkBoundClasses`，

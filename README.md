@@ -44,7 +44,7 @@ uv run uvicorn app.main:create_app --factory --reload --port 8000
 # 只调 API、不做界面：uv run uvicorn app.main:create_api_app --factory --reload --port 8000
 ```
 
-`SESSION_SECRET` 留空时服务端拒绝启动；`web/dist` 缺失时完整界面组合同样拒绝启动。本地开发只需填写 `SESSION_SECRET`，数据库与 OTA 目录等键由 `config.py` 的默认值提供。
+`SESSION_SECRET` 留空时服务端拒绝启动；`web/dist` 缺失时完整界面组合同样拒绝启动。本地开发仅需填写 `SESSION_SECRET`，数据库与 OTA 目录等键由 `config.py` 的默认值提供。
 
 ### 设备端
 
@@ -101,7 +101,7 @@ git config fetch.prune true
 
 ### 依赖更新
 
-服务端：
+需要立即升级时，服务端执行：
 
 ```bash
 cd server
@@ -111,8 +111,12 @@ uv sync
 uv lock --check                    # 验证锁文件与 pyproject 一致
 ```
 
-网页端与设备端由 Dependabot 提 PR；网页端单个包可用 `npm --prefix web install <包>@latest`，
-然后 `npm --prefix web run verify`。本地完整验证用 `scripts/check.sh`。
+服务端、网页端、设备端、GitHub Actions 与基镜像由 Dependabot 创建 PR；patch/minor 与 docker
+digest-only 在 required checks 通过后自动合并，major 与预发布由人工审阅。共用规则见
+[共享工作流仓库](https://github.com/RyanRuiLiu/.github/blob/main/README.md#依赖更新与发布策略)。
+
+网页端单个依赖可使用 `npm --prefix web install <包>@latest`，然后 `npm --prefix web run verify`。
+本地完整验证执行 `scripts/check.sh`。
 
 ### 质量门
 
@@ -130,8 +134,8 @@ vitest + 覆盖率、构建、OpenAPI 对账）、markdownlint。
 网页端格式化用 `npm run format`，只检查格式用 `npm run format:check`。actionlint 与 lychee 只在 CI 的
 security-docs job 执行，`check.sh` 不包含这两项。
 
-提交时 pre-commit 按变更文件所在端运行快检：Python 跑 ruff/mypy，Web 跑 Prettier/ESLint，
-Kotlin 跑 detekt，任何变更都跑 gitleaks；测试、SAST 与构建仍由 CI 或 `scripts/check.sh` 执行。
+提交时 pre-commit 按变更文件所属端执行快速检查：Python 执行 ruff/mypy，Web 执行 Prettier/ESLint，
+Kotlin 执行 detekt，任何变更均执行 gitleaks；测试、SAST 与构建由 CI 或 `scripts/check.sh` 执行。
 
 设备端单独执行：
 

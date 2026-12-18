@@ -6,16 +6,16 @@ on:
   pull_request:
   workflow_dispatch:
 
-# 人工改动直接推 main，因此 main 推送也必须跑完整质量门；PR 用于 Dependabot
-# 与需要审阅的变更。四个 job 不做路径过滤：直推 main 时质量门必须完整报告，
-# Android 的 Gradle 缓存已削平冷启动成本。
+# 人工变更直接推送至 main，因此 main 分支推送同样必须执行完整质量检查；PR 用于
+# Dependabot 及需要审阅的变更。四个 job 均不配置路径过滤：直接推送至 main 时质量
+# 检查必须完整上报；Android Gradle 缓存已降低冷启动开销。
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # 只取消 PR 的过期运行：main 是部署链的源头（docker→deploy），中途取消
-  # 会把部署掐在半路。
+  # 仅取消 PR 的过期运行：main 是部署链路的起点（docker→deploy），中途取消会
+  # 导致部署中断。
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -101,8 +101,8 @@ jobs:
           java-version: "25"
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - run: cp gradle.properties.example gradle.properties
-      # 单次调用：org.gradle.caching 已开，未变任务命中缓存后这里只剩增量
-      # 编译与测试执行（实测冷启动 171s 的最大杆已被缓存削平）。
+      # 单次调用：已启用 org.gradle.caching，未变更任务命中缓存后仅执行增量编译
+      # 与测试；实测冷启动 171 秒的主要耗时已通过缓存降低。
       - run: ./gradlew detekt :app:lintDebug :app:testDebugUnitTest :app:jacocoUnitTestCoverageVerification assembleDebug
 
   security-docs:
@@ -111,7 +111,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # dependency-review 在 PR 上写摘要；其余步骤只读。
+      # dependency-review 在 PR 上写入摘要；其余步骤仅申请读取权限。
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -132,8 +132,8 @@ jobs:
           --to "${{ github.event.pull_request.head.sha }}"
           --verbose
       - name: Check pull request title
-        # dependabot 豁免：SHA→SHA bump 的机器标题结构性超过 commitlint 的 header 上限，
-        # 无法通过人工规范；其合并 subject 由合并时显式提供。
+        # Dependabot 例外：SHA→SHA 更新的自动标题在结构上超过 commitlint 的 header 长度限制，
+        # 无法符合人工提交规范；合并时的 subject 由合并操作显式提供。
         if: github.event_name == 'pull_request' && !contains(github.event.pull_request.user.login, 'dependabot')
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
