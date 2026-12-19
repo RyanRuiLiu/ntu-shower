@@ -1,9 +1,10 @@
-"""测试用 Casdoor 假身份提供方：签发测试 JWT，并通过 httpx2 MockTransport 提供发现文档、JWKS 与令牌端点。"""
+"""测试用 Casdoor 假身份提供方与权限接口，通过 httpx2 MockTransport 提供发现文档、JWKS、令牌端点与 `/api/enforce`。"""
 
 from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import time
 import uuid
 from typing import Any
@@ -13,6 +14,8 @@ import httpx2
 from joserfc import jwk
 from joserfc import jwt as jose_jwt
 
+from app.modules.auth.permissions import ACTION_SCOPES, PROJECT_RESOURCE, scope_permission_name
+
 ISSUER = "https://auth.example.test"
 CLIENT_ID = "ntu-shower-test"
 CLIENT_SECRET = "test-oidc-secret"
@@ -21,14 +24,19 @@ RESOURCE = PUBLIC_BASE_URL
 CALLBACK_URI = f"{PUBLIC_BASE_URL}/api/v1/auth/callback"
 POST_LOGOUT_URI = f"{PUBLIC_BASE_URL}/"
 LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-logout"
+ORG = "ryanliu"
+ADMIN_SUBJECT = "ryanliu/ryan"
+ADMIN_ROLE = "ntu-shower-admin"
 
 DEFAULT_USER: dict[str, Any] = {
-    "sub": "ryanliu/ryan",
+    "sub": ADMIN_SUBJECT,
     "preferred_username": "ryan",
     "name": "Ryan Liu",
     "sid": "sid-test-001",
-    "groups": ["ntu-shower-admin"],
+    "groups": ["normal-user"],
 }
+
+_PERMISSION_SCOPES: dict[str, str] = {scope_permission_name(scope.value): scope.value for scope in ACTION_SCOPES}
 
 
 class FakeCasdoor:
@@ -53,6 +61,13 @@ class FakeCasdoor:
         self.authorization_queries: list[dict[str, str]] = []
         self.codes: dict[str, dict[str, Any]] = {}
         self.user: dict[str, Any] = dict(DEFAULT_USER)
+        self.enforce_status = 200
+        self.enforce_error = False
+        self.enforce_malformed = False
+        self.enforce_requests: list[dict[str, Any]] = []
+        self.role_users: dict[str, set[str]] = {ADMIN_ROLE: {ADMIN_SUBJECT}}
+        self.permission_roles: dict[str, set[str]] = {scope.value: {ADMIN_ROLE} for scope in ACTION_SCOPES}
+        self.permission_users: dict[str, set[str]] = {scope.value: set() for scope in ACTION_SCOPES}
 
     def sign(self, claims: dict[str, Any], *, key: object = None, kid: str = "test-key") -> str:
         header = {"alg": "RS256", "kid": kid, "typ": "JWT"}
@@ -206,6 +221,59 @@ class FakeCasdoor:
             response["id_token"] = self._id_token(record)
         return httpx2.Response(200, json=response, headers={"Cache-Control": "no-store"})
 
+    def _enforce_response(self, request: httpx2.Request) -> httpx2.Response:
+        query = dict(parse_qsl(urlsplit(str(request.url)).query))
+        permission_id = query.get("permissionId", "")
+        raw_auth = request.headers.get("authorization", "")
+        auth_ok = False
+        if raw_auth.lower().startswith("basic "):
+            try:
+                decoded = base64.b64decode(raw_auth.split(" ", 1)[1]).decode("utf-8")
+            except ValueError, UnicodeDecodeError:
+                decoded = ""
+            auth_ok = decoded == f"{CLIENT_ID}:{CLIENT_SECRET}"
+        subject = resource = action = ""
+        body_ok = False
+        try:
+            payload = json.loads(request.content or b"null")
+        except ValueError, UnicodeDecodeError:
+            payload = None
+        if isinstance(payload, list) and len(payload) == 3 and all(isinstance(item, str) for item in payload):
+            subject, resource, action = payload
+            body_ok = True
+        self.enforce_requests.append(
+            {
+                "permissionId": permission_id,
+                "subject": subject,
+                "resource": resource,
+                "action": action,
+                "auth_ok": auth_ok,
+                "body_ok": body_ok,
+            }
+        )
+        if self.enforce_status != 200:
+            return httpx2.Response(self.enforce_status, json={"status": "error"})
+        if not auth_ok:
+            return httpx2.Response(401, json={"status": "error", "msg": "unauthorized"})
+        if not body_ok:
+            return httpx2.Response(400, json={"status": "error", "msg": "invalid enforce request"})
+        if self.enforce_error:
+            return httpx2.Response(200, json={"status": "error", "msg": "mock enforce error"})
+        if self.enforce_malformed:
+            return httpx2.Response(200, json={"status": "ok", "data": []})
+        owner, separator, permission_name = permission_id.partition("/")
+        scope = _PERMISSION_SCOPES.get(permission_name)
+        if not separator or owner != ORG or scope is None:
+            return httpx2.Response(200, json={"status": "error", "msg": "permission not found"})
+        if resource != PROJECT_RESOURCE or action != scope:
+            allowed = False
+        else:
+            roles = self.permission_roles.get(scope, set())
+            allowed = subject in self.permission_users.get(scope, set()) or any(
+                subject in self.role_users.get(role, set()) for role in roles
+            )
+        return httpx2.Response(200, json={"status": "ok", "data": [allowed]})
+
     def handle(self, request: httpx2.Request) -> httpx2.Response:
         url = str(request.url)
         if url == f"{ISSUER}/.well-known/openid-configuration":
@@ -223,6 +291,8 @@ class FakeCasdoor:
             if request.content:
                 params.update(dict(parse_qsl(request.content.decode("utf-8"))))
             return self._token_response(params)
+        if urlsplit(url).path == "/api/enforce":
+            return self._enforce_response(request)
         return httpx2.Response(404)
 
 

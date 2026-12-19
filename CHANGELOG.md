@@ -6,6 +6,12 @@
 > 0.6.3 直接升到 0.6.5（提交 d9e29d2），该节原为一次记档性条目。其内容已并入
 > 下方 0.6.5 的 Fixed；不保留一个没有对应版本状态的版本号。
 
+## [0.9.3] - 2026-12-19
+
+### Changed
+
+- **管理台权限改由 Casdoor Role/Permission 实时判定**：移除 `web_sessions.groups` 字段与群组到 Scope 的硬编码映射；服务端以 Casdoor `/api/enforce` 按项目 `ntu-shower` 的动作 Permission 判定权限，权限变更即时生效，Casdoor 不可用时默认拒绝。旧权限组 `ntu-shower-admin`、`ntu-shower-sessions`、`ntu-shower-water` 由角色 `ntu-shower-admin` 与按动作划分的 `ntu-shower-*` Permission 取代；`normal-user` 仅保留为默认注册组。管理台与账号中心应用的 OAuth Scopes 白名单限制为 `openid profile`。
+
 ## [0.9.2] - 2026-12-19
 
 ### Added

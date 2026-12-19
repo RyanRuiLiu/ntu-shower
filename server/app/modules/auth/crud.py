@@ -26,7 +26,6 @@ class SessionInfo:
     username: str
     name: str
     sid: str
-    groups: list[str]
 
 
 def _purge_expired(db: Session, now: datetime) -> None:
@@ -46,7 +45,6 @@ def create_session(
     username: str,
     name: str,
     sid: str,
-    groups: list[str],
     id_token: str,
     now: datetime | None = None,
 ) -> str:
@@ -61,7 +59,6 @@ def create_session(
             username=username,
             name=name,
             sid=sid,
-            groups=list(groups),
             id_token=id_token,
             last_seen_at=timestamp,
             created_at=timestamp,
@@ -94,7 +91,6 @@ def resolve_session(db: Session, token: str | None, *, now: datetime | None = No
         username=row.username,
         name=row.name,
         sid=row.sid,
-        groups=list(row.groups or []),
     )
 
 

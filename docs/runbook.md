@@ -149,7 +149,14 @@ alembic upgrade head && alembic check
 - 凭据校验在 `accept()` 之后，无效凭据以 RFC 6455 1008 关闭帧拒绝；设备端收到 1008 清凭据后走 claim 自注册换真凭据（决策见 `docs/adr/`）
 - `DEVICE_ENROLL_TOKEN` 在 `/opt/ntu-shower/.env`，值与 APK 构建期的 `deviceEnrollToken` 一致；留空即注册通道关闭，装了 APK 的设备会收到 401
 - 账号与令牌由 Casdoor 管理：管理台完成 OIDC 登录后建立服务端会话，外部调用方持 Casdoor access token 访问 API
-- 生产 Casdoor 应用 `app-ntu-shower`（组织 `ryanliu`）：重定向 URI 为回调地址与站点根地址，Back-Channel Logout 指向 `/api/v1/auth/backchannel-logout`；`app-ryanliu` 与 `app-ntu-shower` 统一默认组 `ryanliu/normal-user`（组 ID）与 `Token group format = Name (group)`（存储值 `Name`），允许用户从任一应用注册；管理台按 Casdoor `groups` 声明叠加映射权限：`ntu-shower-admin` 授予通配权限，`ntu-shower-sessions` 授予 `sessions:write`（分配与结算），`ntu-shower-water` 授予 `water:read` 与 `water:write`（水控读写）；默认普通用户不授予业务 Scope。用户组变更在用户退出并重新登录后生效。
+- 生产 Casdoor 组织 `ryanliu` 是统一用户池，组织内各项目使用独立 Application 并共享 SSO 会话；`app-ntu-shower` 用于管理台，`app-ryanliu` 用于账号中心。两者重定向 URI 分别为 ntu-shower 的回调地址/站点根地址与账号中心配置，`app-ntu-shower` 的 Back-Channel Logout 指向 `/api/v1/auth/backchannel-logout`；两应用统一默认组 `ryanliu/normal-user`（组 ID）与 `Token group format = Name (group)`（存储值 `Name`），允许用户从任一应用注册。两个应用的 OAuth Scopes 白名单仅配置 `openid`、`profile`，不得授予动作 scope。
+- 管理台权限由 Casdoor Role 与 Permission 实时判定，后端使用 `app-ntu-shower` 的客户端凭据调用 `/api/enforce`：
+  - 群组 `normal-user` 只保留默认注册用途；业务权限不通过群组配置。旧权限组 `ntu-shower-admin`、`ntu-shower-sessions`、`ntu-shower-water` 已移除。
+  - 角色 `ntu-shower-admin`（组织 `ryanliu`）保存管理员成员，并关联下列全部 Permission 的 `Roles`。
+  - 按 `server/app/modules/auth/permissions.py` 的 `ACTION_SCOPES` 建立 Permission：名称为 `ntu-shower-<resource>-<action>`（冒号替换为连字符，例如 `sessions:write` 对应 `ntu-shower-sessions-write`），模型 `built-in/user-model-built-in`，`ResourceType=Custom`，`Resources=["ntu-shower"]`，`Actions=["<resource>:<action>"]`，`Effect=Allow`，启用；`DisplayName` 取 `SCOPE_LABELS` 中文标签。
+  - 需要单独授予某个用户某动作时，把该用户加入对应 Permission 的 `Users`，或建立职责角色并加入其 `Roles`；不要创建以动作或套餐命名的用户组。用户可同时属于多个组/角色并直接拥有多个 Permission，动作 scope 叠加。
+  - 权限变更在下一次请求生效，无需用户重新登录；Casdoor 不可用或配置缺失时后端默认拒绝并返回 `503 auth-unavailable`。
+- 外部调用方接入：每个调用方在组织 `ryanliu` 建立独立 Application，按最小权限配置其 Scopes 白名单（只包含该调用方需要的动作 scope 与设备作用域），使用该应用的客户端凭据获取 access token；不要复用管理台 `app-ntu-shower` 申请动作 scope。后续项目另建 Application、项目资源标识（如 `project2`）与 `<project2>-*` Role/Permission，后端只查询本项目 Permission。
 - OTA 只保留稳定回滚点与当前版本；带缺陷的过渡版按 `DELETE /api/v1/ota/releases/{version}` 下架，发布记录与 APK 文件一起删
 
 ## 备份与恢复

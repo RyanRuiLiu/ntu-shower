@@ -13,6 +13,8 @@ from sqlalchemy import select
 from starlette.websockets import WebSocketDisconnect
 from tests import frames
 from tests.fake_idp import (
+    ADMIN_ROLE,
+    ADMIN_SUBJECT,
     CALLBACK_URI,
     CLIENT_ID,
     FAKE_IDP,
@@ -27,6 +29,7 @@ from app.db.session import Database
 from app.modules.auth import oidc
 from app.modules.auth.models import LogoutTokenJti, WebSession
 from app.modules.auth.oidc import OIDC_TX_COOKIE_NAME, SESSION_COOKIE_NAME
+from app.modules.auth.permissions import ACTION_SCOPES
 from app.modules.device import crud as devices
 
 USER = "ryan"
@@ -112,7 +115,7 @@ def test_callback_completes_login_and_creates_server_session(client: TestClient,
     assert len(rows[0].token_hash) == 64
     assert rows[0].subject == "ryanliu/ryan"
     assert rows[0].sid == "sid-test-001"
-    assert rows[0].groups == ["ntu-shower-admin"]
+    assert not hasattr(rows[0], "groups")
     assert session_cookie not in {rows[0].token_hash, rows[0].id_token}
     assert query["nonce"]
 
@@ -128,8 +131,12 @@ def test_callback_completes_login_and_creates_server_session(client: TestClient,
     }
 
 
-def test_callback_default_normal_user_has_guest_equal_scopes(client: TestClient, fresh_db: str) -> None:
-    FAKE_IDP.user = {**FAKE_IDP.user, "groups": ["normal-user"]}
+def test_callback_without_permission_grants_ignores_group_claims(client: TestClient, fresh_db: str) -> None:
+    FAKE_IDP.user = {
+        **FAKE_IDP.user,
+        "groups": ["normal-user", "ntu-shower-admin", "ntu-shower-sessions", "ntu-shower-water"],
+    }
+    FAKE_IDP.role_users[ADMIN_ROLE] = set()
 
     _, _, callback = _login(client)
 
@@ -149,8 +156,9 @@ def test_callback_default_normal_user_has_guest_equal_scopes(client: TestClient,
     assert denied.json()["type"].endswith("/problems/insufficient-scope")
 
 
-def test_callback_sessions_group_grants_sessions_scope(client: TestClient, fresh_db: str) -> None:
-    FAKE_IDP.user = {**FAKE_IDP.user, "groups": ["normal-user", "ntu-shower-sessions"]}
+def test_callback_direct_permission_grants_single_action(client: TestClient, fresh_db: str) -> None:
+    FAKE_IDP.role_users[ADMIN_ROLE] = set()
+    FAKE_IDP.permission_users["sessions:write"].add(ADMIN_SUBJECT)
 
     _, _, callback = _login(client)
 
@@ -170,8 +178,13 @@ def test_callback_sessions_group_grants_sessions_scope(client: TestClient, fresh
     assert denied.json()["type"].endswith("/problems/insufficient-scope")
 
 
-def test_callback_water_group_grants_water_scopes(client: TestClient, fresh_db: str) -> None:
-    FAKE_IDP.user = {**FAKE_IDP.user, "groups": ["ntu-shower-water"]}
+def test_callback_combines_roles_and_direct_permissions_in_scope_order(client: TestClient, fresh_db: str) -> None:
+    FAKE_IDP.role_users[ADMIN_ROLE] = set()
+    FAKE_IDP.role_users["ntu-shower-sessions-operator"] = {ADMIN_SUBJECT}
+    FAKE_IDP.role_users["ntu-shower-water-observer"] = {ADMIN_SUBJECT}
+    FAKE_IDP.permission_roles["sessions:write"].add("ntu-shower-sessions-operator")
+    FAKE_IDP.permission_roles["water:read"].add("ntu-shower-water-observer")
+    FAKE_IDP.permission_users["water:write"].add(ADMIN_SUBJECT)
 
     _, _, callback = _login(client)
 
@@ -181,14 +194,71 @@ def test_callback_water_group_grants_water_scopes(client: TestClient, fresh_db: 
     assert me.json() == {
         "username": "ryan",
         "name": "Ryan Liu",
-        "scopes": ["water:read", "water:write"],
+        "scopes": ["sessions:write", "water:read", "water:write"],
         "device_scope": ["*"],
         "client_id": None,
     }
 
 
+def test_session_permission_changes_apply_without_relogin(client: TestClient, fresh_db: str) -> None:
+    _login(client)
+    assert client.get("/api/v1/auth/me").json()["scopes"] == ["*"]
+    assert client.get("/api/v1/config").status_code == 200
+
+    FAKE_IDP.role_users[ADMIN_ROLE] = set()
+    assert client.get("/api/v1/auth/me").json()["scopes"] == []
+    assert client.get("/api/v1/config").status_code == 403
+
+    FAKE_IDP.permission_users["config:read"].add(ADMIN_SUBJECT)
+    assert client.get("/api/v1/auth/me").json()["scopes"] == ["config:read"]
+    assert client.get("/api/v1/config").status_code == 200
+
+
+def test_session_enforce_queries_project_permission_ids(client: TestClient, fresh_db: str) -> None:
+    _login(client)
+    FAKE_IDP.enforce_requests.clear()
+
+    me = client.get("/api/v1/auth/me")
+
+    assert me.status_code == 200
+    requests = FAKE_IDP.enforce_requests
+    assert len(requests) == 15
+    assert all(item["permissionId"].startswith("ryanliu/ntu-shower-") for item in requests)
+    assert all(item["resource"] == "ntu-shower" for item in requests)
+    assert all(item["subject"] == ADMIN_SUBJECT for item in requests)
+    assert all(item["auth_ok"] and item["body_ok"] for item in requests)
+    assert {item["action"] for item in requests} == {scope.value for scope in ACTION_SCOPES}
+
+
+def test_session_fails_closed_when_casdoor_enforce_is_unavailable(client: TestClient, fresh_db: str) -> None:
+    _login(client)
+
+    FAKE_IDP.enforce_status = 503
+    me = client.get("/api/v1/auth/me")
+    assert me.status_code == 503
+    assert me.json()["type"].endswith("/problems/auth-unavailable")
+
+    config = client.get("/api/v1/config")
+    assert config.status_code == 503
+    assert config.json()["type"].endswith("/problems/auth-unavailable")
+
+
+@pytest.mark.parametrize("mode", ["error", "malformed"])
+def test_session_fails_closed_on_invalid_enforce_response(client: TestClient, fresh_db: str, mode: str) -> None:
+    _login(client)
+    if mode == "error":
+        FAKE_IDP.enforce_error = True
+    else:
+        FAKE_IDP.enforce_malformed = True
+
+    response = client.get("/api/v1/auth/me")
+
+    assert response.status_code == 503
+    assert response.json()["type"].endswith("/problems/auth-unavailable")
+
+
 def test_callback_derives_identity_when_profile_claims_are_absent(client: TestClient, fresh_db: str) -> None:
-    FAKE_IDP.user = {"sub": "org/fallback-user", "sid": ""}
+    FAKE_IDP.user = {"sub": "ryanliu/fallback-user", "sid": ""}
 
     _, _, callback = _login(client)
 

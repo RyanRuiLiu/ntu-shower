@@ -72,16 +72,18 @@
 |---|---|---|
 | 公开 | 设备与喷头查看、实时推送、发布清单与下载 | 无需凭据 |
 | 用户操作 | 分配 / 结算（`sessions:write`）、拍照（`devices:photo`），设备须在令牌设备作用域内 | Casdoor access token + scope × 设备作用域 |
-| 管理 | 运维档案、远程调试、配置、发布写、审计 | Casdoor access token + 各域 scope；管理台会话按 Casdoor 用户组映射 |
+| 管理 | 运维档案、远程调试、配置、发布写、审计 | Casdoor access token + 各域 scope；管理台会话按 Casdoor Role/Permission 实时判定 |
 
 **采用 Casdoor 作为唯一身份中心与服务端会话、JWT 校验的原因，见
 [ADR-0030](adr/0030-casdoor-oidc-auth.md)。** 本节记录其当前形态：
 
-- 管理台登录后服务端创建不透明会话并只保存令牌摘要，空闲超时、服务端滑动续期与绝对超时全部在服务端强制；Casdoor 组织 `ryanliu` 下所有应用共用同一用户池，允许注册的应用统一使用默认组 `ryanliu/normal-user`（组 ID）并输出 `Name (group)` 组名。
+- 管理台登录后服务端创建不透明会话并只保存令牌摘要，空闲超时、服务端滑动续期与绝对超时全部在服务端强制；Casdoor 组织 `ryanliu` 是统一用户池，组织内所有 Application 共用登录会话（SSO），允许注册的应用统一使用默认组 `ryanliu/normal-user`（组 ID）并输出 `Name (group)` 组名。群组只表达用户集合与默认注册，不参与业务授权。
+- **多项目边界**：每个项目至少一个独立 Casdoor Application；项目权限用项目前缀与资源标识隔离。当前项目权限对象为 `ntu-shower-*` Permission，资源为 `ntu-shower`；后续项目使用自己的应用、角色与 `<project>-*` Permission。Casdoor Role/Permission 是组织级对象，隔离由项目前缀、资源与后端只查询本项目权限保证。
+- **角色与权限**：Role 表达职责（`ntu-shower-admin`），Permission 表达项目动作（每个动作 scope 一个 Permission，如 `ntu-shower-sessions-write` 对应 `sessions:write`）；角色或用户通过 Permission 的 `Roles`/`Users` 获得动作，不创建以 `sessions`、`water` 命名的角色或权限组。
 - 令牌通道的签名、`iss`、`aud`（等于 API resource，RFC 8707）、`exp`、`iat` 与
   `tokenType` 在本地按 Casdoor 发现文档与 JWKS 校验；`scope` 声明同时携带动作 scope
-  与设备作用域（`device:*` 或 `device:<device_id>`）。
-- 会话通道按登录时保存的 Casdoor `groups` 声明叠加映射权限：`ntu-shower-admin` 授予通配动作权限与设备作用域，`ntu-shower-sessions` 授予 `sessions:write`，`ntu-shower-water` 授予 `water:read` 与 `water:write` 并同时授予设备作用域；默认普通组及其他未映射组不授予业务权限；代用户操作时走与令牌通道**同一条**
+  与设备作用域（`device:*` 或 `device:<device_id>`）。管理台应用与账号中心应用的 OAuth scope 白名单只含 `openid profile`，外部调用方各自使用独立 Application 与最小 scope 白名单。
+- **管理台会话权限**：服务端不保存 `groups` 或权限快照，按 Casdoor Roles + Permissions 调用 `/api/enforce?permissionId=<org>/ntu-shower-<resource>-<action>`（应用凭据 HTTP Basic）实时判定，请求体为 `[sub, "ntu-shower", "<resource>:<action>"]`。受保护接口只判定所需动作，`/api/v1/auth/me` 判定全部动作；任一动作被授予时设备作用域为 `device:*`，无动作时为空。Casdoor 不可用、凭据错误或响应无效返回 `503 auth-unavailable`（默认拒绝）；权限变更无需重新登录即生效；代用户操作时走与令牌通道**同一条**
   路径，审计 actor 即其身份——不存在绕过审计的特权通道。
 - 退出登录删除本地会话并走 RP-Initiated Logout；Casdoor 的 Back-Channel Logout
   通知按 OIDC Back-Channel Logout 1.0 校验并按 `sub`/`sid` 撤销本地会话。
@@ -360,7 +362,7 @@ bathTime             各段累加，每次关阀时 += |inTime − now|
 - 动作权限与设备作用域都附在令牌的 `scope` 声明上：权限回答"能做什么"（RFC 6749 scope 语义，
   `resource:action`），作用域回答"对哪些设备做"。
 - 账号、口令、登录与令牌签发由 Casdoor 管理；本服务只保存服务端会话与后端注销防重放记录。
-- 管理台会话按 Casdoor `groups` 声明叠加映射权限：`ntu-shower-admin` 授予通配动作权限与设备作用域，`ntu-shower-sessions` 授予 `sessions:write`，`ntu-shower-water` 授予 `water:read` 与 `water:write`；默认普通用户不授予业务 Scope；权限与作用域只在认证层判定。
+- 管理台会话按 Casdoor Roles + Permissions 实时判定动作权限：`ntu-shower-admin` 角色关联全部 `ntu-shower-*` Permission 时可获得通配动作权限；单个动作也可通过 Permission 的 `Users` 或自定义角色授予；默认普通用户不授予业务 Scope；Casdoor 不可用时默认拒绝；权限与作用域只在认证层判定。
 - 管理台与外部调用方使用同一套授权判断与审计；不存在绕过审计的特权通道。
 - 会话生命周期：空闲超时 + 滑动续期 + 绝对超时，全部服务端强制（OWASP Session CS）。
 - 凭据不可枚举；只通过 TLS 传输；不写入日志与文档。

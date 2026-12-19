@@ -8,16 +8,17 @@ scopes 必须出自字典；字典里每个 scope 必须至少有一个端点在
 from __future__ import annotations
 
 from app.modules.auth.permissions import (
-    ADMIN_GROUP,
+    ACTION_SCOPES,
+    ADMIN_ROLE,
     ALL_SCOPES,
+    PROJECT_RESOURCE,
     SCOPE_ACTIONS,
     SCOPE_LABELS,
-    SESSIONS_GROUP,
-    WATER_GROUP,
     Scope,
     allowed_actions,
+    collapse_scopes,
+    scope_permission_name,
     scopes_satisfied,
-    session_scopes_for_groups,
 )
 
 #: 已知公开面（无 security 要求）：设备硬编码契约与 docs/architecture.md 的安全章节既定的查看类。
@@ -106,21 +107,22 @@ def test_wildcard_grants_everything() -> None:
     assert scopes_satisfied([], []) is True
 
 
-def test_session_scopes_follow_project_groups() -> None:
-    assert ADMIN_GROUP == "ntu-shower-admin"
-    assert SESSIONS_GROUP == "ntu-shower-sessions"
-    assert WATER_GROUP == "ntu-shower-water"
-    assert session_scopes_for_groups([]) == ([], [])
-    assert session_scopes_for_groups(["normal-user"]) == ([], [])
-    assert session_scopes_for_groups(["unknown-group"]) == ([], [])
-    assert session_scopes_for_groups([SESSIONS_GROUP]) == (["sessions:write"], ["*"])
-    assert session_scopes_for_groups([WATER_GROUP]) == (["water:read", "water:write"], ["*"])
-    assert session_scopes_for_groups(["normal-user", SESSIONS_GROUP, WATER_GROUP]) == (
-        ["sessions:write", "water:read", "water:write"],
-        ["*"],
-    )
-    assert session_scopes_for_groups([ADMIN_GROUP]) == (["*"], ["*"])
-    assert session_scopes_for_groups(["normal-user", SESSIONS_GROUP, ADMIN_GROUP]) == (["*"], ["*"])
+def test_action_scopes_map_to_project_permissions() -> None:
+    assert PROJECT_RESOURCE == "ntu-shower"
+    assert ADMIN_ROLE == "ntu-shower-admin"
+    assert {scope.value for scope in ACTION_SCOPES} == ALL_SCOPES - {Scope.WILDCARD}
+    names = [scope_permission_name(scope.value) for scope in ACTION_SCOPES]
+    assert len(names) == len(set(names))
+    assert scope_permission_name("sessions:write") == "ntu-shower-sessions-write"
+    assert scope_permission_name("water:read") == "ntu-shower-water-read"
+    assert all(name.startswith(f"{PROJECT_RESOURCE}-") for name in names)
+
+
+def test_collapse_scopes_follows_scope_order_and_folds_full_set() -> None:
+    assert collapse_scopes(set()) == []
+    assert collapse_scopes({"water:write", "sessions:write"}) == ["sessions:write", "water:write"]
+    assert collapse_scopes({scope.value for scope in ACTION_SCOPES}) == ["*"]
+    assert collapse_scopes({"unknown:scope"}) == []
 
 
 def test_labels_are_complete() -> None:

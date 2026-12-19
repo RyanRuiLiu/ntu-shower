@@ -10,10 +10,9 @@
 - `device_scope_guard`：校验路径中的设备位于调用方设备作用域内。
 - `require_trusted_online_device`：设备面写路径要求设备存在、已信任且在线。
 
-管理台会话通道按 Casdoor `groups` 声明叠加映射项目权限：`ntu-shower-admin` 授予通配
-动作权限与设备作用域，`ntu-shower-sessions` 与 `ntu-shower-water` 按组授予对应业务
-Scope 与全部设备作用域；默认普通组及其他未映射组不授予业务权限；令牌通道取自
-access token 的 scope 声明。
+管理台会话通道按 Casdoor Roles + Permissions 通过 `/api/enforce` 判定项目权限，
+不读取或快照 OIDC `groups`；令牌通道取自 access token 的 scope 声明。群组仅用于
+用户集合，不参与业务授权。
 """
 
 from typing import Annotated
@@ -38,8 +37,9 @@ from app.core.problems import (
 from app.core.tokens import extract_bearer
 from app.db.deps import get_db
 from app.modules.auth import crud, oidc
+from app.modules.auth.authorizer import AuthorizationUnavailableError, get_authorizer
 from app.modules.auth.crud import SessionInfo
-from app.modules.auth.permissions import SCOPE_LABELS, Scope, scopes_satisfied, session_scopes_for_groups
+from app.modules.auth.permissions import SCOPE_LABELS, Scope, scopes_satisfied
 from app.modules.device import crud as devices_crud
 
 _ISSUER = settings.oidc_issuer.rstrip("/")
@@ -81,8 +81,19 @@ def current_session(request: Request, session: Session = Depends(get_db)) -> Ses
     return info
 
 
-def _from_session(info: SessionInfo) -> Caller:
-    scopes, device_scope = session_scopes_for_groups(info.groups)
+def _from_session(info: SessionInfo, required_scopes: list[str]) -> Caller:
+    checker = get_authorizer()
+    try:
+        if required_scopes:
+            denied = [scope for scope in required_scopes if not checker.is_allowed(info.subject, scope)]
+            if denied:
+                raise ApiProblemError(INSUFFICIENT_SCOPE, f"需要权限：{required_scopes}")
+            scopes = list(dict.fromkeys(required_scopes))
+            device_scope = [Scope.WILDCARD.value]
+        else:
+            scopes, device_scope = checker.allowed_scopes(info.subject)
+    except AuthorizationUnavailableError as exc:
+        raise ApiProblemError(AUTH_UNAVAILABLE, "Casdoor 权限服务暂不可用") from exc
     return {
         "username": info.username,
         "name": info.name or info.username,
@@ -106,10 +117,12 @@ def _resolve(
     request: Request,
     info: SessionInfo | None,
     authorization: str | None = None,
+    *,
+    required_scopes: list[str] | None = None,
 ) -> Caller | None:
     """会话 Cookie 优先，其次 Bearer access token；均缺省时返回 None。"""
     if info is not None:
-        return _from_session(info)
+        return _from_session(info, required_scopes or [])
     header = authorization if authorization is not None else request.headers.get("authorization")
     token = extract_bearer(header)
     if token is None:
@@ -143,9 +156,10 @@ def caller(
     """要求已认证，并校验依赖树聚合出的所需 scopes。
 
     所需 scopes 由 `Security(caller, scopes=[...])` 声明；oauth2_scheme 子依赖
-    用于在 OpenAPI 中渲染 security 要求与聚合 scopes。
+    用于在 OpenAPI 中渲染 security 要求与聚合 scopes。会话通道按所需 scope
+    逐个向 Casdoor 查询，避免每次请求解析全部动作。
     """
-    identity = _resolve(request, info, token)
+    identity = _resolve(request, info, token, required_scopes=security_scopes.scopes)
     if identity is None:
         raise ApiProblemError(UNAUTHENTICATED)
     if not scopes_satisfied(identity["scopes"], security_scopes.scopes):

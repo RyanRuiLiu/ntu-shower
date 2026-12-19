@@ -1,8 +1,9 @@
-"""权限字典：Casdoor 令牌 scope 语义与项目用户组映射。
+"""权限字典：Casdoor 权限动作、项目资源与设备作用域。
 
 动作 scope 采用 `resource:action` 形式；设备作用域采用 `device:*` 或
 `device:<device_id>`，与动作 scope 共同置于令牌的 `scope` 声明。`*` 通配全部动作。
-管理台会话按 Casdoor `groups` 声明叠加映射权限；未列入映射的用户组不授予业务权限。
+管理台会话通过 Casdoor Roles + Permissions（`/api/enforce`）判定项目权限；
+令牌通道使用 access token 的 `scope` 声明。群组不参与业务权限判定。
 """
 
 from enum import StrEnum
@@ -62,23 +63,18 @@ class Scope(StrEnum):
 
 ALL_SCOPES: frozenset[str] = frozenset(scope.value for scope in Scope)
 
+#: 具体动作 scope（按 Scope 定义顺序），不含通配值 `*`。
+ACTION_SCOPES: tuple[Scope, ...] = tuple(scope for scope in Scope if scope is not Scope.WILDCARD)
+
 #: 设备作用域 scope 前缀与通配值；通配值授予全部设备。
 DEVICE_SCOPE_PREFIX = "device:"
 DEVICE_WILDCARD = f"{DEVICE_SCOPE_PREFIX}*"
 
-#: `ntu-shower` 项目的管理员 Casdoor 用户组名。
-ADMIN_GROUP = "ntu-shower-admin"
+#: `ntu-shower` 在 Casdoor 权限资源中的项目标识。
+PROJECT_RESOURCE = "ntu-shower"
 
-#: 授予分配与结算权限的 Casdoor 用户组名。
-SESSIONS_GROUP = "ntu-shower-sessions"
-
-#: 授予水控读写权限的 Casdoor 用户组名。
-WATER_GROUP = "ntu-shower-water"
-
-_GROUP_SCOPES: dict[str, frozenset[str]] = {
-    SESSIONS_GROUP: frozenset({Scope.SESSIONS_WRITE.value}),
-    WATER_GROUP: frozenset({Scope.WATER_READ.value, Scope.WATER_WRITE.value}),
-}
+#: `ntu-shower` 管理员职责角色名；成员关系由 Casdoor Role 维护。
+ADMIN_ROLE = "ntu-shower-admin"
 
 #: scope → 中文标签（OpenAPI 与 Casdoor 应用配置的说明来源）。
 SCOPE_LABELS: dict[str, str] = {
@@ -121,22 +117,24 @@ def allowed_actions(scopes: list[str]) -> list[str]:
     return actions
 
 
-def session_scopes_for_groups(groups: list[str]) -> tuple[list[str], list[str]]:
-    """将 Casdoor `groups` 声明映射为管理台会话的动作 scope 与设备作用域。
+def scope_permission_name(scope: str) -> str:
+    """动作 scope 对应的 Casdoor Permission 名称（组织内唯一）。
 
-    多个用户组的 Scope 叠加；`ntu-shower-admin` 授予通配动作权限与设备作用域，
-    其他已映射组授予对应业务 Scope 与全部设备作用域；未映射组不授予业务权限。
+    每个动作独立对应一个 Casdoor Permission；项目前缀保证同一组织内多项目隔离。
     """
-    if ADMIN_GROUP in groups:
-        return [Scope.WILDCARD.value], [Scope.WILDCARD.value]
-    granted: set[str] = set()
-    for group in groups:
-        granted.update(_GROUP_SCOPES.get(group, frozenset()))
-    scopes: list[str] = [
-        scope.value for scope in Scope if scope.value != Scope.WILDCARD.value and scope.value in granted
-    ]
-    device_scope = [Scope.WILDCARD.value] if scopes else []
-    return scopes, device_scope
+    return f"{PROJECT_RESOURCE}-{scope.replace(':', '-')}"
+
+
+def collapse_scopes(granted: set[str]) -> list[str]:
+    """把已授予的具体动作集合整理为对外 scope 列表。
+
+    全部动作均已授予时折叠为 `*`；否则按 Scope 定义顺序返回。
+    """
+    action_values = {scope.value for scope in ACTION_SCOPES}
+    granted_actions = granted & action_values
+    if granted_actions == action_values:
+        return [Scope.WILDCARD.value]
+    return [scope.value for scope in ACTION_SCOPES if scope.value in granted_actions]
 
 
 def parse_scope_claim(raw: str) -> tuple[list[str], list[str]]:
@@ -171,17 +169,18 @@ def scopes_satisfied(granted: list[str], required: list[str]) -> bool:
 
 
 __all__: list[str] = [
-    "ADMIN_GROUP",
+    "ACTION_SCOPES",
+    "ADMIN_ROLE",
     "ALL_SCOPES",
     "DEVICE_SCOPE_PREFIX",
     "DEVICE_WILDCARD",
+    "PROJECT_RESOURCE",
     "SCOPE_ACTIONS",
     "SCOPE_LABELS",
-    "SESSIONS_GROUP",
-    "WATER_GROUP",
     "Scope",
     "allowed_actions",
+    "collapse_scopes",
     "parse_scope_claim",
+    "scope_permission_name",
     "scopes_satisfied",
-    "session_scopes_for_groups",
 ]

@@ -5323,7 +5323,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 认证服务暂不可用：无法获取 Casdoor 元数据或公钥 */
+            /** @description 认证或权限服务暂不可用：无法获取 Casdoor 元数据、公钥或权限判定结果 */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5359,7 +5359,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 认证服务暂不可用：无法获取 Casdoor 元数据或公钥 */
+            /** @description 认证或权限服务暂不可用：无法获取 Casdoor 元数据、公钥或权限判定结果 */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5386,7 +5386,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 认证服务暂不可用：无法获取 Casdoor 元数据或公钥 */
+            /** @description 认证或权限服务暂不可用：无法获取 Casdoor 元数据、公钥或权限判定结果 */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5437,7 +5437,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 认证服务暂不可用：无法获取 Casdoor 元数据或公钥 */
+            /** @description 认证或权限服务暂不可用：无法获取 Casdoor 元数据、公钥或权限判定结果 */
             503: {
                 headers: {
                     [name: string]: unknown;

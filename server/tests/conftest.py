@@ -47,8 +47,9 @@ def _disable_device_token_in_tests(monkeypatch: pytest.MonkeyPatch) -> None:
 def _fake_casdoor(monkeypatch: pytest.MonkeyPatch) -> None:
     """把令牌校验器与 Authlib 客户端的 HTTP 传输切换到进程内假 Casdoor。"""
     import httpx2
-    from tests.fake_idp import CLIENT_ID, FAKE_IDP, ISSUER, RESOURCE
+    from tests.fake_idp import CLIENT_ID, CLIENT_SECRET, FAKE_IDP, ISSUER, RESOURCE
 
+    from app.modules.auth import authorizer as authz
     from app.modules.auth import oidc
 
     FAKE_IDP.reset()
@@ -60,6 +61,16 @@ def _fake_casdoor(monkeypatch: pytest.MonkeyPatch) -> None:
         transport=transport,
     )
     monkeypatch.setattr(oidc, "_verifier", verifier)
+    monkeypatch.setattr(
+        authz,
+        "_authorizer",
+        authz.CasdoorAuthorizer(
+            issuer=ISSUER,
+            client_id=CLIENT_ID,
+            client_secret=CLIENT_SECRET,
+            transport=transport,
+        ),
+    )
     monkeypatch.setitem(oidc.oauth.casdoor.client_kwargs, "transport", transport)
     oidc.oauth.casdoor.server_metadata.clear()
 
