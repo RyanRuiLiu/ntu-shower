@@ -467,6 +467,8 @@ bathTime             各段累加，每次关阀时 += |inTime − now|
   主体字段为空，历史 `actor_kind` 已按迁移 `b7d1e4a9c2f6` 映射。管理台会话绑定登录
   OAuth 客户端的 `client_id`。命令流水与后台任务记录 `trace_id`：HTTP 触发的操作沿用请求
   trace-id，无 HTTP 来源的后台任务生成新的 trace-id，三类审计记录按 `trace_id` 串联。
+  命令流水查询按 `trace_id` 读取同一追踪下最新接口调用的认证上下文，回填发起主体与 OAuth
+  客户端；无 HTTP 来源的后台任务没有关联接口调用，主体字段为空。
 - 接口审计对查询串与 JSON 请求/响应体中的认证凭据字段脱敏为 `[REDACTED]`（字段清单见
   `app/infrastructure/audit.py`）；其余字段原文记录，不截断。
 - 审计记录只追加；访问最小权限；导出记录；保留期由配置项 `audit_retention_days` 定义

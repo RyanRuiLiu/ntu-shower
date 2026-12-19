@@ -1404,6 +1404,9 @@ export interface components {
          *
          *     `finished_at`/`status`/`reason_code`/`terminal_message`/`data` 为空（None）
          *     表示命令尚未收尾——它还在等设备回报或已等待超时。
+         *     认证上下文（`auth_method`、`subject_type`、`subject_id`、`client_id`、
+         *     `username`、`name`）按 `trace_id` 从关联接口调用读取，供命令流水直接展示
+         *     发起主体；无接口调用来源的后台自动任务为 None。
          */
         CommandAuditRecord: {
             /** Command Id */
@@ -1428,6 +1431,18 @@ export interface components {
             trace_id: string | null;
             /** Data */
             data: string | null;
+            /** Auth Method */
+            auth_method: string | null;
+            /** Subject Type */
+            subject_type: string | null;
+            /** Subject Id */
+            subject_id: string | null;
+            /** Client Id */
+            client_id: string | null;
+            /** Username */
+            username: string | null;
+            /** Name */
+            name: string | null;
         };
         /**
          * CommandOutcome

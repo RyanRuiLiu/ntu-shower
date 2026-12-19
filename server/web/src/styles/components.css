@@ -349,14 +349,6 @@ option {
   white-space: nowrap;
 }
 
-.choice-meta {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-small);
-  color: var(--muted);
-}
-
 .choice-item .badge {
   flex: none;
 }

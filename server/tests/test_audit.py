@@ -376,6 +376,43 @@ def test_commands_lists_command_audit_rows(client: TestClient, admin_headers: di
     assert isinstance(rows, list)
     assert [row["command_id"] for row in rows] == ["cmd-audit-1"]
     assert rows[0]["device_id"] == "dev-audit-cmd"
+    assert rows[0]["subject_type"] is None
+    assert rows[0]["username"] is None
+
+
+def test_commands_resolve_requester_from_trace(client: TestClient, admin_headers: dict[str, str]) -> None:
+    """命令流水按 trace_id 回填关联接口调用的主体，后台任务无接口调用时主体为空。"""
+    trace = "7a1c9e5d3b40-command-actor"
+    with _svc() as session:
+        command_audit.insert_command(session, "cmd-actor", "dev-actor", "session.assign", utcnow(), trace_id=trace)
+        command_audit.insert_api_call(
+            session,
+            method="POST",
+            path="/api/v1/devices/dev-actor/assign",
+            status_code=200,
+            duration_ms=12,
+            auth_method="bearer",
+            subject_type="user",
+            subject_id=subject_for(ADMIN_USER),
+            client_id="flash-app",
+            username="ryan",
+            name="Ryan",
+            trace_id=trace,
+        )
+        command_audit.insert_command(session, "cmd-auto", "dev-actor", "power.reconcile", utcnow())
+
+    rows = client.get("/api/v1/audit/commands", headers=admin_headers, params={"device_id": "dev-actor"}).json()
+    by_id = {row["command_id"]: row for row in rows}
+    actor = by_id["cmd-actor"]
+    assert actor["auth_method"] == "bearer"
+    assert actor["subject_type"] == "user"
+    assert actor["subject_id"] == subject_for(ADMIN_USER)
+    assert actor["client_id"] == "flash-app"
+    assert actor["username"] == "ryan"
+    assert actor["name"] == "Ryan"
+    automated = by_id["cmd-auto"]
+    assert automated["subject_type"] is None
+    assert automated["username"] is None
 
 
 def test_device_of_removed_no_path_sniffing() -> None:

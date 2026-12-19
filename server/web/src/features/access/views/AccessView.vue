@@ -12,7 +12,7 @@ import { api } from '@/api'
 import type { DirectoryUserView, MemberView, PermissionView, RoleView } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import StateViews from '@/components/StateViews.vue'
-import { deviceLabel } from '@/composables/useDeviceCells'
+import { deviceName } from '@/composables/useDeviceCells'
 import { problemText } from '@/shared/outcome'
 import { useDevicesStore } from '@/stores/devices'
 import { confirmModal } from '@/stores/modal'
@@ -295,11 +295,9 @@ const memberPanelTitle = computed(() => {
 })
 
 const deviceOptions = computed(() => {
-  const options = new Map(devices.devices.map((device) => [device.device_id, deviceLabel(device)]))
-  for (const deviceId of memberDeviceIds.value) {
-    if (!options.has(deviceId)) options.set(deviceId, deviceId)
-  }
-  return [...options.entries()].map(([id, label]) => ({ id, label }))
+  const ids = new Set(devices.devices.map((device) => device.device_id))
+  for (const deviceId of memberDeviceIds.value) ids.add(deviceId)
+  return [...ids].map((id) => ({ id, label: deviceName(id) }))
 })
 
 const subjectTypeLabel: Record<string, string> = { user: '用户', application: '应用' }
@@ -513,7 +511,7 @@ async function removeMember(member: MemberView) {
 function deviceScopeText(member: MemberView): string {
   if (member.all_devices) return '全部设备'
   if (member.device_ids.length === 0) return '无设备'
-  return member.device_ids.join('、')
+  return member.device_ids.map((deviceId) => deviceName(deviceId)).join('、')
 }
 
 onMounted(reload)
@@ -767,7 +765,6 @@ onMounted(reload)
                               {{ user.username }}
                             </span>
                           </span>
-                          <span class="choice-meta mono" :title="user.id">{{ user.id }}</span>
                         </span>
                         <span
                           class="badge"

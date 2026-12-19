@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowDown, ArrowUp } from '@lucide/vue'
 import { api } from '@/api'
+import { deviceName } from '@/composables/useDeviceCells'
 import { COPY } from '@/shared/copy'
 import { PLACEHOLDER } from '@/shared/constants'
 import StateViews from '@/components/StateViews.vue'
@@ -128,10 +129,12 @@ watch(
       >
         <span
           :title="
-            devices.runtimeFailures.map((item) => `${item.device_id}：${item.message}`).join('\n')
+            devices.runtimeFailures
+              .map((item) => `${deviceName(item.device_id)}：${item.message}`)
+              .join('\n')
           "
           >以下设备档案读取失败：{{
-            devices.runtimeFailures.map((item) => item.device_id).join('、')
+            devices.runtimeFailures.map((item) => deviceName(item.device_id)).join('、')
           }}</span
         >
         <button type="button" class="btn btn-ghost btn-sm" @click="reloadAll">重试</button>

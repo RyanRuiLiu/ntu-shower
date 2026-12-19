@@ -138,8 +138,46 @@ def list_commands(session: Session, device_id: str | None = None, limit: int = 5
     statement = select(CommandAudit).order_by(CommandAudit.id.desc()).limit(limit)
     if device_id:
         statement = statement.where(CommandAudit.device_id == device_id)
+    rows = list(session.scalars(statement).all())
+    trace_ids = {row.trace_id for row in rows if row.trace_id}
+    calls_by_trace: dict[str, dict[str, str | None]] = {}
+    if trace_ids:
+        calls = session.execute(
+            select(
+                ApiCall.trace_id,
+                ApiCall.auth_method,
+                ApiCall.subject_type,
+                ApiCall.subject_id,
+                ApiCall.client_id,
+                ApiCall.username,
+                ApiCall.name,
+            )
+            .where(ApiCall.trace_id.in_(trace_ids))
+            .order_by(ApiCall.id.desc())
+        ).all()
+        for trace_id, auth_method, subject_type, subject_id, client_id, username, name in calls:
+            calls_by_trace.setdefault(
+                trace_id,
+                {
+                    "auth_method": str(auth_method) if auth_method else None,
+                    "subject_type": str(subject_type) if subject_type else None,
+                    "subject_id": subject_id,
+                    "client_id": client_id,
+                    "username": username,
+                    "name": name,
+                },
+            )
+    empty_actor: dict[str, str | None] = {
+        "auth_method": None,
+        "subject_type": None,
+        "subject_id": None,
+        "client_id": None,
+        "username": None,
+        "name": None,
+    }
     records: list[CommandAuditRecord] = []
-    for row in session.scalars(statement).all():
+    for row in rows:
+        actor = calls_by_trace.get(row.trace_id, empty_actor)
         records.append(
             {
                 "command_id": row.command_id,
@@ -153,6 +191,12 @@ def list_commands(session: Session, device_id: str | None = None, limit: int = 5
                 "terminal_message": row.terminal_message,
                 "trace_id": row.trace_id or None,
                 "data": _dumps(row.data),
+                "auth_method": actor["auth_method"],
+                "subject_type": actor["subject_type"],
+                "subject_id": actor["subject_id"],
+                "client_id": actor["client_id"],
+                "username": actor["username"],
+                "name": actor["name"],
             }
         )
     return records

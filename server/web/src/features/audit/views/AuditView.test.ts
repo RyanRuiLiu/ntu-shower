@@ -5,6 +5,10 @@ import AuditView from './AuditView.vue'
 
 const mocks = vi.hoisted(() => ({
   auditCalls: vi.fn(),
+  auditCommands: vi.fn(),
+  auditJobRuns: vi.fn(),
+  otaInstalls: vi.fn(),
+  linkEvents: vi.fn(),
 }))
 
 vi.mock('@/api', () => ({ api: mocks }))
@@ -13,6 +17,10 @@ beforeEach(() => {
   localStorage.clear()
   vi.clearAllMocks()
   setActivePinia(createPinia())
+  mocks.auditCommands.mockResolvedValue([])
+  mocks.auditJobRuns.mockResolvedValue([])
+  mocks.otaInstalls.mockResolvedValue([])
+  mocks.linkEvents.mockResolvedValue([])
   mocks.auditCalls.mockResolvedValue([
     {
       requested_at: '2026-11-30T00:00:00Z',
@@ -66,7 +74,7 @@ describe('审计表格键盘停靠点', () => {
 })
 
 describe('接口审计调用方展示与筛选', () => {
-  it('原始展示主体类型、认证方式与 OAuth 客户端，不做中文映射', async () => {
+  it('列表展示主体类型、认证方式与 IP，OAuth 客户端只在详情展示，不做中文映射', async () => {
     const wrapper = mount(AuditView)
     await flushPromises()
 
@@ -75,14 +83,23 @@ describe('接口审计调用方展示与筛选', () => {
     expect(text).toContain('(ryan)')
     expect(text).toContain('user')
     expect(text).toContain('session')
-    expect(text).toContain('ntu-shower-test')
     expect(text).toContain('203.0.113.10')
     expect(text).toContain('bearer')
-    expect(text).toContain('flash-app')
+    expect(text).not.toContain('ntu-shower-test')
+    expect(text).not.toContain('flash-app')
     expect(text).not.toContain('用户')
     expect(text).not.toContain('会话')
     expect(text).not.toContain('令牌')
     expect(text).not.toContain('凭据摘要')
+
+    const clipped = wrapper.find('.audit-table .audit-clip')
+    expect(clipped.attributes('title')).toBe('GET /api/v1/doors?limit=1')
+
+    await wrapper.findAll('[data-row]')[0]?.trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.detail-card .v').map((item) => item.text())).toContain(
+      'ntu-shower-test',
+    )
 
     const subjectOptions = wrapper
       .get('select[aria-label="主体类型"]')
@@ -190,5 +207,78 @@ describe('接口审计调用方展示与筛选', () => {
         limit: 50,
       }),
     )
+  })
+})
+
+describe('命令流水与后台任务展示', () => {
+  it('命令流水展示由 trace 关联的调用方，详情保留 client_id', async () => {
+    mocks.auditCommands.mockResolvedValue([
+      {
+        command_id: 'cmd-1',
+        device_id: 'dev-1',
+        action: 'session.assign',
+        params: '{"door_no":1}',
+        status: 'ok',
+        reason_code: null,
+        created_at: '2026-11-30T00:00:00Z',
+        finished_at: '2026-11-30T00:00:01Z',
+        trace_id: 'trace-cmd-1',
+        auth_method: 'bearer',
+        subject_type: 'user',
+        subject_id: 'user-1',
+        client_id: 'flash-app',
+        username: 'ryan',
+        name: 'Ryan',
+      },
+    ])
+    const wrapper = mount(AuditView)
+    await flushPromises()
+
+    const tab = wrapper.findAll('[role="tab"]').find((item) => item.text() === '命令流水')
+    await tab?.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAll('.audit-table th').map((item) => item.text())).toContain('调用方')
+    const tableText = wrapper.get('.audit-table').text()
+    expect(tableText).toContain('Ryan')
+    expect(tableText).toContain('bearer')
+    expect(tableText).not.toContain('flash-app')
+
+    await wrapper.findAll('[data-row]')[0]?.trigger('click')
+    await flushPromises()
+    const detail = Object.fromEntries(
+      wrapper.findAll('.detail-card').map((item) => [item.get('.k').text(), item.get('.v').text()]),
+    )
+    expect(detail.client_id).toBe('flash-app')
+    expect(detail.username).toBe('ryan')
+    expect(detail.trace_id).toBe('trace-cmd-1')
+  })
+
+  it('后台任务原因列使用统一省略包装，完整内容保留在标题与详情中', async () => {
+    const reason = '夜间定时开启前检查到设备处于需要重试的状态，等待下一次任务周期'
+    mocks.auditJobRuns.mockResolvedValue([
+      {
+        device_id: 'dev-1',
+        door_no: 1,
+        cert_no: null,
+        job: 'auto-shower',
+        action: 'assign',
+        outcome: 'skipped',
+        threshold_s: null,
+        reason,
+        trace_id: 'trace-job-1',
+        occurred_at: '2026-11-30T00:00:00Z',
+      },
+    ])
+    const wrapper = mount(AuditView)
+    await flushPromises()
+
+    const tab = wrapper.findAll('[role="tab"]').find((item) => item.text() === '后台任务')
+    await tab?.trigger('click')
+    await flushPromises()
+
+    const clipped = wrapper.get('.audit-table .audit-clip.is-narrow')
+    expect(clipped.text()).toBe(reason)
+    expect(clipped.attributes('title')).toBe(reason)
   })
 })

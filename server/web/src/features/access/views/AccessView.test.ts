@@ -149,6 +149,18 @@ describe('成员与权限页面', () => {
     expect(view.text()).toContain('user-uuid-1')
   })
 
+  it('成员设备范围展示设备名称而非设备 ID', async () => {
+    mocks.members.mockResolvedValue([{ ...MEMBERS[0], all_devices: false, device_ids: ['dev-b2'] }])
+    const view = await render(['access:read'])
+    expect(view.text()).toContain('二楼')
+    expect(view.text()).not.toContain('dev-b2')
+
+    await buttonByText(view, '查看')!.trigger('click')
+    await flushPromises()
+    expect(view.text()).toContain('二楼')
+    expect(view.text()).not.toContain('dev-b2')
+  })
+
   it('系统角色只读查看全部权限且不提供保存与删除', async () => {
     const view = await render()
     const adminRow = view.findAll('tbody tr').find((row) => row.text().includes('admin'))
@@ -231,6 +243,7 @@ describe('成员与权限页面', () => {
     await flushPromises()
     expect(mocks.searchDirectoryUsers).toHaveBeenCalledWith('new')
     expect(view.text()).toContain('new-user')
+    expect(view.get('.choice-list').text()).not.toContain('user-uuid-2')
     expect(view.find('.choice-list').exists()).toBe(true)
     expect(view.find('.choice-list table').exists()).toBe(false)
 

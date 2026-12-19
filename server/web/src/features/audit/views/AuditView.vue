@@ -55,7 +55,6 @@ function requesterCell(row: Row): string {
   const subjectId = textOf(row.subject_id)
   const subjectType = textOf(row.subject_type)
   const authMethod = textOf(row.auth_method)
-  const clientId = textOf(row.client_id)
   const parts: string[] = []
   if (name && username && name !== username) {
     parts.push(`<span>${esc(name)}</span>`, muted(`(${username})`))
@@ -66,9 +65,14 @@ function requesterCell(row: Row): string {
   }
   if (subjectType) parts.push(badge(subjectType))
   if (authMethod) parts.push(badge(authMethod))
-  if (clientId) parts.push(mono(clientId))
   if (row.client_ip) parts.push(muted(row.client_ip))
-  return parts.join(' ')
+  return parts.join(' ') || PLACEHOLDER
+}
+
+function clip(html: string, title = '', narrow = false): string {
+  const className = narrow ? 'audit-clip is-narrow' : 'audit-clip'
+  const titleAttr = title ? ` title="${esc(title)}"` : ''
+  return `<span class="${className}"${titleAttr}>${html}</span>`
 }
 
 function traceCell(value: unknown): string {
@@ -108,7 +112,10 @@ const TABS: Record<TabKey, Tab> = {
     time: (row) => String(row.requested_at ?? ''),
     cells: (row) => [
       requesterCell(row),
-      `${mono(`${row.method} ${row.path}`)}${row.query ? ` <span class="muted">?${esc(row.query)}</span>` : ''}`,
+      clip(
+        `${mono(`${row.method} ${row.path}`)}${row.query ? ` <span class="muted">?${esc(row.query)}</span>` : ''}`,
+        `${String(row.method ?? '')} ${String(row.path ?? '')}${row.query ? `?${String(row.query)}` : ''}`,
+      ),
       mono(row.status_code),
       mono(`${row.duration_ms} ms`),
       muted(row.problem_type),
@@ -124,8 +131,8 @@ const TABS: Record<TabKey, Tab> = {
   },
   command: {
     label: '命令流水',
-    title: '每条发到设备的命令：参数、结果、设备回报与关联追踪标识',
-    headers: ['设备', '动作', '参数', '状态', '原因', '耗时', '追踪'],
+    title: '每条发到设备的命令：发起主体、参数、结果、设备回报与关联追踪标识',
+    headers: ['设备', '调用方', '动作', '参数', '状态', '原因', '耗时', '追踪'],
     time: (row) => String(row.created_at ?? ''),
     cells: (row) => {
       const record = row as unknown as CommandAuditRecord
@@ -133,10 +140,12 @@ const TABS: Record<TabKey, Tab> = {
         record.finished_at && record.created_at
           ? String(new Date(record.finished_at).getTime() - new Date(record.created_at).getTime())
           : null
+      const params = record.params === null ? undefined : paramSummary(record.params)
       return [
         deviceCell(record.device_id),
+        requesterCell(row),
         mono(record.action),
-        muted(record.params === null ? undefined : paramSummary(record.params)),
+        params === undefined ? muted(undefined) : clip(muted(params)),
         statusBadge(record.status),
         muted(record.reason_code),
         mono(duration === null ? PLACEHOLDER : `${duration} ms`),
@@ -161,7 +170,7 @@ const TABS: Record<TabKey, Tab> = {
         record.action === null ? PLACEHOLDER : mono(record.action),
         mono(record.outcome),
         record.threshold_s === null ? PLACEHOLDER : mono(`${record.threshold_s} 秒`),
-        muted(record.reason),
+        record.reason ? clip(muted(record.reason), record.reason, true) : muted(undefined),
         traceCell(record.trace_id),
       ]
     },
@@ -189,7 +198,14 @@ const TABS: Record<TabKey, Tab> = {
     title: '设备的上线与下线事件（全队，或按上方设备过滤看单台）',
     headers: ['设备', '事件', '原因'],
     time: (row) => String(row.occurred_at ?? ''),
-    cells: (row) => [deviceCell(row.device_id as string), mono(row.event), muted(row.reason)],
+    cells: (row) => {
+      const reason = textOf(row.reason)
+      return [
+        deviceCell(row.device_id as string),
+        mono(row.event),
+        reason ? clip(muted(reason), reason, true) : muted(undefined),
+      ]
+    },
     load: (query) => api.linkEvents({ device_id: query.deviceId || undefined, limit: query.limit }),
   },
 }
@@ -549,8 +565,8 @@ function detailEntries(row: Row): [string, unknown][] {
   padding-bottom: var(--sp-2);
 }
 
-/* 审计行一律单行：列内不折行，超宽走容器横向滚动；请求列过长省略，
-   完整原文在详情面板 */
+/* 审计行一律单行：列内不折行，超宽走容器横向滚动；请求/参数与原因列在单元内
+   限定宽度并省略，完整原文在详情面板 */
 .audit-table th,
 .audit-table td {
   white-space: nowrap;
@@ -564,10 +580,16 @@ function detailEntries(row: Row): [string, unknown][] {
   font-size: var(--fs-micro);
 }
 
-.audit-table td:nth-child(3) {
+.audit-table :deep(.audit-clip) {
+  display: inline-block;
   max-width: 460px;
   overflow: hidden;
   text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+.audit-table :deep(.audit-clip.is-narrow) {
+  max-width: 180px;
 }
 
 .scope-select {

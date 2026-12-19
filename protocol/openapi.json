@@ -5888,6 +5888,72 @@
        }
       ],
       "title": "Data"
+     },
+     "auth_method": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auth Method"
+     },
+     "subject_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subject Type"
+     },
+     "subject_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subject Id"
+     },
+     "client_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Client Id"
+     },
+     "username": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Username"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
      }
     },
     "type": "object",
@@ -5902,10 +5968,16 @@
      "reason_code",
      "terminal_message",
      "trace_id",
-     "data"
+     "data",
+     "auth_method",
+     "subject_type",
+     "subject_id",
+     "client_id",
+     "username",
+     "name"
     ],
     "title": "CommandAuditRecord",
-    "description": "一行命令审计：下发、参数与设备回报（与 /audit/calls 以 trace_id 关联）。\n\n`finished_at`/`status`/`reason_code`/`terminal_message`/`data` 为空（None）\n表示命令尚未收尾——它还在等设备回报或已等待超时。"
+    "description": "一行命令审计：下发、参数与设备回报（与 /audit/calls 以 trace_id 关联）。\n\n`finished_at`/`status`/`reason_code`/`terminal_message`/`data` 为空（None）\n表示命令尚未收尾——它还在等设备回报或已等待超时。\n认证上下文（`auth_method`、`subject_type`、`subject_id`、`client_id`、\n`username`、`name`）按 `trace_id` 从关联接口调用读取，供命令流水直接展示\n发起主体；无接口调用来源的后台自动任务为 None。"
    },
    "CommandOutcome": {
     "properties": {

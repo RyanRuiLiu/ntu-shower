@@ -16,7 +16,8 @@
 ### Changed
 
 - **审计认证字段（BREAKING CHANGE）**：`api_calls` 移除 `actor_kind` 与复合 `actor` 列，替换为 `auth_method`、`credential_hash` 与独立的 `client_id`；`GET /api/v1/audit/calls` 查询参数改为 `auth_method`、`subject_type`、`subject_id`、`client_id`，响应字段同步更新。历史行按旧枚举映射（`session`→`session`、`anonymous`→`none`、`device`→`device_enrollment`、旧 `token` 按路径区分设备注册与 Bearer），行数守恒；降级有损，不恢复 `client_id` 与 `credential_hash`。
-- **审计页展示与详情排序**：接口审计调用方直接展示协议值 `subject_type`、`auth_method` 与 `client_id`，移除“用户”“会话”等中文映射；筛选同步使用原始值并支持 `subject_id`、`client_id`。详情面板字段按时间、标识、主体与客户端、认证、设备与请求、结果、载荷的固定顺序排列，表格样式沿用既有徽章与文本样式。
+- **审计页展示与详情排序**：接口审计调用方展示协议值 `subject_type`、`auth_method` 与来源 IP，OAuth `client_id` 仅在详情面板展示，移除“用户”“会话”等中文映射；筛选同步使用原始值并支持 `subject_id`、`client_id`。详情面板字段按时间、标识、主体与客户端、认证、设备与请求、结果、载荷的固定顺序排列，表格样式沿用既有徽章与文本样式。
+- **命令流水追溯发起主体**：`GET /api/v1/audit/commands` 按 `trace_id` 关联接口调用回填 `auth_method`、`subject_type`、`subject_id`、`client_id`、`username`、`name`，命令流水表格新增调用方列；后台自动任务无对应接口调用时主体字段为空。
 - **用户可见品牌统一**：登录/注销/目录与权限页面不再显示第三方身份服务品牌，统一使用项目界面文案与“身份服务”“用户目录”等中性表述。
 
 ### Fixed
@@ -24,6 +25,8 @@
 - **应用令牌主体识别**：按令牌 `type=application` 判定应用主体并以 `azp` 同时作为 `subject_id` 与 `client_id`；修正旧实现把 Client Credentials 令牌的 `sub`（所有者/应用名）误判为用户 UUID 的问题，普通用户令牌仍要求 `sub`，所有访问令牌要求 `azp`。
 - **凭据来源不降级**：会话 Cookie 存在时只走会话，无效会话不再继续尝试 Bearer；无效 Bearer 保留认证方式、凭据摘要与失败结果供审计。
 - **OIDC 与 Casdoor 身份资料映射统一**：访问令牌校验与 OIDC 登录回调共用同一身份声明解析。标准 OIDC 令牌仍以 `preferred_username` 为用户名、`name` 为展示名；Casdoor JWT/JWT-Empty 令牌在缺少 `preferred_username` 时以 `name` 为用户名、`displayName` 为展示名，`displayName` 为空时回退到用户名。`/api/v1/auth/me` 与登录会话因此返回正确的 `username`、`name`，`subject` 仍为 `sub`。
+- **审计列表超宽单元统一省略**：接口请求、命令参数、后台任务与链路历史的原因列改用统一的单元内省略包装，完整内容保留在 `title` 与详情面板；移除按列序号绑定宽度的规则，后台任务原因列不再被长文本撑宽。
+- **设备与用户标识展示统一**：成员与权限页的设备范围、配置页设备覆盖提示、设备档案读取失败提示统一经 `useDeviceCells` 解析设备名称；成员目录搜索结果不再展示用户 UUID。
 
 ### Security
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api'
+import { deviceName } from '@/composables/useDeviceCells'
 
 import type { ConfigSpecView, ConfigValue } from '@/api/types'
 import { NEED_DEVICE } from '@/shared/copy'
@@ -72,8 +73,8 @@ const note = computed(() => {
   if (target.value === 'device' && sectionIsPerDevice.value) {
     if (!hasCurrent.value) return ''
     return overridesCount.value > 0
-      ? `${devices.deviceId} · ${overridesCount.value} 项单独设置，其余跟随全局`
-      : `${devices.deviceId} · 全部跟随全局`
+      ? `${deviceName(devices.deviceId)} · ${overridesCount.value} 项单独设置，其余跟随全局`
+      : `${deviceName(devices.deviceId)} · 全部跟随全局`
   }
   return sectionIsPerDevice.value
     ? `已保存 ${revision.value} 次 · 作用于所有设备`
