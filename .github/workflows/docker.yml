@@ -38,7 +38,7 @@ jobs:
       ACR_NAMESPACE: ${{ secrets.ACR_NAMESPACE }}
 
   # main 推送：镜像构建成功后，按 SHA 与 digest 调用平台部署钩子。钩子由 infra 的
-  # webhook 校验 HMAC 后执行 deploy.sh：检出该 SHA 的编排、按 digest 拉取镜像、
+  # webhook 校验 HMAC 后执行 deploy：检出该 SHA 的编排、按 digest 拉取镜像、
   # 执行健康检查并写入发布记录，失败时自动回退至上一镜像。钩子名见 infra 的 hooks.json。
   deploy:
     needs: docker

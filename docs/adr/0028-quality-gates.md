@@ -10,7 +10,7 @@
 服务端 96% 与设备端 98% 覆盖率、pre-commit 执行全量 `check.sh`、6 条自定义 semgrep 规则，
 以及应用仓库内的 Litestream、nginx、SSH 部署资产。
 
-平台层能力已由 infra 集中提供：Caddy 负责 TLS 与安全响应头，`deploy.sh` 负责部署、健康检查与回滚，
+平台层能力已由 infra 集中提供：Caddy 负责 TLS 与安全响应头，`deploy` 负责部署、健康检查与回滚，
 `backup.timer` 负责 SQLite 转储与 restic 仓库，sops 负责密钥，运行环境负责日志收集（当前 journald）。
 应用仓库继续重复这些职责，
 会让每次重构同时改代码、门禁与平台配置。
