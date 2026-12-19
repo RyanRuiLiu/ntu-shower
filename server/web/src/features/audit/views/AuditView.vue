@@ -21,19 +21,69 @@ import { useDevicesStore } from '@/stores/devices'
  */
 type Row = Record<string, unknown>
 
+interface AuditQuery {
+  deviceId: string
+  limit: number
+  actorKind: string
+  subjectType: string
+}
+
 interface Tab {
   label: string
   title: string
   headers: string[]
   cells: (row: Row) => string[]
-  load: (deviceId: string, limit: number) => Promise<Row[]>
+  load: (query: AuditQuery) => Promise<Row[]>
   time: (row: Row) => string
+}
+
+const SUBJECT_TYPE_LABEL: Record<string, string> = { user: '用户', application: '应用' }
+const ACTOR_KIND_LABEL: Record<string, string> = {
+  session: '会话',
+  token: '令牌',
+  anonymous: '匿名',
+  device: '设备',
 }
 
 const devices = useDevicesStore()
 
 const mono = (text: unknown) => `<span class="mono">${esc(text ?? '')}</span>`
 const muted = (text: unknown) => `<span class="muted">${esc(text ?? PLACEHOLDER)}</span>`
+
+function textOf(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
+function requesterCell(row: Row): string {
+  const name = textOf(row.name)
+  const username = textOf(row.username)
+  const subjectId = textOf(row.subject_id)
+  const label =
+    name && username && name !== username ? `${name}（${username}）` : name || username || subjectId
+  const actorKind = textOf(row.actor_kind)
+  const actor = textOf(row.actor)
+  const parts: string[] = []
+  if (label) {
+    parts.push(`<span>${esc(label)}</span>`)
+    if (row.subject_type)
+      parts.push(muted(SUBJECT_TYPE_LABEL[textOf(row.subject_type)] ?? row.subject_type))
+  } else if (actorKind === 'token' && actor) {
+    parts.push(muted('凭据摘要'), mono(actor))
+  } else if (actorKind !== 'anonymous' && actor) {
+    parts.push(mono(actor))
+  } else {
+    parts.push(muted('匿名'))
+  }
+  if (actorKind && label) parts.push(mono(ACTOR_KIND_LABEL[actorKind] ?? actorKind))
+  if (row.client_ip) parts.push(muted(row.client_ip))
+  return parts.join(' ')
+}
+
+function traceCell(value: unknown): string {
+  const trace = textOf(value)
+  if (!trace) return PLACEHOLDER
+  return `<span class="mono" title="${esc(trace)}">${esc(trace.slice(0, 8))}…</span>`
+}
 
 function statusBadge(status: string | null): string {
   if (status === null || status === undefined) return PLACEHOLDER
@@ -61,22 +111,27 @@ type TabKey = 'api' | 'command' | 'job' | 'install' | 'link'
 const TABS: Record<TabKey, Tab> = {
   api: {
     label: '接口调用',
-    title: '每一次后台请求：谁、从哪个 IP、调了什么、结果如何',
+    title: '每一次后台请求：谁、经何种凭据、从哪个 IP、调了什么、结果如何',
     headers: ['调用方', '请求', '状态', '耗时', '问题'],
     time: (row) => String(row.requested_at ?? ''),
     cells: (row) => [
-      `${mono(row.actor_kind)}${row.client_ip ? ` <span class="muted">${esc(row.client_ip)}</span>` : ''}`,
+      requesterCell(row),
       `${mono(`${row.method} ${row.path}`)}${row.query ? ` <span class="muted">?${esc(row.query)}</span>` : ''}`,
       mono(row.status_code),
       mono(`${row.duration_ms} ms`),
       muted(row.problem_type),
     ],
-    load: (deviceId, limit) => api.auditCalls({ device_id: deviceId || undefined, limit }),
+    load: (query) =>
+      api.auditCalls({
+        actor_kind: query.actorKind || undefined,
+        subject_type: query.subjectType || undefined,
+        limit: query.limit,
+      }),
   },
   command: {
     label: '命令流水',
-    title: '每条发到设备的命令：参数、结果、设备回报',
-    headers: ['设备', '动作', '参数', '状态', '原因', '耗时'],
+    title: '每条发到设备的命令：参数、结果、设备回报与关联追踪标识',
+    headers: ['设备', '动作', '参数', '状态', '原因', '耗时', '追踪'],
     time: (row) => String(row.created_at ?? ''),
     cells: (row) => {
       const record = row as unknown as CommandAuditRecord
@@ -91,14 +146,16 @@ const TABS: Record<TabKey, Tab> = {
         statusBadge(record.status),
         muted(record.reason_code),
         mono(duration === null ? PLACEHOLDER : `${duration} ms`),
+        traceCell(record.trace_id),
       ]
     },
-    load: (deviceId, limit) => api.auditCommands({ device_id: deviceId || undefined, limit }),
+    load: (query) =>
+      api.auditCommands({ device_id: query.deviceId || undefined, limit: query.limit }),
   },
   job: {
     label: '后台任务',
-    title: '配置好的后台任务自动替谁做了什么、为什么',
-    headers: ['设备', '喷头', '学号', '功能', '动作', '结果', '阈值', '原因'],
+    title: '配置好的后台任务自动执行了什么、为什么，以及关联的追踪标识',
+    headers: ['设备', '喷头', '学号', '功能', '动作', '结果', '阈值', '原因', '追踪'],
     time: (row) => String(row.occurred_at ?? ''),
     cells: (row) => {
       const record = row as unknown as JobRun
@@ -111,9 +168,11 @@ const TABS: Record<TabKey, Tab> = {
         mono(record.outcome),
         record.threshold_s === null ? PLACEHOLDER : mono(`${record.threshold_s} 秒`),
         muted(record.reason),
+        traceCell(record.trace_id),
       ]
     },
-    load: (deviceId, limit) => api.auditJobRuns({ device_id: deviceId || undefined, limit }),
+    load: (query) =>
+      api.auditJobRuns({ device_id: query.deviceId || undefined, limit: query.limit }),
   },
   install: {
     label: '安装记录',
@@ -128,7 +187,8 @@ const TABS: Record<TabKey, Tab> = {
         record.kind === 'installed' ? '安装' : muted('抑制'),
       ]
     },
-    load: (deviceId, limit) => api.otaInstalls({ device_id: deviceId || undefined, limit }),
+    load: (query) =>
+      api.otaInstalls({ device_id: query.deviceId || undefined, limit: query.limit }),
   },
   link: {
     label: '链路历史',
@@ -136,7 +196,7 @@ const TABS: Record<TabKey, Tab> = {
     headers: ['设备', '事件', '原因'],
     time: (row) => String(row.occurred_at ?? ''),
     cells: (row) => [deviceCell(row.device_id as string), mono(row.event), muted(row.reason)],
-    load: (deviceId, limit) => api.linkEvents({ device_id: deviceId || undefined, limit }),
+    load: (query) => api.linkEvents({ device_id: query.deviceId || undefined, limit: query.limit }),
   },
 }
 
@@ -144,6 +204,8 @@ const tab = ref<TabKey>('api')
 const rows = ref<Record<string, Row[]>>({})
 const selected = ref<Record<string, number>>({})
 const scopeAll = ref(true)
+const actorKind = ref('')
+const subjectType = ref('')
 const limit = ref(50)
 const loaded = ref(new Set<TabKey>())
 const loadingKey = ref<TabKey | ''>('')
@@ -180,7 +242,12 @@ async function loadTab(key: TabKey) {
   delete nextErrors[key]
   errorByTab.value = nextErrors
   try {
-    const data = await def.load(deviceId, limit.value)
+    const data = await def.load({
+      deviceId,
+      limit: limit.value,
+      actorKind: actorKind.value,
+      subjectType: subjectType.value,
+    })
     if (seq !== requestSeq) return
     rows.value = { ...rows.value, [key]: data }
     loaded.value = new Set(loaded.value).add(key)
@@ -272,7 +339,36 @@ function detailEntries(row: Row): [string, unknown][] {
             </div>
             <span class="panel-note">点击或回车查看详情</span>
             <div class="panel-tools">
-              <select v-model="scopeAll" aria-label="审计范围" class="scope-select" @change="reset">
+              <template v-if="tab === 'api'">
+                <select
+                  v-model="subjectType"
+                  aria-label="主体类型"
+                  class="scope-select"
+                  @change="reset"
+                >
+                  <option value="">全部主体</option>
+                  <option value="user">用户</option>
+                  <option value="application">应用</option>
+                </select>
+                <select
+                  v-model="actorKind"
+                  aria-label="凭据方式"
+                  class="scope-select"
+                  @change="reset"
+                >
+                  <option value="">全部凭据</option>
+                  <option value="session">会话</option>
+                  <option value="token">令牌</option>
+                  <option value="anonymous">匿名</option>
+                </select>
+              </template>
+              <select
+                v-else
+                v-model="scopeAll"
+                aria-label="审计范围"
+                class="scope-select"
+                @change="reset"
+              >
                 <option :value="true">全部设备</option>
                 <option :value="false">当前设备</option>
               </select>

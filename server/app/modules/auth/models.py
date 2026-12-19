@@ -9,11 +9,11 @@
 from __future__ import annotations
 
 from datetime import datetime
-from enum import StrEnum
 
 from sqlalchemy import ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.contracts import SubjectType
 from app.db.base import (
     Base,
     CreatedAtMixin,
@@ -21,13 +21,6 @@ from app.db.base import (
     UtcDateTime,
     enum_column,
 )
-
-
-class SubjectType(StrEnum):
-    """项目授权主体类型。"""
-
-    USER = "user"
-    APPLICATION = "application"
 
 
 class WebSession(TimestampMixin, Base):

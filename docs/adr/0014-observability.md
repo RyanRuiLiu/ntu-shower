@@ -18,6 +18,13 @@
 > stdout 字段名换 OTel 官方键；X-Problem-Type 头删除，problem 的 type/detail 从
 > RFC 9457 响应体官方字段读取。设备网关连接含来源 IP 的事实随 kind 列一并删除，
 > 上下线历史以 device_link_events 为唯一出处。
+>
+> 后记 2026-12-19（授权模型迁移至 Casdoor 身份 + 项目主体 + 设备范围 + OPA）：
+> api_calls 保留 `actor_kind` 表示凭据方式（session/token/anonymous/device），新增
+> `subject_type`、`subject_id`、`username`、`name` 记录认证解析后的授权主体；匿名请求、
+> 无效凭据与迁移前历史行为空，历史行不重写。job_runs 新增 `trace_id`；桥接与设备自动化
+> 执行器在任务上下文中传递 trace-id，无 HTTP 来源的后台任务生成新 32 位十六进制值，
+> 使 api_calls、command_audits 与 job_runs 可按 trace_id 串联。
 
 本条目汇总该领域的有效决策；原始讨论、实测与取舍见相关代码注释与 Git 历史。
 
@@ -30,6 +37,8 @@
 - **三层痕迹，一条链**：`api_call`（HTTP 审计）→ `command_audit`（命令级审计）
   → 设备端 `audit.log`（命令痕迹 JSONL），以 `command_id` 与 `trace_id` 贯通——
   "这个命令服务端发给谁、设备收到没有、结果是什么"在三个层面各有一行可查。
+  `job_runs` 同样携带 `trace_id`，后台任务与触发它的接口调用、下发命令可按同一
+  trace-id 串联。
 - **审计记什么**：全部 /api、/ota 请求（认证失败、授权失败、参数不合法、
   服务端错误直接写入数据表，属于 OWASP 要求记录的事件类别）。
   不记录静态资源与 /healthz；发布上传的 APK 二进制体不写入数据库（本体已存 ota_releases，

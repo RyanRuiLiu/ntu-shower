@@ -12,7 +12,10 @@ from contextlib import AbstractContextManager, contextmanager
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from tests import apk, frames
+from tests.conftest import ADMIN_USER
+from tests.fake_idp import subject_for
 
+from app.core.logging import trace_id_var
 from app.db.base import utcnow
 from app.infrastructure import audit, retention
 from app.persistence import api_calls
@@ -66,19 +69,58 @@ def test_identity_call_records_raw_actor(client: TestClient, admin_headers: dict
     assert row["path"] == "/api/v1/ota/releases"
     assert row["status_code"] == 200
     assert row["actor_kind"] == "token"
-    # 只记凭据摘要前 12 位：足够对账，不足以冒用；明文身份与凭据都不进审计
+    # 只记凭据摘要前 12 位：足够对账，不足以冒用；明文凭据不进审计
     assert len(row["actor"]) == 12
     assert row["actor"] != "admin-identity-0001"
+    assert row["subject_type"] == "user"
+    assert row["subject_id"] == subject_for(ADMIN_USER)
+    assert row["username"] == ADMIN_USER
+    assert row["name"] == "测试管理员"
     assert row["duration_ms"] >= 0
 
 
 def test_anonymous_call_recorded_without_identity(client: TestClient, admin_headers: dict[str, str]) -> None:
-    """未提供标识时记为 anonymous：actor 为空串（OWASP：匿名访问同样记录；401 同样记录）。"""
+    """未提供标识时记为 anonymous：actor 与主体字段为空（OWASP：匿名访问同样记录；401 同样记录）。"""
     assert client.get("/api/v1/ota/releases").status_code == 401
 
     row = _calls(client, admin_headers)[0]
     assert row["actor_kind"] == "anonymous"
     assert row["actor"] == ""
+    assert row["subject_type"] is None
+    assert row["subject_id"] is None
+    assert row["username"] is None
+    assert row["name"] is None
+
+
+def test_session_call_records_member_identity(client: TestClient, admin_headers: dict[str, str], fresh_db: str) -> None:
+    """管理台会话调用记录服务端解析出的用户主体身份，而非仅用户名快照。"""
+    from tests.identity import seed_admin
+
+    from app.modules.auth import crud
+    from app.modules.auth.oidc import SESSION_COOKIE_NAME
+
+    seed_admin(ADMIN_USER, display_name="测试管理员")
+    with _svc() as session:
+        cookie_token = crud.create_session(
+            session,
+            subject=subject_for(ADMIN_USER),
+            username=ADMIN_USER,
+            name="测试管理员",
+            sid="sid-audit-test",
+            id_token="id-token-audit-test",
+            now=utcnow(),
+        )
+    client.cookies.set(SESSION_COOKIE_NAME, cookie_token)
+    assert client.get("/api/v1/auth/me").status_code == 200
+
+    row = _calls(client, admin_headers)[0]
+    assert row["path"] == "/api/v1/auth/me"
+    assert row["actor_kind"] == "session"
+    assert row["actor"] == ADMIN_USER
+    assert row["subject_type"] == "user"
+    assert row["subject_id"] == subject_for(ADMIN_USER)
+    assert row["username"] == ADMIN_USER
+    assert row["name"] == "测试管理员"
 
 
 def test_successful_response_body_is_stored(client: TestClient, admin_headers: dict[str, str]) -> None:
@@ -184,12 +226,41 @@ def test_gateway_lifecycle_lands_in_link_events(client: TestClient, admin_header
 
 
 def test_calls_filter_by_actor_kind(client: TestClient, admin_headers: dict[str, str]) -> None:
-    """查询参数按列过滤：actor_kind（api_calls 不记设备关联，device_id 不在此表）。"""
+    """查询参数按列过滤：actor_kind、subject_type 与 subject_id。"""
     client.get("/ota/manifest", headers=admin_headers, params={"device_id": "dev-filter-1", "version_code": 6})
 
     by_actor = _calls(client, admin_headers, actor_kind="token", limit=1)
     assert by_actor
     assert all(row["actor_kind"] == "token" for row in by_actor)
+
+    by_subject_type = _calls(client, admin_headers, subject_type="user", limit=50)
+    assert by_subject_type
+    assert all(row["subject_type"] == "user" for row in by_subject_type)
+
+    by_subject_id = _calls(client, admin_headers, subject_id=subject_for(ADMIN_USER), limit=1)
+    assert by_subject_id
+    assert by_subject_id[0]["subject_id"] == subject_for(ADMIN_USER)
+    assert _calls(client, admin_headers, subject_id="no-such-subject", limit=50) == []
+
+
+def test_job_run_records_current_trace(client: TestClient, admin_headers: dict[str, str], fresh_db: str) -> None:
+    """后台任务记录读取执行上下文中的 trace_id，供与命令流水按 trace_id 串联。"""
+    trace_token = trace_id_var.set("9f2c4d7e1a80-test-job-trace")
+    try:
+        command_audit.record_job_run(
+            event="job.skipped",
+            message="审计测试后台任务",
+            device_id="dev-trace-audit",
+            job="assign",
+            outcome="skipped",
+            reason="测试",
+        )
+    finally:
+        trace_id_var.reset(trace_token)
+
+    rows = client.get("/api/v1/audit/job-runs", headers=admin_headers, params={"limit": 5}).json()
+    assert rows[0]["device_id"] == "dev-trace-audit"
+    assert rows[0]["trace_id"] == "9f2c4d7e1a80-test-job-trace"
 
 
 def test_commands_lists_command_audit_rows(client: TestClient, admin_headers: dict[str, str]) -> None:

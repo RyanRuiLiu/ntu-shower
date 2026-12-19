@@ -25,32 +25,39 @@
 
 | 文件 | 服务器位置 | 生效方式 |
 |---|---|---|
-| 根目录 `compose.yaml` | `/opt/ntu-shower/compose.yaml` | 随发布 SHA 检出；`deploy.sh` 重建容器 |
+| 根目录 `compose.yaml` | `/opt/ntu-shower/compose.yaml` | 随发布 SHA 检出；`deploy` 重建容器 |
 | `deploy/publish_apk.ps1` | 不上服务器：本地工具 | `.\deploy\publish_apk.ps1 -Token <Casdoor access token>` |
 
 ## 痕迹取回（出问题时按设备 + 时间段还原现场）
 
-三层痕迹，以 `command_id` 与 `trace_id` 贯通（标准见 docs/adr/「可观测性」）：
+三张审计表、设备端痕迹与 stdout 事件流以 `command_id` 与 `trace_id` 贯通（标准见 docs/adr/「可观测性」）：
 
 ```bash
-# ① HTTP/网关审计（谁、何时、调了什么、结果）。管理面需具备 audit:read 权限的成员 access token
+# ① HTTP 审计（谁、经何种凭据、何时、调了什么、结果）。管理面需具备 audit:read 权限的成员 access token
+#   可按 actor_kind、subject_type、subject_id 过滤；api_calls 不关联设备，不接受 device_id
 curl -s -H "Authorization: Bearer <Casdoor access token>" \
-  "https://ntu-shower.ryanliu.cn/api/v1/audit/calls?device_id=<设备>&limit=100"
+  "https://ntu-shower.ryanliu.cn/api/v1/audit/calls?subject_type=user&limit=100"
 
 # ② 命令级审计（trace_id 与 ① 互通）
 curl -s -H "Authorization: Bearer <Casdoor access token>" \
   "https://ntu-shower.ryanliu.cn/api/v1/audit/commands?device_id=<设备>"
 
-# ③ 设备端命令痕迹（与 ② 同一 command_id 呼应）
+# ③ 后台任务审计（trace_id 与 ① ② 互通；无 HTTP 来源的后台任务使用新生成的 trace-id）
+curl -s -H "Authorization: Bearer <Casdoor access token>" \
+  "https://ntu-shower.ryanliu.cn/api/v1/audit/job-runs?device_id=<设备>"
+
+# ④ 设备端命令痕迹（与 ② 同一 command_id 呼应）
 #    经管理台设备页的命令执行，或 bridge shell：
 tail -n 50 /sdcard/ntu-shower/device.log     # JSONL：受理/重复/结果/网关生命周期
 tail -n 50 /sdcard/ntu-shower/automation.log # 自动化性能采样
 tail -n 50 /sdcard/ntu-shower/crash.log      # 崩溃现场
 
-# ④ 应用 stdout（journald，JSON 事件流，含 trace_id 可与 ① 对上）
+# ⑤ 应用 stdout（journald，JSON 事件流，含 trace_id 可与 ① 对上）
 ssh root@ryanliu.cn 'journalctl CONTAINER_NAME=ntu-shower-ntu-shower-1 --since "1 hour ago" --no-pager' \
   | grep '"trace_id":"<trace-id>"'
 ```
+
+迁移前的 `api_calls` 历史行没有主体字段，令牌凭据仅保留摘要前 12 位，无法反推身份；历史行不重写。
 
 保留期：`api_calls` 表按 `audit_retention_days` 每日自动清理；OTA 发布按
 `ota_release_keep` 裁旧。默认值都见 `server/app/core/config.py`。设备端各落盘文件全部有界，无需人工清理。
@@ -74,7 +81,7 @@ ssh root@ryanliu.cn 'journalctl CONTAINER_NAME=ntu-shower-ntu-shower-1 --since "
 部署前置：`opa` 服务已按独立 `opa` 仓库发布并在内部 `web` 网络可达；加密配置包含
 `OPA_URL`、`CASDOOR_ORGANIZATION` 与首位管理员的 `BOOTSTRAP_ADMIN_SUBJECT`。
 
-**自动路径（默认）**：推送 `main` → CI 构建并推送镜像 → 签名调用 webhook → `deploy.sh`
+**自动路径（默认）**：推送 `main` → CI 构建并推送镜像 → 签名调用 webhook → `deploy`
 校验配置、按提交 SHA 与镜像 digest 检出并重建容器 → 健康检查通过后写入发布记录；失败时
 按上一份记录自动回退。
 
@@ -82,10 +89,10 @@ ssh root@ryanliu.cn 'journalctl CONTAINER_NAME=ntu-shower-ntu-shower-1 --since "
 
 ```bash
 # 回滚到上一发布；再次执行回到回滚前的版本
-ssh root@ryanliu.cn '/usr/local/bin/deploy.sh ntu-shower rollback'
+ssh root@ryanliu.cn '/usr/local/bin/deploy ntu-shower rollback'
 
 # 按当前发布重建容器（env 变更后）
-ssh root@ryanliu.cn '/usr/local/bin/deploy.sh ntu-shower redeploy'
+ssh root@ryanliu.cn '/usr/local/bin/deploy ntu-shower redeploy'
 ```
 
 部署后验证：
@@ -136,14 +143,14 @@ alembic upgrade head && alembic check
   `test_migrations.py` 常驻看守。
 
 生产排障（migrate 失败、业务容器未启动时）：`docker logs ntu-shower-migrate-1` 看失败
-原因；修复后重新发布。回滚 = `deploy.sh ntu-shower rollback` 并恢复备份库（见「备份与恢复」）；
+原因；修复后重新发布。回滚 = `deploy ntu-shower rollback` 并恢复备份库（见「备份与恢复」）；
 迁移不设旧库兼容脚本——零兼容策略下回滚即恢复备份。
 
 ### 注意事项
 
 - 运行时由镜像锁定（`python:3.15.3-slim-bookworm`），CI 测的就是同一份依赖集；"本地通过不代表生产通过"
   的旧预检教训由镜像同一性天然解决（历史教训：3.10 时代 `typing.TypedDict` 被
-  pydantic 拒绝，本地检查全部通过但线上失败——这正是此前 `deploy.sh` 预检存在的原因）。
+  pydantic 拒绝，本地检查全部通过但线上失败——这正是此前平台部署预检存在的原因）。
 - 打包与依赖安装不再存在：依赖变更走 pyproject.toml + uv.lock → CI 镜像 → 发布。
 - 配置的唯一事实来源是仓库的 `compose.yaml` 与 `infra` 的加密配置；**不要在服务器上直接改**。
 - 数据库备份由 `infra` 的主机任务生成快照并上传 R2，应用容器不参与备份。
@@ -171,7 +178,7 @@ alembic upgrade head && alembic check
   周日 `check --read-data-subset=5%`。
 - 最近一次实测（2026-12-14）：转储 171 MiB，有父快照时备份 15 秒；恢复 37 秒，`PRAGMA integrity_check` 为 ok。
 - 恢复：取出最新快照并校验，替换 `/opt/ntu-shower/data/ntu-shower.db` 与其 `-wal`/`-shm`，再执行
-  `deploy.sh ntu-shower redeploy`，以 `/healthz` 的 version 与业务读数确认。保留期与凭证见 `infra`
+  `deploy ntu-shower redeploy`，以 `/healthz` 的 version 与业务读数确认。保留期与凭证见 `infra`
   仓库 README 的「数据库备份」。
 
 ```bash
@@ -183,8 +190,8 @@ ssh root@ryanliu.cn 'systemctl start backup.service'
 # 恢复到临时目录并校验
 ssh root@ryanliu.cn 'set -a; . /opt/infra/backup/backup.env; set +a; \
   RESTIC_REPOSITORY="${RESTIC_REPOSITORY_BASE%/}/ntu-shower" restic --insecure-no-password \
-  restore latest --target /tmp/restore; \
-  sqlite3 /tmp/restore/var/lib/backup/ntu-shower.db "PRAGMA integrity_check;"'
+  dump latest /var/lib/backup/staging/ntu-shower/sqlite/database/database.db > /tmp/ntu-shower.db; \
+  sqlite3 /tmp/ntu-shower.db "PRAGMA integrity_check;"'
 ```
 
 ### keystore（不做自动滚动）

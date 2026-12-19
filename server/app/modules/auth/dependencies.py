@@ -81,14 +81,44 @@ oauth2_scheme = OAuth2(
 )
 
 
+def _set_audit_subject(
+    request: Request,
+    *,
+    subject_type: SubjectType,
+    subject_id: str,
+    username: str,
+    name: str,
+) -> None:
+    """把已解析的主体身份写入 ASGI scope，供审计中间件记录到接口审计行。"""
+    request.scope["audit_subject"] = {
+        "subject_type": subject_type.value,
+        "subject_id": subject_id,
+        "username": username,
+        "name": name,
+    }
+
+
+def apply_session_identity(request: Request, info: SessionInfo) -> None:
+    """把解析出的服务端会话身份写入 ASGI scope，供审计中间件记录。"""
+    request.scope["auth_actor"] = info.username
+    _set_audit_subject(
+        request,
+        subject_type=SubjectType.USER,
+        subject_id=info.subject,
+        username=info.username,
+        name=info.name or info.username,
+    )
+
+
 def current_session(request: Request, session: Session = Depends(get_db)) -> SessionInfo | None:
     """解析管理台服务端会话；无 Cookie、令牌无效或已过期均返回 None。
 
-    有效会话将操作者用户名写入 ASGI scope 的 `auth_actor`，供审计中间件记录。
+    有效会话将操作者用户名写入 ASGI scope 的 `auth_actor`，并把用户主体身份写入
+    `audit_subject`，供审计中间件记录。
     """
     info = crud.resolve_session(session, request.cookies.get(oidc.SESSION_COOKIE_NAME))
     if info is not None:
-        request.scope["auth_actor"] = info.username
+        apply_session_identity(request, info)
     return info
 
 
@@ -104,7 +134,7 @@ def _build_caller(
     facts = access.load_subject_facts(session, subject_type, subject)
     return {
         "subject": facts.subject_id,
-        "subject_type": facts.subject_type.value,
+        "subject_type": facts.subject_type,
         "username": username,
         "name": name or username,
         "roles": list(facts.roles),
@@ -125,7 +155,7 @@ def _resolve(
 ) -> Caller | None:
     """会话 Cookie 优先，其次 Bearer access token；均缺省时返回 None。"""
     if info is not None:
-        return _build_caller(
+        result = _build_caller(
             session,
             subject=info.subject,
             subject_type=SubjectType.USER,
@@ -133,6 +163,14 @@ def _resolve(
             name=info.name,
             client_id=None,
         )
+        _set_audit_subject(
+            request,
+            subject_type=SubjectType.USER,
+            subject_id=result["subject"],
+            username=result["username"],
+            name=result["name"],
+        )
+        return result
     header = authorization if authorization is not None else request.headers.get("authorization")
     token = extract_bearer(header)
     if token is None:
@@ -143,7 +181,7 @@ def _resolve(
         raise ApiProblemError(INVALID_TOKEN) from exc
     except oidc.VerificationUnavailableError as exc:
         raise ApiProblemError(AUTH_UNAVAILABLE) from exc
-    return _build_caller(
+    result = _build_caller(
         session,
         subject=identity.subject,
         subject_type=identity.subject_type,
@@ -151,6 +189,14 @@ def _resolve(
         name=identity.name,
         client_id=identity.client_id or None,
     )
+    _set_audit_subject(
+        request,
+        subject_type=result["subject_type"],
+        subject_id=result["subject"],
+        username=result["username"],
+        name=result["name"],
+    )
+    return result
 
 
 def optional_caller(

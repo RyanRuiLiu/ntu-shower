@@ -875,7 +875,7 @@ export interface paths {
         };
         /**
          * 后台任务审计
-         * @description 后台任务审计：自动化任务以谁的名义执行了何种操作及其依据（与 commands 按时间对照）。
+         * @description 后台任务审计：自动化任务执行结果与关联 trace_id（与命令流水、接口调用按 trace_id 串联）。
          */
         get: operations["audit_job_runs_list"];
         put?: never;
@@ -1230,10 +1230,11 @@ export interface components {
     schemas: {
         /**
          * ActorKind
-         * @description 调用方类型，与 api_calls.actor_kind 对应。
+         * @description 调用方凭据方式，与 api_calls.actor_kind 对应。
          *
          *     token 是 Casdoor access token（Bearer），session 是管理台服务端会话，device 是
-         *     设备网关，anonymous 是未带标识的调用。
+         *     设备网关，anonymous 是未带标识的调用。凭据方式与授权主体类型（`SubjectType`）
+         *     是两个维度：同一主体可以经会话或令牌两种凭据调用。
          * @enum {string}
          */
         ActorKind: "device" | "anonymous" | "token" | "session";
@@ -1256,6 +1257,14 @@ export interface components {
             actor_kind: string;
             /** Actor */
             actor: string;
+            /** Subject Type */
+            subject_type: string | null;
+            /** Subject Id */
+            subject_id: string | null;
+            /** Username */
+            username: string | null;
+            /** Name */
+            name: string | null;
             /** Client Ip */
             client_ip: string | null;
             /** User Agent */
@@ -2067,7 +2076,8 @@ export interface components {
          *
          *     `reason` 是未执行操作时的中文原因（"不在名单中"等）；`threshold_s` 是当时生效的
          *     阈值——记录在该行中，以便事后无需查询历史配置即可确认该次触发时刻的依据。
-         *     `occurred_at` 是服务端轴：与 `command_audit.created_at` 对照即可确定该次动作发送的命令。
+         *     `trace_id` 与同一次执行下发的命令审计、触发它的接口调用共用同一追踪标识；
+         *     HTTP 触发的手动任务沿用请求 trace-id，无 HTTP 来源的后台任务使用本轮生成的 trace-id。
          */
         JobRun: {
             /** Id */
@@ -2092,6 +2102,8 @@ export interface components {
             reason: string | null;
             /** Threshold S */
             threshold_s: number | null;
+            /** Trace Id */
+            trace_id: string | null;
         };
         /**
          * JobStatus
@@ -2145,11 +2157,7 @@ export interface components {
         MeView: {
             /** Subject */
             subject: string;
-            /**
-             * Subject Type
-             * @enum {string}
-             */
-            subject_type: "user" | "application";
+            subject_type: components["schemas"]["SubjectType"];
             /** Username */
             username: string;
             /** Name */
@@ -2170,11 +2178,7 @@ export interface components {
          * @description 新增项目成员。
          */
         MemberCreateInput: {
-            /**
-             * Subject Type
-             * @enum {string}
-             */
-            subject_type: "user" | "application";
+            subject_type: components["schemas"]["SubjectType"];
             /** Subject Id */
             subject_id: string;
             /** Username */
@@ -2204,11 +2208,7 @@ export interface components {
         MemberView: {
             /** Id */
             id: number;
-            /**
-             * Subject Type
-             * @enum {string}
-             */
-            subject_type: "user" | "application";
+            subject_type: components["schemas"]["SubjectType"];
             /** Subject Id */
             subject_id: string;
             /** Username */
@@ -2492,6 +2492,12 @@ export interface components {
             /** Password */
             password: string;
         };
+        /**
+         * SubjectType
+         * @description 项目授权主体类型，与 project_members.subject_type 和 api_calls.subject_type 对应。
+         * @enum {string}
+         */
+        SubjectType: "user" | "application";
         /**
          * WaterDoorRequest
          * @description 授权出水/断水：一个逻辑喷头号。
@@ -5144,8 +5150,12 @@ export interface operations {
     audit_calls_list: {
         parameters: {
             query?: {
-                /** @description 按调用方类型过滤 */
+                /** @description 按凭据方式过滤 */
                 actor_kind?: components["schemas"]["ActorKind"] | null;
+                /** @description 按授权主体类型过滤 */
+                subject_type?: components["schemas"]["SubjectType"] | null;
+                /** @description 按授权主体标识过滤 */
+                subject_id?: string | null;
                 limit?: number;
             };
             header?: never;

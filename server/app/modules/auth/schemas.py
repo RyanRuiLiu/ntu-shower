@@ -11,6 +11,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.contracts import SubjectType
+
 
 class DeviceScopeView(BaseModel):
     """成员设备范围：全部设备或显式设备集合。"""
@@ -23,7 +25,7 @@ class MeView(BaseModel):
     """调用方自身视图：身份、项目角色、权限集合与设备范围。"""
 
     subject: str
-    subject_type: Literal["user", "application"]
+    subject_type: SubjectType
     username: str
     name: str
     roles: list[str]
@@ -77,7 +79,7 @@ class MemberView(BaseModel):
     """项目成员及其角色与设备范围。"""
 
     id: int
-    subject_type: Literal["user", "application"]
+    subject_type: SubjectType
     subject_id: str
     username: str
     name: str
@@ -90,7 +92,7 @@ class MemberView(BaseModel):
 class MemberCreateInput(BaseModel):
     """新增项目成员。"""
 
-    subject_type: Literal["user", "application"]
+    subject_type: SubjectType
     subject_id: str = Field(min_length=1, max_length=128)
     username: str = Field(min_length=1, max_length=64)
     name: str = Field(default="", max_length=64)

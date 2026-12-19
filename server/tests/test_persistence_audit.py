@@ -82,6 +82,10 @@ def test_job_runs_are_ordered_and_filtered(session: Session) -> None:
     only_a = audit.list_job_runs(session, "dev-a")
     assert len(only_a) == 1
     assert only_a[0]["outcome"] == "assigned"
+    assert only_a[0]["trace_id"] is None
+
+    audit.insert_job_run(session, "dev-a", 1, "c1", "assign", JobOutcome.ASSIGNED, NOW, trace_id="trace-job-1")
+    assert audit.list_job_runs(session, "dev-a")[0]["trace_id"] == "trace-job-1"
 
 
 def test_missing_device_keeps_its_key(session: Session) -> None:

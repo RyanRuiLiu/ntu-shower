@@ -113,3 +113,61 @@ def test_system_roles_migration_keeps_foreign_key_rows(tmp_path: Path, monkeypat
             assert connection.execute(text("SELECT count(*) FROM project_member_roles")).scalar_one() == 2
     finally:
         engine.dispose()
+
+
+def test_audit_identity_migration_preserves_history_and_downgrades(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """前序审计数据升级后保留且新列为空；降级移除新列且不丢失原有审计行。"""
+    url = f"sqlite:///{(tmp_path / 'audit-identity.db').as_posix()}"
+    cfg = _config(url)
+    command.upgrade(cfg, "c3f4a91b2e70")
+    now = "2026-12-19 00:00:00"
+    engine = create_db_engine(url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO api_calls (requested_at, request_id, trace_id, actor_kind, actor, method, path, "
+                    "status_code, duration_ms, created_at) "
+                    "VALUES (:now, 'req-history', 'trace-history', 'session', 'ryan', 'GET', '/api/v1/doors', "
+                    "200, 5, :now)"
+                ),
+                {"now": now},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO job_runs (occurred_at, device_id, job, outcome, created_at) "
+                    "VALUES (:now, 'dev-history', 'assign', 'skipped', :now)"
+                ),
+                {"now": now},
+            )
+
+        command.upgrade(cfg, "head")
+        with engine.connect() as connection:
+            api_row = connection.execute(
+                text(
+                    "SELECT subject_type, subject_id, username, name, actor, trace_id "
+                    "FROM api_calls WHERE request_id = 'req-history'"
+                )
+            ).one()
+            assert tuple(api_row) == (None, None, None, None, "ryan", "trace-history")
+            job_row = connection.execute(
+                text("SELECT device_id, trace_id FROM job_runs WHERE device_id = 'dev-history'")
+            ).one()
+            assert tuple(job_row) == ("dev-history", None)
+
+        command.downgrade(cfg, "c3f4a91b2e70")
+        with engine.connect() as connection:
+            api_columns = {row[1] for row in connection.execute(text("PRAGMA table_info(api_calls)"))}
+            job_columns = {row[1] for row in connection.execute(text("PRAGMA table_info(job_runs)"))}
+            assert {"subject_type", "subject_id", "username", "name"}.isdisjoint(api_columns)
+            assert "trace_id" not in job_columns
+            assert connection.execute(text("SELECT count(*) FROM api_calls")).scalar_one() == 1
+            assert connection.execute(text("SELECT count(*) FROM job_runs")).scalar_one() == 1
+            assert (
+                connection.execute(text("SELECT trace_id FROM api_calls WHERE request_id = 'req-history'")).scalar_one()
+                == "trace-history"
+            )
+    finally:
+        engine.dispose()

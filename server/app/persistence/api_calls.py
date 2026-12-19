@@ -33,6 +33,10 @@ class ApiCallRecord(TypedDict):
     trace_id: str
     actor_kind: str
     actor: str
+    subject_type: str | None
+    subject_id: str | None
+    username: str | None
+    name: str | None
     client_ip: str | None
     user_agent: str | None
     method: str
@@ -55,6 +59,10 @@ def record(
     duration_ms: int = 0,
     actor_kind: str = "",
     actor: str = "",
+    subject_type: str = "",
+    subject_id: str = "",
+    username: str = "",
+    name: str = "",
     client_ip: str = "",
     user_agent: str = "",
     request_body: str = "",
@@ -77,6 +85,10 @@ def record(
             duration_ms=duration_ms,
             actor_kind=actor_kind,
             actor=actor,
+            subject_type=subject_type or None,
+            subject_id=subject_id or None,
+            username=username or None,
+            name=name or None,
             client_ip=client_ip or None,
             user_agent=user_agent or None,
             query=query or None,
@@ -92,13 +104,21 @@ def record(
 def list_calls(
     *,
     actor_kind: str | None = None,
+    subject_type: str | None = None,
+    subject_id: str | None = None,
     limit: int = 100,
 ) -> list[ApiCallRecord]:
     """按时间倒序取审计记录（/api/v1/audit/calls）。"""
     with session_scope() as session:
         return cast(
             "list[ApiCallRecord]",
-            audit_store.list_api_calls(session, actor_kind=actor_kind, limit=limit),
+            audit_store.list_api_calls(
+                session,
+                actor_kind=actor_kind,
+                subject_type=subject_type,
+                subject_id=subject_id,
+                limit=limit,
+            ),
         )
 
 

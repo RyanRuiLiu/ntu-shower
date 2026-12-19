@@ -7,7 +7,7 @@ from datetime import datetime
 from sqlalchemy import Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.contracts import ActorKind
+from app.contracts import ActorKind, SubjectType
 from app.db.base import Base, CreatedAtMixin, UtcDateTime, enum_column
 
 
@@ -22,6 +22,11 @@ class ApiCall(CreatedAtMixin, Base):
     trace_id: Mapped[str] = mapped_column(String(64), default="", index=True)
     actor_kind: Mapped[ActorKind] = mapped_column(enum_column(ActorKind, "actor_kind"))
     actor: Mapped[str] = mapped_column(String(64), default="")
+    #: 认证解析出的授权主体事实；无效凭据、匿名请求与迁移前的历史行为空。
+    subject_type: Mapped[SubjectType | None] = mapped_column(enum_column(SubjectType, "subject_type"), default=None)
+    subject_id: Mapped[str | None] = mapped_column(String(128), default=None)
+    username: Mapped[str | None] = mapped_column(String(64), default=None)
+    name: Mapped[str | None] = mapped_column(String(64), default=None)
     client_ip: Mapped[str | None] = mapped_column(String(45), default=None)
     user_agent: Mapped[str | None] = mapped_column(String(255), default=None)
     method: Mapped[str] = mapped_column(String(8))

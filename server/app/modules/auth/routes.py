@@ -39,8 +39,8 @@ from app.core.problems import (
 from app.db.deps import get_db
 from app.db.session import run_with_session
 from app.modules.auth import access, crud, oidc
+from app.modules.auth.dependencies import apply_session_identity, require_global
 from app.modules.auth.dependencies import caller as caller_guard
-from app.modules.auth.dependencies import require_global
 from app.modules.auth.directory import DirectoryUnavailableError, get_casdoor_directory
 from app.modules.auth.models import SubjectType
 from app.modules.auth.permissions import PERMISSION_DEFINITIONS, Permission
@@ -157,6 +157,14 @@ async def callback(request: Request) -> RedirectResponse:
     return response
 
 
+def _logout_session(session: Session, request: Request, cookie_token: str | None) -> str | None:
+    """线程池内解析待注销会话并写入审计主体身份，再删除会话返回 id_token_hint。"""
+    info = crud.resolve_session(session, cookie_token)
+    if info is not None:
+        apply_session_identity(request, info)
+    return crud.pop_session(session, cookie_token)
+
+
 @router.get(
     "/logout",
     status_code=302,
@@ -166,7 +174,7 @@ async def callback(request: Request) -> RedirectResponse:
 )
 async def logout(request: Request) -> RedirectResponse:
     """删除本地会话并携带 id_token_hint 重定向至 Casdoor 注销端点。"""
-    id_token = await run_with_session(crud.pop_session, request.cookies.get(oidc.SESSION_COOKIE_NAME))
+    id_token = await run_with_session(_logout_session, request, request.cookies.get(oidc.SESSION_COOKIE_NAME))
     try:
         response = cast(
             RedirectResponse,
@@ -249,7 +257,7 @@ def _role_view(role: access.RoleFacts) -> RoleView:
 def _member_view(member: access.MemberFacts) -> MemberView:
     return MemberView(
         id=member.id,
-        subject_type=member.subject_type.value,
+        subject_type=SubjectType(member.subject_type),
         subject_id=member.subject_id,
         username=member.username,
         name=member.name,
@@ -341,7 +349,9 @@ def _audit_access(current: Caller, event: str, message: str, **fields: object) -
         event,
         message,
         actor_subject=current["subject"],
+        actor_subject_type=current["subject_type"],
         actor_username=current["username"],
+        actor_name=current["name"],
         **scalars,
     )
 

@@ -5,6 +5,52 @@ import asyncio
 import pytest
 
 from app.core import device_automation
+from app.core.logging import trace_id_var
+
+
+def test_job_inherits_submitter_trace_and_restores_context() -> None:
+    """手动任务沿用提交方 trace-id；执行上下文与任务记录一致，结束后恢复父上下文。"""
+
+    async def body() -> None:
+        observed: list[tuple[str, str]] = []
+
+        async def job(context: device_automation.JobContext) -> None:
+            observed.append((context.trace_id, trace_id_var.get()))
+
+        outer_token = trace_id_var.set("request-trace-1")
+        try:
+            await device_automation.run("dev-trace", "manual", job, timeout_s=2)
+            assert trace_id_var.get() == "request-trace-1"
+        finally:
+            trace_id_var.reset(outer_token)
+        assert observed == [("request-trace-1", "request-trace-1")]
+
+    asyncio.run(body())
+
+
+def test_background_job_without_trace_generates_one_and_leaves_parent_empty() -> None:
+    """无 HTTP 来源的后台任务生成 32 位十六进制 trace-id，且不污染父上下文。"""
+
+    async def body() -> None:
+        observed: list[tuple[str, str]] = []
+        outer_token = trace_id_var.set("")
+
+        async def job(context: device_automation.JobContext) -> None:
+            observed.append((context.trace_id, trace_id_var.get()))
+
+        try:
+            assert device_automation.submit("dev-trace-bg", "background", job)
+            await asyncio.wait_for(device_automation.join("dev-trace-bg"), timeout=2)
+            assert trace_id_var.get() == ""
+        finally:
+            trace_id_var.reset(outer_token)
+        assert len(observed) == 1
+        job_trace, active_trace = observed[0]
+        assert job_trace == active_trace
+        assert len(job_trace) == 32
+        assert set(job_trace) <= set("0123456789abcdef")
+
+    asyncio.run(body())
 
 
 def test_jobs_on_one_device_run_in_order() -> None:
@@ -247,7 +293,7 @@ def test_a_job_past_its_deadline_is_not_executed() -> None:
 
         worker.queued_keys.add("late")
         worker.queue.put_nowait(
-            device_automation._Job(key="late", factory=late, future=future, deadline=loop.time() - 1)
+            device_automation._Job(key="late", factory=late, trace_id="", future=future, deadline=loop.time() - 1)
         )
         device_automation._ensure_task(worker)
         with pytest.raises(device_automation.JobTimeoutError):

@@ -21,11 +21,11 @@ from typing import Any
 from sqlalchemy import JSON, ForeignKey, Index, Integer, String, Text, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from app.contracts import ActorKind, CommandAuditRecord, CommandStatus, JobOutcome
+from app.contracts import ActorKind, CommandAuditRecord, CommandStatus, JobOutcome, SubjectType
 from app.contracts import JobRun as JobRunView
 from app.core import outcomes, reason_codes
 from app.core.clock import format_rfc3339
-from app.core.logging import log_event
+from app.core.logging import log_event, trace_id_var
 from app.db.base import Base, CreatedAtMixin, UtcDateTime, enum_column, utcnow
 from app.db.session import session_scope
 from app.persistence.models import ApiCall
@@ -71,6 +71,7 @@ class JobRun(CreatedAtMixin, Base):
     outcome: Mapped[JobOutcome] = mapped_column(enum_column(JobOutcome, "job_outcome"))
     reason: Mapped[str | None] = mapped_column(String(128), default=None)
     threshold_s: Mapped[int | None] = mapped_column(Integer, default=None)
+    trace_id: Mapped[str | None] = mapped_column(String(64), default=None)
 
 
 def _dumps(value: dict[str, Any] | None) -> str | None:
@@ -170,6 +171,7 @@ def insert_job_run(
     session_id: int | None = None,
     reason: str = "",
     threshold_s: int | None = None,
+    trace_id: str | None = None,
 ) -> None:
     session.add(
         JobRun(
@@ -183,6 +185,7 @@ def insert_job_run(
             action=action,
             reason=reason or None,
             threshold_s=threshold_s,
+            trace_id=trace_id or None,
         )
     )
     session.commit()
@@ -231,6 +234,7 @@ def record_job_run(
             session_id=session_id,
             reason=reason,
             threshold_s=threshold_s,
+            trace_id=trace_id_var.get(),
         )
 
 
@@ -248,6 +252,7 @@ def _job_run_view(row: JobRun) -> JobRunView:
         "outcome": str(row.outcome),
         "reason": row.reason,
         "threshold_s": row.threshold_s,
+        "trace_id": row.trace_id,
     }
 
 
@@ -290,6 +295,10 @@ def insert_api_call(
     duration_ms: int,
     actor_kind: str = "",
     actor: str = "",
+    subject_type: str | None = None,
+    subject_id: str | None = None,
+    username: str | None = None,
+    name: str | None = None,
     client_ip: str | None = None,
     user_agent: str | None = None,
     query: str | None = None,
@@ -310,6 +319,10 @@ def insert_api_call(
             duration_ms=duration_ms,
             actor_kind=ActorKind(actor_kind) if actor_kind else ActorKind.ANONYMOUS,
             actor=actor,
+            subject_type=SubjectType(subject_type) if subject_type else None,
+            subject_id=subject_id,
+            username=username,
+            name=name,
             client_ip=client_ip,
             user_agent=user_agent,
             query=query,
@@ -329,12 +342,18 @@ def list_api_calls(
     session: Session,
     *,
     actor_kind: str | None = None,
+    subject_type: str | None = None,
+    subject_id: str | None = None,
     limit: int = 100,
 ) -> list[dict[str, Any]]:
     """按时间倒序取审计行（/api/v1/audit/calls），requested_at 是 RFC 3339。"""
     stmt = select(ApiCall).order_by(ApiCall.id.desc()).limit(limit)
     if actor_kind:
         stmt = stmt.where(ApiCall.actor_kind == actor_kind)
+    if subject_type:
+        stmt = stmt.where(ApiCall.subject_type == subject_type)
+    if subject_id:
+        stmt = stmt.where(ApiCall.subject_id == subject_id)
     rows = session.scalars(stmt).all()
     out: list[dict[str, Any]] = []
     for row in rows:
@@ -345,6 +364,10 @@ def list_api_calls(
                 "trace_id": row.trace_id,
                 "actor_kind": str(row.actor_kind),
                 "actor": row.actor,
+                "subject_type": str(row.subject_type) if row.subject_type else None,
+                "subject_id": row.subject_id,
+                "username": row.username,
+                "name": row.name,
                 "client_ip": row.client_ip,
                 "user_agent": row.user_agent,
                 "method": row.method,

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Literal
 
 from typing_extensions import TypedDict
 
@@ -36,16 +35,24 @@ ASSIGNABLE_STATES = frozenset({DoorState.FREE, DoorState.SELECTED})
 
 
 class ActorKind(StrEnum):
-    """调用方类型，与 api_calls.actor_kind 对应。
+    """调用方凭据方式，与 api_calls.actor_kind 对应。
 
     token 是 Casdoor access token（Bearer），session 是管理台服务端会话，device 是
-    设备网关，anonymous 是未带标识的调用。
+    设备网关，anonymous 是未带标识的调用。凭据方式与授权主体类型（`SubjectType`）
+    是两个维度：同一主体可以经会话或令牌两种凭据调用。
     """
 
     DEVICE = "device"
     ANONYMOUS = "anonymous"
     TOKEN = "token"
     SESSION = "session"
+
+
+class SubjectType(StrEnum):
+    """项目授权主体类型，与 project_members.subject_type 和 api_calls.subject_type 对应。"""
+
+    USER = "user"
+    APPLICATION = "application"
 
 
 class LinkEvent(StrEnum):
@@ -178,7 +185,8 @@ class JobRun(TypedDict):
 
     `reason` 是未执行操作时的中文原因（"不在名单中"等）；`threshold_s` 是当时生效的
     阈值——记录在该行中，以便事后无需查询历史配置即可确认该次触发时刻的依据。
-    `occurred_at` 是服务端轴：与 `command_audit.created_at` 对照即可确定该次动作发送的命令。
+    `trace_id` 与同一次执行下发的命令审计、触发它的接口调用共用同一追踪标识；
+    HTTP 触发的手动任务沿用请求 trace-id，无 HTTP 来源的后台任务使用本轮生成的 trace-id。
     """
 
     id: int
@@ -192,6 +200,7 @@ class JobRun(TypedDict):
     outcome: str
     reason: str | None
     threshold_s: int | None
+    trace_id: str | None
 
 
 class DeviceSummary(TypedDict):
@@ -335,7 +344,7 @@ class Caller(TypedDict):
     """
 
     subject: str
-    subject_type: Literal["user", "application"]
+    subject_type: SubjectType
     username: str
     name: str
     roles: list[str]
@@ -390,4 +399,5 @@ __all__: list[str] = [
     "ObservedSpan",
     "ReleaseRecord",
     "SegmentSource",
+    "SubjectType",
 ]

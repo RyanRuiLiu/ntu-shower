@@ -45,10 +45,12 @@ class AdbBridge:
     仅在建立成功后非空），构造过程由 open 统一完成，不会产生不完整实例。
     """
 
-    def __init__(self, device_id: str, port: int, generation: int) -> None:
+    def __init__(self, device_id: str, port: int, generation: int, trace_id: str) -> None:
         self.device_id = device_id
         self.port = port
         self.generation = generation
+        #: 建立桥的请求 trace-id，桥设备连接断开时的 session_end 审计沿用同一链路。
+        self.trace_id = trace_id
         self.opened_at = 0.0
         self.server: asyncio.AbstractServer | None = None
         self.device_ws: WebSocket | None = None
@@ -60,14 +62,16 @@ class AdbBridge:
         self.recycled = False
 
     @classmethod
-    async def open(cls, device_id: str, generation: int, port: int, on_client: ClientHandler) -> AdbBridge:
+    async def open(
+        cls, device_id: str, generation: int, port: int, on_client: ClientHandler, trace_id: str
+    ) -> AdbBridge:
         """建立桥：绑定本机回环监听，成功后登记至注册表。
 
         失败一律抛出且不保留不完整桥：未进入注册表的对象无人回收，因此此处保证要么
         完整（监听已绑定且已登记），要么不存在任何残留。登记在此完成，调用方
         无需另行调用 attach。
         """
-        bridge = cls(device_id, port, generation)
+        bridge = cls(device_id, port, generation, trace_id)
         bridge.opened_at = asyncio.get_running_loop().time()
 
         async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:

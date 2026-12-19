@@ -26,7 +26,7 @@ from app.core import actions, outcomes, protocol, reason_codes
 from app.core.config import settings
 from app.core.connections import manager
 from app.core.errors import problem_responses
-from app.core.logging import log_event
+from app.core.logging import log_event, trace_id_var
 from app.core.message_types import BRIDGE_CLOSE, BRIDGE_OPEN
 from app.core.problems import DEVICE_OFFLINE, ApiProblemError
 from app.db.base import utcnow
@@ -65,15 +65,15 @@ def _bridge_audit_id() -> str:
 
 
 def _audit_start(session: Session, audit_id: str, device_id: str, action: str) -> None:
-    command_audit.insert_command(session, audit_id, device_id, action, utcnow())
+    command_audit.insert_command(session, audit_id, device_id, action, utcnow(), trace_id=trace_id_var.get())
 
 
 def _audit_end(session: Session, audit_id: str, status: str, reason_code: str, message: str) -> None:
     command_audit.finish(session, audit_id, CommandStatus(status), reason_code, message, utcnow())
 
 
-def _audit_session_end(session: Session, audit_id: str, device_id: str, reason: str) -> None:
-    command_audit.insert_command(session, audit_id, device_id, SESSION_END_ACTION, utcnow())
+def _audit_session_end(session: Session, audit_id: str, device_id: str, reason: str, trace_id: str) -> None:
+    command_audit.insert_command(session, audit_id, device_id, SESSION_END_ACTION, utcnow(), trace_id=trace_id)
     command_audit.finish(session, audit_id, CommandStatus(outcomes.OK.value), "", reason, utcnow())
 
 
@@ -179,7 +179,7 @@ async def device_bridge(ws: WebSocket, device_id: str) -> None:
         if bridge.device_ws is ws:
             await bridge.recycle(reason)
             audit_id = _bridge_audit_id()
-            await run_with_session(_audit_session_end, audit_id, device_id, reason)
+            await run_with_session(_audit_session_end, audit_id, device_id, reason, bridge.trace_id)
 
 
 async def _pump_tcp_to_ws(bridge: AdbBridge, reader: asyncio.StreamReader) -> None:
@@ -271,7 +271,7 @@ async def adb_open(device_id: str) -> BridgeOpenResult:
 
         # 建桥：绑监听 + 进注册表都在里面完成，失败时不留下任何痕迹
         try:
-            bridge = await AdbBridge.open(device_id, generation, port, _serve_client)
+            bridge = await AdbBridge.open(device_id, generation, port, _serve_client, trace_id_var.get())
         except ApiProblemError as exc:
             registry.pending.pop(device_id, None)
             await run_with_session(

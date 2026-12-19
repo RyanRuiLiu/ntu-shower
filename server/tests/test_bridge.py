@@ -132,6 +132,20 @@ def test_bridge_lifecycle_with_nonce_and_tcp_roundtrip(
     assert {"bridge.open", "bridge.session_end"} <= recorded
     opened = [row for row in audit if row["action"] == "bridge.open"]
     assert any(row["status"] == "ok" and "port" in (row["terminal_message"] or "") for row in opened)
+    assert all(row["trace_id"] for row in opened)
+    open_traces = {row["trace_id"] for row in opened}
+    session_ends = [row for row in audit if row["action"] == "bridge.session_end"]
+    assert session_ends
+    assert session_ends[0]["trace_id"] in open_traces
+    calls = client.get("/api/v1/audit/calls", headers=admin_headers, params={"limit": 500}).json()
+    open_call = next(
+        row
+        for row in calls
+        if row["method"] == "POST"
+        and row["path"] == f"/api/v1/devices/{DEVICE_ID}/bridge/open"
+        and row["status_code"] == 200
+    )
+    assert open_call["trace_id"] in open_traces
 
 
 def test_bridge_buffers_until_both_halves_arrive(
@@ -289,7 +303,7 @@ def test_bridge_buffer_appends_with_bound() -> None:
 
 
 def test_adb_bridge_recycle_is_idempotent() -> None:
-    bridge = AdbBridge("dev-unit", settings.bridge_base_port, 1)
+    bridge = AdbBridge("dev-unit", settings.bridge_base_port, 1, "")
     assert bridge.connected is False
     assert bridge.has_adb_client is False
 

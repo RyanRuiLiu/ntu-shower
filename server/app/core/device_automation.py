@@ -32,11 +32,12 @@ worker 与创建它的事件循环绑定：队列在首次等待时绑定事件�
 from __future__ import annotations
 
 import asyncio
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, cast
 
-from app.core.logging import log_event
+from app.core.logging import log_event, trace_id_var
 
 #: 每设备最多排队的任务数。正常一轮对账/续期最多覆盖 7 个喷头，16 个待办已
 #: 足够；超过它说明积压异常，后台任务丢弃、手动任务按过载拒绝。
@@ -57,11 +58,14 @@ class JobContext:
 
     `remaining_s` 为手动任务的剩余预算（已扣除排队时间），任务应将其继续传递至
     命令层，保持"等锁与等结果共用同一截止时刻"的既有语义；后台任务为 None。
+    `trace_id` 与本次任务下发的命令审计、后台任务记录共用：提交时继承当前
+    trace-id，无 HTTP 或上层任务来源时生成新值。
     """
 
     device_id: str
     key: str
     remaining_s: float | None
+    trace_id: str
 
 
 _JobFactory = Callable[[JobContext], Awaitable[Any]]
@@ -71,6 +75,7 @@ _JobFactory = Callable[[JobContext], Awaitable[Any]]
 class _Job:
     key: str
     factory: _JobFactory
+    trace_id: str
     future: asyncio.Future[Any] | None = None
     deadline: float | None = None
 
@@ -130,6 +135,11 @@ def _reset() -> None:
     _running = False
 
 
+def _job_trace_id() -> str:
+    """任务追踪标识：沿用提交方上下文中的 trace-id，无来源时生成新的 32 位十六进制值。"""
+    return trace_id_var.get() or uuid.uuid4().hex
+
+
 def submit(device_id: str, key: str, factory: _JobFactory) -> bool:
     """提交一个后台任务；同 key 已有排队项时丢弃，返回是否入队。
 
@@ -146,7 +156,7 @@ def submit(device_id: str, key: str, factory: _JobFactory) -> bool:
         log_event("WARNING", "automation.queue-full", "设备自动化队列已满，后台任务丢弃", device_id=device_id, key=key)
         return False
     worker.queued_keys.add(key)
-    worker.queue.put_nowait(_Job(key=key, factory=factory))
+    worker.queue.put_nowait(_Job(key=key, factory=factory, trace_id=_job_trace_id()))
     _ensure_task(worker)
     return True
 
@@ -177,7 +187,7 @@ async def run[T](
     deadline = loop.time() + timeout_s
     future: asyncio.Future[Any] = loop.create_future()
     worker.queued_keys.add(key)
-    worker.queue.put_nowait(_Job(key=key, factory=factory, future=future, deadline=deadline))
+    worker.queue.put_nowait(_Job(key=key, factory=factory, trace_id=_job_trace_id(), future=future, deadline=deadline))
     _ensure_task(worker)
     try:
         return cast(T, await asyncio.wait_for(future, timeout=max(0.0, deadline - loop.time())))
@@ -247,8 +257,16 @@ async def _worker_loop(worker: _Worker) -> None:
                 worker.queue.task_done()
                 continue
             worker.running_keys.add(job.key)
+            trace_token = trace_id_var.set(job.trace_id)
             try:
-                result = await job.factory(JobContext(device_id=worker.device_id, key=job.key, remaining_s=remaining_s))
+                result = await job.factory(
+                    JobContext(
+                        device_id=worker.device_id,
+                        key=job.key,
+                        remaining_s=remaining_s,
+                        trace_id=job.trace_id,
+                    )
+                )
             except asyncio.CancelledError:
                 if job.future is not None and not job.future.done():
                     job.future.cancel()
@@ -268,6 +286,7 @@ async def _worker_loop(worker: _Worker) -> None:
                 if job.future is not None and not job.future.done():
                     job.future.set_result(result)
             finally:
+                trace_id_var.reset(trace_token)
                 worker.running_keys.discard(job.key)
                 worker.queue.task_done()
     finally:

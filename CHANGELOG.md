@@ -6,6 +6,24 @@
 > 0.6.3 直接升到 0.6.5（提交 d9e29d2），该节原为一次记档性条目。其内容已并入
 > 下方 0.6.5 的 Fixed；不保留一个没有对应版本状态的版本号。
 
+## [0.11.2] - 2026-12-19
+
+### Added
+
+- **接口审计记录授权主体身份**：`api_calls` 增加 `subject_type`、`subject_id`、`username`、`name`，由认证阶段解析会话与 Bearer 令牌的主体后写入；`actor_kind` 保留为凭据方式（`session`、`token`、`anonymous`、`device`）；匿名请求、无效凭据与迁移前历史行的主体字段为空。新增迁移 `9f2c4d7e1a80`。
+- **接口审计主体筛选与展示**：`GET /api/v1/audit/calls` 增加 `subject_type`、`subject_id` 查询参数；审计页接口调用表展示可读请求者（姓名、用户名、主体类型、凭据方式、来源 IP），支持按主体类型与凭据方式筛选，并对历史令牌行显示凭据摘要。
+- **后台任务与桥接追踪标识**：`job_runs` 增加 `trace_id`；设备自动化执行上下文携带 trace-id，HTTP 触发任务沿用请求 trace-id，无 HTTP 来源的后台任务生成新的 32 位十六进制 trace-id；桥接 `bridge.open`、`bridge.close` 与 `bridge.session_end` 命令审计记录对应 trace-id，其中 `session_end` 沿用建桥请求的 trace-id。
+
+### Changed
+
+- **审计页与文档同步**：命令流水与后台任务表格展示追踪标识；接口调用页不再显示不适用的设备范围过滤；修正运行手册中接口审计使用 `device_id` 的说明，并补充后台任务审计查询与历史行边界说明。
+- **权限写操作日志**：成员与角色变更日志补充 `actor_subject_type` 与 `actor_name`。
+
+### Fixed
+
+- **命令与后台任务追溯断链**：修复桥接命令审计未写入 trace-id、设备自动化任务未把请求 trace-id 传入 worker 与后台任务记录的问题，使接口调用、命令流水与后台任务可按 `trace_id` 串联。
+- **登出请求主体身份**：注销请求解析当前会话后写入主体审计字段，不再仅记为匿名凭据。
+
 ## [0.11.1] - 2026-12-19
 
 ### Changed

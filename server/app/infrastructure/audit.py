@@ -28,6 +28,7 @@ import json
 import re
 import time
 import uuid
+from collections.abc import Mapping
 
 from fastapi import FastAPI
 from starlette.concurrency import run_in_threadpool
@@ -80,11 +81,12 @@ def _scope_header(scope: Scope, name: str) -> str:
 
 
 def _actor_of(scope: Scope) -> tuple[str, str]:
-    """判定调用方类型，不记录凭据明文。
+    """判定调用方凭据方式，不记录凭据明文。
 
-    凭据明文写入审计等同于再次保存凭据；此处仅记录类型与可关联标识：会话记录依赖
-    解析阶段写入 ASGI scope 的用户名（见 auth.dependencies.current_session），
-    Bearer 凭据记录摘要前 12 位。
+    凭据明文写入审计等同于再次保存凭据；此处仅记录凭据方式与可关联标识：会话记录
+    依赖解析阶段写入 ASGI scope 的用户名（见 auth.dependencies.current_session），
+    Bearer 凭据记录摘要前 12 位。授权主体身份另由 `_audit_subject` 从同一解析阶段
+    写入的 `audit_subject` 读取。
     """
     from app.core.tokens import extract_bearer, hash_token
 
@@ -95,6 +97,19 @@ def _actor_of(scope: Scope) -> tuple[str, str]:
     if token:
         return "token", hash_token(token)[:12]
     return "anonymous", ""
+
+
+def _audit_subject(scope: Scope) -> tuple[str, str, str, str]:
+    """读取认证阶段解析出的授权主体事实；匿名、无效凭据与未解析请求返回空串。"""
+    raw = scope.get("audit_subject")
+    if not isinstance(raw, Mapping):
+        return "", "", "", ""
+
+    def text(key: str) -> str:
+        value = raw.get(key)
+        return value if isinstance(value, str) else ""
+
+    return text("subject_type"), text("subject_id"), text("username"), text("name")
 
 
 def store_body(body: str) -> str:
@@ -183,6 +198,7 @@ class AuditMiddleware:
             client = scope.get("client")
             client_ip = client[0] if client else ""
         actor_kind, actor = _actor_of(scope)
+        subject_type, subject_id, username, name = _audit_subject(scope)
         await run_in_threadpool(
             api_calls.record,
             method=method,
@@ -192,6 +208,10 @@ class AuditMiddleware:
             duration_ms=duration_ms,
             actor_kind=actor_kind,
             actor=actor,
+            subject_type=subject_type,
+            subject_id=subject_id,
+            username=username,
+            name=name,
             client_ip=client_ip,
             user_agent=_scope_header(scope, "user-agent"),
             request_body=request_body,
