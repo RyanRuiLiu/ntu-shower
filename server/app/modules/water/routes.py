@@ -25,15 +25,16 @@
 ## 守卫
 
 `water:write`（直控能绕过会话与计费，只给管理面）；状态读是 `water:read`。
-对单台设备均做对象级 device_scope 检查；设备须已信任在线（`device_action`）。
+对单台设备均做对象级设备范围检查；设备须已信任在线（`device_action`）。
 """
 
-from fastapi import APIRouter, Depends, Security
+from fastapi import APIRouter, Security
 
 from app.contracts import CommandOutcome
 from app.core import actions
 from app.core.errors import problem_responses
-from app.modules.auth.dependencies import caller, device_scope_guard
+from app.modules.auth.dependencies import require_permission
+from app.modules.auth.permissions import Permission
 from app.modules.device.dependencies import device_action
 from app.modules.water.schemas import WaterDoorRequest
 
@@ -51,7 +52,7 @@ router = APIRouter(
 
 @router.post(
     "/{device_id}/water/open",
-    dependencies=[Security(caller, scopes=["water:write"]), Depends(device_scope_guard)],
+    dependencies=[Security(require_permission(Permission.WATER_WRITE))],
     summary="授权出水",
 )
 async def open_valve(device_id: str, req: WaterDoorRequest) -> CommandOutcome:
@@ -66,7 +67,7 @@ async def open_valve(device_id: str, req: WaterDoorRequest) -> CommandOutcome:
 
 @router.post(
     "/{device_id}/water/close",
-    dependencies=[Security(caller, scopes=["water:write"]), Depends(device_scope_guard)],
+    dependencies=[Security(require_permission(Permission.WATER_WRITE))],
     summary="断水",
 )
 async def close_valve(device_id: str, req: WaterDoorRequest) -> CommandOutcome:
@@ -81,7 +82,7 @@ async def close_valve(device_id: str, req: WaterDoorRequest) -> CommandOutcome:
 
 @router.get(
     "/{device_id}/water",
-    dependencies=[Security(caller, scopes=["water:read"]), Depends(device_scope_guard)],
+    dependencies=[Security(require_permission(Permission.WATER_READ))],
     summary="读板配置与状态",
 )
 async def read_status(device_id: str) -> CommandOutcome:

@@ -18,6 +18,8 @@ os.environ.setdefault("OIDC_ISSUER", "https://auth.example.test")
 os.environ.setdefault("OIDC_CLIENT_ID", "ntu-shower-test")
 os.environ.setdefault("OIDC_CLIENT_SECRET", "test-oidc-secret")
 os.environ.setdefault("PUBLIC_BASE_URL", "https://shower.example.test")
+os.environ.setdefault("OPA_URL", "http://opa.example.test")
+os.environ.setdefault("CASDOOR_ORGANIZATION", "ryanliu")
 
 import pytest
 from fastapi import FastAPI
@@ -47,12 +49,13 @@ def _disable_device_token_in_tests(monkeypatch: pytest.MonkeyPatch) -> None:
 def _fake_casdoor(monkeypatch: pytest.MonkeyPatch) -> None:
     """把令牌校验器与 Authlib 客户端的 HTTP 传输切换到进程内假 Casdoor。"""
     import httpx2
-    from tests.fake_idp import CLIENT_ID, CLIENT_SECRET, FAKE_IDP, ISSUER, RESOURCE
+    from tests.fake_idp import CLIENT_ID, CLIENT_SECRET, FAKE_IDP, FAKE_OPA, ISSUER, OPA_URL, RESOURCE
 
     from app.modules.auth import authorizer as authz
-    from app.modules.auth import oidc
+    from app.modules.auth import directory, oidc
 
     FAKE_IDP.reset()
+    FAKE_OPA.reset()
     transport = httpx2.MockTransport(FAKE_IDP.handle)
     verifier = oidc.TokenVerifier(
         issuer=ISSUER,
@@ -61,13 +64,16 @@ def _fake_casdoor(monkeypatch: pytest.MonkeyPatch) -> None:
         transport=transport,
     )
     monkeypatch.setattr(oidc, "_verifier", verifier)
+    opa_transport = httpx2.MockTransport(FAKE_OPA.handle)
+    monkeypatch.setattr(authz, "_client", authz.OPAClient(base_url=OPA_URL, transport=opa_transport))
     monkeypatch.setattr(
-        authz,
-        "_authorizer",
-        authz.CasdoorAuthorizer(
+        directory,
+        "_directory",
+        directory.CasdoorDirectory(
             issuer=ISSUER,
             client_id=CLIENT_ID,
             client_secret=CLIENT_SECRET,
+            organization="ryanliu",
             transport=transport,
         ),
     )
@@ -239,24 +245,21 @@ def fresh_db(
 
 @pytest.fixture
 def admin_headers(fresh_db: str) -> dict[str, str]:
-    """管理台调用方：通配动作权限与设备作用域。"""
+    """管理台调用方：项目管理员，拥有全部权限与全部设备范围。"""
     from tests import identity
-    from tests.fake_idp import FAKE_IDP
 
     _ = fresh_db
-    token = FAKE_IDP.access_token(ADMIN_USER, ["*"], ["*"], client_id="测试客户端", display_name="测试管理员")
-    return identity.bearer(token)
+    return identity.issue_headers(ADMIN_USER, ["*"], ["*"], display_name="测试管理员")
 
 
 @pytest.fixture
 def ops_headers(fresh_db: str) -> dict[str, str]:
-    """用户面调用方：sessions:write 与 devices:photo 权限，作用域通配。
+    """用户面调用方：session:write 与 device:photo 权限，设备范围通配。
 
     同时登记一台已受信设备 dev-test-0001：用户面操作类接口的鉴权链要求设备
     存在且已受信，需要现成目标的用例直接使用常量 TRUSTED_DEVICE_ID。
     """
     from tests import identity
-    from tests.fake_idp import FAKE_IDP
 
     from app.db.base import utcnow
     from app.db.session import Database
@@ -279,14 +282,13 @@ def ops_headers(fresh_db: str) -> dict[str, str]:
             devices_store.set_trusted(session, TRUSTED_DEVICE_ID, True)
     finally:
         database.dispose()
-    token = FAKE_IDP.access_token(
+    return identity.issue_headers(
         OPS_USER,
-        ["sessions:write", "devices:photo"],
+        ["session:write", "device:photo"],
         ["*"],
         client_id="测试客户端",
         display_name="测试用",
     )
-    return identity.bearer(token)
 
 
 @pytest.fixture

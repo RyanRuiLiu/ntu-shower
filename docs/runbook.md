@@ -33,7 +33,7 @@
 三层痕迹，以 `command_id` 与 `trace_id` 贯通（标准见 docs/adr/「可观测性」）：
 
 ```bash
-# ① HTTP/网关审计（谁、何时、调了什么、结果）。管理面需具备 audit:read 的 Casdoor access token
+# ① HTTP/网关审计（谁、何时、调了什么、结果）。管理面需具备 audit:read 权限的成员 access token
 curl -s -H "Authorization: Bearer <Casdoor access token>" \
   "https://ntu-shower.ryanliu.cn/api/v1/audit/calls?device_id=<设备>&limit=100"
 
@@ -59,8 +59,9 @@ ssh root@ryanliu.cn 'journalctl CONTAINER_NAME=ntu-shower-ntu-shower-1 --since "
 
 发布准备在本地完成；生产部署见下一节。
 
-1. 更新版本号：`server/app/core/version.py`、`server/pyproject.toml`、`android/app/build.gradle.kts`
-   三处一致（由 `tests/test_version_consistency.py` 强制）。
+1. 更新版本号：`server/app/core/version.py`、`server/pyproject.toml`、
+   `android/app/build.gradle.kts` 三处由 `tests/test_version_consistency.py` 强制一致；
+   `server/uv.lock` 的项目版本由 `uv lock --check` 校验。
 2. 更新 `CHANGELOG.md`；破坏性变更单列并给出升级步骤。
 3. 执行全量质量检查 `sh scripts/check.sh`；设备端另行执行
    `./gradlew detekt :app:lintDebug :app:testDebugUnitTest :app:jacocoUnitTestCoverageVerification`。
@@ -69,6 +70,9 @@ ssh root@ryanliu.cn 'journalctl CONTAINER_NAME=ntu-shower-ntu-shower-1 --since "
 6. 创建带注释的 `v<版本>` 标签并推送；用 `CHANGELOG.md` 对应章节创建 GitHub Release。
 
 ## 部署
+
+部署前置：`opa` 服务已按独立 `opa` 仓库发布并在内部 `web` 网络可达；加密配置包含
+`OPA_URL`、`CASDOOR_ORGANIZATION` 与首位管理员的 `BOOTSTRAP_ADMIN_SUBJECT`。
 
 **自动路径（默认）**：推送 `main` → CI 构建并推送镜像 → 签名调用 webhook → `deploy.sh`
 校验配置、按提交 SHA 与镜像 digest 检出并重建容器 → 健康检查通过后写入发布记录；失败时
@@ -148,15 +152,13 @@ alembic upgrade head && alembic check
 
 - 凭据校验在 `accept()` 之后，无效凭据以 RFC 6455 1008 关闭帧拒绝；设备端收到 1008 清凭据后走 claim 自注册换真凭据（决策见 `docs/adr/`）
 - `DEVICE_ENROLL_TOKEN` 在 `/opt/ntu-shower/.env`，值与 APK 构建期的 `deviceEnrollToken` 一致；留空即注册通道关闭，装了 APK 的设备会收到 401
-- 账号与令牌由 Casdoor 管理：管理台完成 OIDC 登录后建立服务端会话，外部调用方持 Casdoor access token 访问 API
-- 生产 Casdoor 组织 `ryanliu` 是统一用户池，组织内各项目使用独立 Application 并共享 SSO 会话；`app-ntu-shower` 用于管理台，`app-ryanliu` 用于账号中心。两者重定向 URI 分别为 ntu-shower 的回调地址/站点根地址与账号中心配置，`app-ntu-shower` 的 Back-Channel Logout 指向 `/api/v1/auth/backchannel-logout`；两应用统一默认组 `ryanliu/normal-user`（组 ID）与 `Token group format = Name (group)`（存储值 `Name`），允许用户从任一应用注册。两个应用的 OAuth Scopes 白名单仅配置 `openid`、`profile`，不得授予动作 scope。
-- 管理台权限由 Casdoor Role 与 Permission 实时判定，后端使用 `app-ntu-shower` 的客户端凭据调用 `/api/enforce`：
-  - 群组 `normal-user` 只保留默认注册用途；业务权限不通过群组配置。旧权限组 `ntu-shower-admin`、`ntu-shower-sessions`、`ntu-shower-water` 已移除。
-  - 角色 `ntu-shower-admin`（组织 `ryanliu`）保存管理员成员，并关联下列全部 Permission 的 `Roles`。
-  - 按 `server/app/modules/auth/permissions.py` 的 `ACTION_SCOPES` 建立 Permission：名称为 `ntu-shower-<resource>-<action>`（冒号替换为连字符，例如 `sessions:write` 对应 `ntu-shower-sessions-write`），模型 `built-in/user-model-built-in`，`ResourceType=Custom`，`Resources=["ntu-shower"]`，`Actions=["<resource>:<action>"]`，`Effect=Allow`，启用；`DisplayName` 取 `SCOPE_LABELS` 中文标签。
-  - 需要单独授予某个用户某动作时，把该用户加入对应 Permission 的 `Users`，或建立职责角色并加入其 `Roles`；不要创建以动作或套餐命名的用户组。用户可同时属于多个组/角色并直接拥有多个 Permission，动作 scope 叠加。
-  - 权限变更在下一次请求生效，无需用户重新登录；Casdoor 不可用或配置缺失时后端默认拒绝并返回 `503 auth-unavailable`。
-- 外部调用方接入：每个调用方在组织 `ryanliu` 建立独立 Application，按最小权限配置其 Scopes 白名单（只包含该调用方需要的动作 scope 与设备作用域），使用该应用的客户端凭据获取 access token；不要复用管理台 `app-ntu-shower` 申请动作 scope。后续项目另建 Application、项目资源标识（如 `project2`）与 `<project2>-*` Role/Permission，后端只查询本项目 Permission。
+- 账号与令牌由 Casdoor 管理：管理台完成 OIDC 登录后建立服务端会话，外部调用方持 Casdoor access token 访问 API；OAuth `scope` 只表达标准 OIDC/OAuth 客户端范围（管理台为 `openid profile`），不承载业务权限。
+- 生产 Casdoor 组织 `ryanliu` 是统一用户池，组织内各项目使用独立 Application 并共享 SSO 会话；`app-ntu-shower` 用于管理台，`app-ryanliu` 用于账号中心。两者重定向 URI 分别为 ntu-shower 的回调地址/站点根地址与账号中心配置，`app-ntu-shower` 的 Back-Channel Logout 指向 `/api/v1/auth/backchannel-logout`；两应用统一默认组 `ryanliu/normal-user`（组 ID）与 `Token group format = Name (group)`（存储值 `Name`），允许用户从任一应用注册。
+- 授权边界按 ADR-0031：Casdoor 不再负责项目角色、业务权限与设备范围，后端不调用 `/api/enforce`；OPA 为唯一 PDP，FastAPI 为统一 PEP，项目 SQLite 保存成员、角色、权限与设备范围（PIP）。Casdoor 中曾用于旧授权模型的 Role、Permission 与 Group 不被本服务读取。
+- 必需配置：`OPA_URL` 指向 OPA Data API（容器编排内为 `http://opa:8181`）；`CASDOOR_ORGANIZATION` 指定管理台搜索用户目录的 Casdoor 组织 name；`BOOTSTRAP_ADMIN_SUBJECT` 为首位管理员的 Casdoor 用户 `id`（OIDC `sub`），留空时不初始化管理员。
+- 项目角色、权限、成员与设备范围在管理台「成员与权限」页维护；写操作记录审计日志。`user` 主体标识为 Casdoor 用户 `id`，`application` 主体标识为 Casdoor 应用 `clientId`。
+- 受保护请求由 PEP 读取项目主体事实并调用 OPA Data API；OPA 不可用、超时或响应无效时默认拒绝并返回 `503 auth-unavailable`；成员、角色与设备范围变更在下一次请求生效，无需重新登录。
+- 外部调用方接入：每个调用方在组织 `ryanliu` 建立独立 Application，使用 Client Credentials 获取 access token，并在管理台以该应用 `clientId` 登记 `application` 成员、分配所需角色与设备范围；请求令牌时以 RFC 8707 `resource` 参数指定 `PUBLIC_BASE_URL`。用户委托调用以 OIDC `sub` 作为成员主体标识。
 - OTA 只保留稳定回滚点与当前版本；带缺陷的过渡版按 `DELETE /api/v1/ota/releases/{version}` 下架，发布记录与 APK 文件一起删
 
 ## 备份与恢复

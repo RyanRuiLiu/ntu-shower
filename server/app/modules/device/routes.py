@@ -11,12 +11,12 @@
   `actions` 由 auth.allowed_actions 按调用方权限与作用域算出，客户端不复制
   判定规则。
 - `GET /devices/{device_id}`：单台运维档案（版本、信任、IP、时钟偏差等诊断
-  字段），devices:read 专属，管理台设备表专用。
+  字段），device:read 专属，管理台设备表专用。
 
 ## 守卫
 
-管理面要求 `devices:write`；对单台设备的端点额外做对象级 device_scope 检查，
-下发命令的端点还要求设备已信任且在线（require_trusted_online_device）——把命令
+管理面要求 `device:read` 或 `device:write`；对单台设备的端点额外做对象级设备范围
+检查，下发命令的端点还要求设备已信任且在线（require_trusted_online_device）——把命令
 发往离线设备只会产生无意义的等待超时。
 
 hold 存在时（含尚未施加的意图），`clock-set`、`restart-bath`、`reboot` 额外
@@ -50,8 +50,8 @@ from app.core.tokens import extract_bearer, hash_token
 from app.db.base import utcnow
 from app.db.deps import get_db
 from app.db.session import run_with_session
-from app.modules.auth.dependencies import caller, device_scope_filter, device_scope_guard, optional_caller
-from app.modules.auth.permissions import allowed_actions
+from app.modules.auth.dependencies import device_query_filter, optional_caller, require_permission
+from app.modules.auth.permissions import Permission, allowed_actions
 from app.modules.device import crud, schemas, service
 from app.modules.device.commands import reject_overloaded
 from app.modules.device.dependencies import DEVICE_ACTION_TIMEOUT_S, device_action
@@ -122,23 +122,23 @@ def enroll_device(
 
 
 #: 设备管理面分两个 router：对设备集合的（runtime、order）只要求权限；对单台设备的
-#: 全部端点额外做对象级 device_scope 检查（OWASP IDOR）——路由级依赖取路径参数，
+#: 全部端点额外做对象级设备范围检查（OWASP IDOR）——路由级依赖取路径参数，
 #: 因此按"路径是否包含 {device_id}"划分。
 admin_router = APIRouter(
     prefix="/api/v1/devices",
-    dependencies=[Security(caller, scopes=["devices:write"])],
+    dependencies=[Security(require_permission(Permission.DEVICE_WRITE))],
     tags=["devices-admin"],
     responses=problem_responses(401, 403, 422),
 )
 device_router = APIRouter(
     prefix="/api/v1/devices",
-    dependencies=[Security(caller, scopes=["devices:write"]), Depends(device_scope_guard)],
+    dependencies=[Security(require_permission(Permission.DEVICE_WRITE))],
     tags=["devices-admin"],
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 device_read_router = APIRouter(
     prefix="/api/v1/devices",
-    dependencies=[Security(caller, scopes=["devices:read"]), Depends(device_scope_guard)],
+    dependencies=[Security(require_permission(Permission.DEVICE_READ))],
     tags=["devices-admin"],
     responses=problem_responses(401, 403, 404, 422),
 )
@@ -162,12 +162,11 @@ def _reject_power_rewrite_during_hold(session: Session, device_id: str) -> None:
 
 
 # 全队读取型端点单独一个 router：device_read_router 的对象级守卫按路径 device_id
-# 判定，本端点的过滤值是查询参数（可缺省=全队），对象级边界由 device_scope_filter
-# 按调用方作用域判定。字面量 /link-events 必须先于 /{device_id} 注册——Starlette 按
+# 判定，本端点的过滤值是查询参数（可缺省=全队），对象级边界由 device_query_filter
+# 经 OPA 判定。字面量 /link-events 必须先于 /{device_id} 注册——Starlette 按
 # 注册顺序匹配，否则会被设备详情路由截走。
 device_history_router = APIRouter(
     prefix="/api/v1/devices",
-    dependencies=[Security(caller, scopes=["devices:read"])],
     tags=["devices-admin"],
     responses=problem_responses(401, 403, 422),
 )
@@ -175,7 +174,7 @@ device_history_router = APIRouter(
 
 @device_history_router.get("/link-events", summary="设备上下线历史（全队或按设备过滤）")
 def list_device_link_events(
-    device_id: str | None = Depends(device_scope_filter),
+    device_id: str | None = Depends(device_query_filter(Permission.DEVICE_READ)),
     limit: int = Query(default=100, ge=1, le=500),
     session: Session = Depends(get_db),
 ) -> list[schemas.LinkEventRow]:
@@ -205,7 +204,7 @@ def list_devices(
     """
     items: list[DeviceListItem] = []
     # 权限在循环外取一次：匿名调用没有身份，取不到就是空表，actions 随后由作用域否决
-    scopes = identity["scopes"] if identity is not None else []
+    permissions = identity["permissions"] if identity is not None else []
     for record in service.list_devices(session):
         in_scope = identity is not None and (
             "*" in identity["device_scope"] or record["device_id"] in identity["device_scope"]
@@ -213,7 +212,7 @@ def list_devices(
         items.append(
             {
                 **service.to_summary(record),
-                "actions": allowed_actions(scopes) if in_scope else [],
+                "actions": allowed_actions(permissions) if in_scope else [],
             }
         )
     return items
@@ -291,7 +290,7 @@ async def get_live_device_log(
 def get_device(device_id: str, session: Session = Depends(get_db)) -> DeviceRecord:
     """单台设备的运维档案（版本、信任、来源 IP、时钟偏差等诊断字段）。
 
-    列表（GET /devices）是公开摘要；单项完整档案是管理面（devices:read）。
+    列表（GET /devices）是公开摘要；单项完整档案是管理面（device:read）。
     """
     return _require_device(session, device_id)
 
@@ -354,12 +353,12 @@ async def capture_screen(device_id: str) -> CommandOutcome:
 
 @router.post(
     "/devices/{device_id}/photo",
-    dependencies=[Security(caller, scopes=["devices:photo"]), Depends(device_scope_guard)],
+    dependencies=[Security(require_permission(Permission.DEVICE_PHOTO))],
     summary="摄像头拍照",
     responses=problem_responses(401, 403, 404, 409),
 )
 async def photo(device_id: str) -> CommandOutcome:
-    """摄像头拍照。要求 devices:photo 且设备在 device_scope 内。
+    """摄像头拍照。要求 device:photo 且设备在设备范围内。
 
     挂在设备域：拍照是设备能力，与它操作的是哪场会话无关；屏幕抓取（/capture）
     与摄像头拍照（/photo）在这里并列。

@@ -177,7 +177,7 @@ def test_admin_identity_shares_user_endpoints(
     ops_headers: dict[str, str],
     admin_headers: dict[str, str],
 ) -> None:
-    """管理台凭 session/photo scope 调用同一路径：与用户面同源同错（perform_* 只有一份）。"""
+    """管理台凭 session:write 与 device:photo 权限调用同一路径：与用户面同源同错（perform_* 只有一份）。"""
     with device_link.trusted_online(client, TRUSTED, admin_headers):
         _seed_door(TRUSTED, 1, card_no=1001)
         user_plane = client.post(f"/api/v1/devices/{TRUSTED}/assign", json=ASSIGN_PAYLOAD, headers=ops_headers)

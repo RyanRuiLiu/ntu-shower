@@ -52,12 +52,20 @@ TASK_NOT_FOUND = Problem("task-not-found", 404, "找不到后台任务")
 
 # ── 访问授权 ──
 # 失败码对齐 RFC 6750 §3.1 的 error code：凭据无效 invalid-token、权限不足
-# insufficient-scope（scope 是 OAuth2 对权限的官方称谓，与守卫的 WWW-Authenticate
-# 头同一词汇）。unauthenticated 不属于 Bearer 语义（尚未提供凭据），不属于 RFC 6750。
+# insufficient-scope（沿用 OAuth2 对权限不足的官方错误码，与守卫的
+# WWW-Authenticate 头同一词汇，不代表业务权限来自 OAuth scope）。
+# unauthenticated 不属于 Bearer 语义（尚未提供凭据），不属于 RFC 6750。
 UNAUTHENTICATED = Problem("unauthenticated", 401, "需要身份")
 INVALID_TOKEN = Problem("invalid-token", 401, "凭据无效")
 INSUFFICIENT_SCOPE = Problem("insufficient-scope", 403, "权限不足")
 INVALID_LOGOUT_TOKEN = Problem("invalid-logout-token", 400, "注销令牌无效")
+ROLE_NOT_FOUND = Problem("role-not-found", 404, "找不到角色")
+MEMBER_NOT_FOUND = Problem("member-not-found", 404, "找不到成员")
+ROLE_NAME_TAKEN = Problem("role-name-taken", 409, "角色名称已存在")
+ROLE_IN_USE = Problem("role-in-use", 409, "角色不可删除")
+MEMBER_EXISTS = Problem("member-exists", 409, "成员已存在")
+UNKNOWN_PERMISSION = Problem("unknown-permission", 422, "未知权限")
+UNKNOWN_DEVICE = Problem("unknown-device", 422, "未知设备")
 
 # ── 远程配置 ──
 INVALID_CONFIG = Problem("invalid-config", 422, "配置值不合法")
@@ -70,7 +78,7 @@ TOO_MANY_REQUESTS = Problem("too-many-requests", 429, "请求过于频繁")
 
 # ── 服务端故障 ──
 INTERNAL = Problem("internal", 500, "服务器内部错误")
-AUTH_UNAVAILABLE = Problem("auth-unavailable", 503, "认证服务暂不可用")
+AUTH_UNAVAILABLE = Problem("auth-unavailable", 503, "认证或权限服务暂不可用")
 
 #: 供测试与文档校验的完整清单。新增类型必须登记于此表，否则自查会漏。
 REGISTRY: tuple[Problem, ...] = (
@@ -104,6 +112,13 @@ REGISTRY: tuple[Problem, ...] = (
     INVALID_TOKEN,
     INSUFFICIENT_SCOPE,
     INVALID_LOGOUT_TOKEN,
+    ROLE_NOT_FOUND,
+    MEMBER_NOT_FOUND,
+    ROLE_NAME_TAKEN,
+    ROLE_IN_USE,
+    MEMBER_EXISTS,
+    UNKNOWN_PERMISSION,
+    UNKNOWN_DEVICE,
     INVALID_CONFIG,
     VALIDATION_FAILED,
     TOO_MANY_REQUESTS,

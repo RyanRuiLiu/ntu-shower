@@ -60,10 +60,10 @@ function retry() {
       </div>
 
       <SessionActions
-        v-if="session.canAccess(['sessions:write']) || session.canAccess(['devices:photo'])"
+        v-if="session.canAccess(['session:write']) || session.canAccess(['device:photo'])"
       />
 
-      <JobsBoard v-if="session.canAccess(['jobs:read'])" />
+      <JobsBoard v-if="session.canAccess(['job:read'])" />
     </StateViews>
   </div>
 </template>

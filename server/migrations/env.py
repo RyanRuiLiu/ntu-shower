@@ -21,7 +21,15 @@ from app.db.engine import create_db_engine
 
 # 表模型分散在各域目录：这里逐个导入，metadata 才完整——漏一个模型，
 # 自动生成的迁移就会包含一条「删表」。
-from app.modules.auth.models import LogoutTokenJti, WebSession  # noqa: F401
+from app.modules.auth.models import (  # noqa: F401
+    LogoutTokenJti,
+    ProjectMember,
+    ProjectMemberDevice,
+    ProjectMemberRole,
+    ProjectRole,
+    ProjectRolePermission,
+    WebSession,
+)
 from app.modules.config.models import AppSettings  # noqa: F401
 from app.modules.device.models import (  # noqa: F401
     Device,

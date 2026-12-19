@@ -17,7 +17,8 @@ from app.core.logging import log_event
 from app.core.problems import INVALID_CONFIG, ApiProblemError
 from app.db.deps import get_db
 from app.db.session import run_with_session
-from app.modules.auth.dependencies import caller, device_scope_guard, require_trusted_online_device
+from app.modules.auth.dependencies import require_permission, require_trusted_online_device
+from app.modules.auth.permissions import Permission
 from app.modules.config import notifier, store
 from app.modules.config.schemas import (
     ConfigPushNotice,
@@ -67,7 +68,11 @@ def _validated_device_overrides(values: ConfigValues) -> ConfigValues:
     return checked
 
 
-@admin_router.get("/config/spec", dependencies=[Security(caller, scopes=["config:read"])], summary="配置登记表")
+@admin_router.get(
+    "/config/spec",
+    dependencies=[Security(require_permission(Permission.CONFIG_READ))],
+    summary="配置登记表",
+)
 def get_config_spec() -> ConfigSpecCatalog:
     """返回配置登记表，包括各配置键的类型、范围、默认值、归属、分组与说明。
 
@@ -80,14 +85,22 @@ def get_config_spec() -> ConfigSpecCatalog:
     }
 
 
-@admin_router.get("/config", dependencies=[Security(caller, scopes=["config:read"])], summary="全局配置现值")
+@admin_router.get(
+    "/config",
+    dependencies=[Security(require_permission(Permission.CONFIG_READ))],
+    summary="全局配置现值",
+)
 def get_global_config(session: Session = Depends(get_db)) -> GlobalConfigView:
     """全局配置的当前有效值（默认值叠加全局覆盖）。"""
     revision, _overrides = store.get_global_overrides(session)
     return {"revision": revision, "config": store.global_effective(session)}
 
 
-@admin_router.put("/config", dependencies=[Security(caller, scopes=["config:write"])], summary="更新全局配置并推送")
+@admin_router.put(
+    "/config",
+    dependencies=[Security(require_permission(Permission.CONFIG_WRITE))],
+    summary="更新全局配置并推送",
+)
 async def put_global_config(req: ConfigUpdateRequest) -> GlobalConfigUpdateResult:
     """更新全局覆盖，并把新的有效配置推送给所有在线设备。"""
     before, revision, overrides = await run_with_session(store.save_global_overrides, _validated(req.config))
@@ -116,7 +129,7 @@ async def put_global_config(req: ConfigUpdateRequest) -> GlobalConfigUpdateResul
 @admin_router.get(
     "/devices/{device_id}/config",
     summary="单台设备配置",
-    dependencies=[Security(caller, scopes=["config:read"]), Depends(device_scope_guard)],
+    dependencies=[Security(require_permission(Permission.CONFIG_READ))],
 )
 def get_device_config(device_id: str, session: Session = Depends(get_db)) -> DeviceConfigView:
     """返回该设备的有效配置及其覆盖项，用于区分"已单独覆盖"与"跟随全局"。
@@ -140,7 +153,7 @@ def _save_device_config(session: Session, device_id: str, values: ConfigValues) 
 
 @admin_router.put(
     "/devices/{device_id}/config",
-    dependencies=[Security(caller, scopes=["config:write"]), Depends(device_scope_guard)],
+    dependencies=[Security(require_permission(Permission.CONFIG_WRITE))],
     summary="设置单台覆盖并推送",
     responses=problem_responses(404, 409),
 )

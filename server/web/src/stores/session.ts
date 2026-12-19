@@ -7,17 +7,22 @@ import { useDevicesStore } from './devices'
 let readyPromise: Promise<void> | null = null
 
 /**
- * 会话：登录态与权限集合是全局的单一事实。
+ * 会话：登录态与项目权限集合是全局的单一事实。
  *
  * `active` 只由这里的动作翻转——HTTP 客户端在 401 时广播（`listen` 注册）；
- * `scopes` 取自已认证身份，视图通过 `canAccess` 判定管理面可见性。
+ * `permissions` 由服务端从项目成员角色聚合后返回，视图通过 `canAccess` 判定
+ * 管理面可见性；最终授权仍由服务端 OPA 策略判定。
  */
 export const useSessionStore = defineStore('session', {
   state: () => ({
     active: false,
+    subject: '',
+    subjectType: '',
     username: '',
     name: '',
-    scopes: [] as string[],
+    roles: [] as string[],
+    permissions: [] as string[],
+    deviceScope: [] as string[],
     /** 初始校准是否完成：完成前导航与守卫都不渲染，避免按未定状态闪现。 */
     ready: false,
     /** 有效会话过期的次数（0 = 未发生）。App 监听它引导重新登录；
@@ -29,7 +34,7 @@ export const useSessionStore = defineStore('session', {
     canAccess:
       (state) =>
       (required: string[]): boolean =>
-        required.every((scope) => state.scopes.includes('*') || state.scopes.includes(scope)),
+        required.every((permission) => state.permissions.includes(permission)),
   },
   actions: {
     /** 挂接 HTTP 客户端的 401 广播；App 装配时调用一次。 */
@@ -41,11 +46,20 @@ export const useSessionStore = defineStore('session', {
     expire() {
       if (!this.active) return
       this.active = false
-      this.scopes = []
+      this.clearIdentity()
       this.expiredCount += 1
       // 运维档案随会话一起失效：不能让管理面数据（水控行等）留在访客视图里
       useDevicesStore().runtime = []
       useDevicesStore().runtimeFailures = []
+    },
+    clearIdentity() {
+      this.subject = ''
+      this.subjectType = ''
+      this.username = ''
+      this.name = ''
+      this.roles = []
+      this.permissions = []
+      this.deviceScope = []
     },
     /**
      * 校准登录态并只做一次；路由守卫与装配都等它——守卫拿到的必须是
@@ -58,13 +72,17 @@ export const useSessionStore = defineStore('session', {
     async init() {
       try {
         const me = await api.me()
+        this.subject = me.subject
+        this.subjectType = me.subject_type
         this.username = me.username
         this.name = me.name
-        this.scopes = me.scopes
+        this.roles = me.roles
+        this.permissions = me.permissions
+        this.deviceScope = me.device_scope
         this.active = true
       } catch {
         this.active = false
-        this.scopes = []
+        this.clearIdentity()
       } finally {
         this.ready = true
       }

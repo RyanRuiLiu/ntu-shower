@@ -21,12 +21,40 @@ from sqlalchemy.orm import Session
 from app.contracts import Caller
 from app.core.config import settings
 from app.core.errors import problem_responses
-from app.core.problems import AUTH_UNAVAILABLE, INVALID_LOGOUT_TOKEN, INVALID_TOKEN, ApiProblemError
+from app.core.logging import log_event
+from app.core.problems import (
+    AUTH_UNAVAILABLE,
+    INVALID_LOGOUT_TOKEN,
+    INVALID_TOKEN,
+    MEMBER_EXISTS,
+    MEMBER_NOT_FOUND,
+    ROLE_IN_USE,
+    ROLE_NAME_TAKEN,
+    ROLE_NOT_FOUND,
+    UNKNOWN_DEVICE,
+    UNKNOWN_PERMISSION,
+    VALIDATION_FAILED,
+    ApiProblemError,
+)
 from app.db.deps import get_db
 from app.db.session import run_with_session
-from app.modules.auth import crud, oidc
+from app.modules.auth import access, crud, oidc
 from app.modules.auth.dependencies import caller as caller_guard
-from app.modules.auth.schemas import BackchannelLogoutResult, MeView
+from app.modules.auth.dependencies import require_permission
+from app.modules.auth.directory import DirectoryUnavailableError, get_casdoor_directory
+from app.modules.auth.models import SubjectType
+from app.modules.auth.permissions import PERMISSION_DEFINITIONS, Permission
+from app.modules.auth.schemas import (
+    BackchannelLogoutResult,
+    DirectoryUserView,
+    MemberCreateInput,
+    MemberUpdateInput,
+    MemberView,
+    MeView,
+    PermissionView,
+    RoleInput,
+    RoleView,
+)
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -192,14 +220,314 @@ def backchannel_logout(
     responses=problem_responses(401),
 )
 def me(current: Caller = Security(caller_guard)) -> MeView:
-    """返回当前调用方的用户名、显示名、动作权限、设备作用域与客户端标识。"""
+    """返回当前调用方的身份、项目角色、权限集合与设备范围。"""
     return MeView(
+        subject=current["subject"],
+        subject_type=current["subject_type"],
         username=current["username"],
         name=current["name"],
-        scopes=current["scopes"],
+        roles=current["roles"],
+        permissions=current["permissions"],
         device_scope=current["device_scope"],
         client_id=current["client_id"],
     )
+
+
+def _role_view(role: access.RoleFacts) -> RoleView:
+    return RoleView(
+        id=role.id,
+        name=role.name,
+        description=role.description,
+        permissions=list(role.permissions),
+    )
+
+
+def _member_view(member: access.MemberFacts) -> MemberView:
+    return MemberView(
+        id=member.id,
+        subject_type=member.subject_type.value,
+        subject_id=member.subject_id,
+        username=member.username,
+        name=member.name,
+        role_ids=list(member.role_ids),
+        roles=list(member.roles),
+        all_devices=member.all_devices,
+        device_ids=list(member.device_ids),
+    )
+
+
+def _access_problem(exc: Exception) -> ApiProblemError:
+    if isinstance(exc, access.RoleNotFoundError):
+        return ApiProblemError(ROLE_NOT_FOUND)
+    if isinstance(exc, access.MemberNotFoundError):
+        return ApiProblemError(MEMBER_NOT_FOUND)
+    if isinstance(exc, access.RoleNameTakenError):
+        return ApiProblemError(ROLE_NAME_TAKEN)
+    if isinstance(exc, access.RoleInUseError):
+        return ApiProblemError(ROLE_IN_USE, str(exc))
+    if isinstance(exc, access.MemberExistsError):
+        return ApiProblemError(MEMBER_EXISTS)
+    if isinstance(exc, access.AccessValidationError):
+        if exc.kind == "unknown-permission":
+            return ApiProblemError(UNKNOWN_PERMISSION, exc.detail)
+        if exc.kind == "unknown-device":
+            return ApiProblemError(UNKNOWN_DEVICE, exc.detail)
+        return ApiProblemError(VALIDATION_FAILED, exc.detail)
+    raise exc
+
+
+@router.get(
+    "/permissions",
+    response_model=list[PermissionView],
+    dependencies=[Security(require_permission(Permission.ACCESS_READ))],
+    summary="项目权限目录",
+    responses=problem_responses(401, 403),
+)
+def list_permissions() -> list[PermissionView]:
+    """返回项目可分配的资源-动作权限目录。"""
+    return [
+        PermissionView(
+            key=definition.key,
+            resource_type=definition.resource_type,
+            action=definition.action,
+            label=definition.label,
+            device_bound=definition.device_bound,
+        )
+        for definition in PERMISSION_DEFINITIONS.values()
+    ]
+
+
+@router.get(
+    "/users",
+    response_model=list[DirectoryUserView],
+    dependencies=[Security(require_permission(Permission.ACCESS_READ))],
+    summary="搜索 Casdoor 用户目录",
+    responses=problem_responses(401, 403, 422, 503),
+)
+def search_directory_users(
+    keyword: str = Query(default="", max_length=64, description="用户名、显示名或邮箱关键词"),
+) -> list[DirectoryUserView]:
+    """服务端代理查询 Casdoor 用户目录，返回稳定用户 id 供成员登记。"""
+    try:
+        users = get_casdoor_directory().search_users(keyword)
+    except DirectoryUnavailableError as exc:
+        raise ApiProblemError(AUTH_UNAVAILABLE, "Casdoor 用户目录暂不可用") from exc
+    return [DirectoryUserView(id=user.id, username=user.username, name=user.name) for user in users]
+
+
+@router.get(
+    "/roles",
+    response_model=list[RoleView],
+    dependencies=[Security(require_permission(Permission.ACCESS_READ))],
+    summary="项目角色清单",
+    responses=problem_responses(401, 403),
+)
+def list_roles(session: Session = Depends(get_db)) -> list[RoleView]:
+    return [_role_view(role) for role in access.list_roles(session)]
+
+
+def _audit_access(current: Caller, event: str, message: str, **fields: object) -> None:
+    scalars: dict[str, object] = {}
+    for key, value in fields.items():
+        if isinstance(value, (list, tuple)):
+            scalars[key] = ",".join(str(item) for item in value)
+        else:
+            scalars[key] = value
+    log_event(
+        "INFO",
+        event,
+        message,
+        actor_subject=current["subject"],
+        actor_username=current["username"],
+        **scalars,
+    )
+
+
+@router.post(
+    "/roles",
+    response_model=RoleView,
+    summary="新建项目角色",
+    responses=problem_responses(401, 403, 409, 422),
+)
+def create_role(
+    payload: RoleInput,
+    current: Caller = Security(require_permission(Permission.ACCESS_WRITE)),
+    session: Session = Depends(get_db),
+) -> RoleView:
+    try:
+        role = access.create_role(
+            session,
+            name=payload.name,
+            description=payload.description,
+            permissions=payload.permissions,
+        )
+    except (access.RoleNameTakenError, access.AccessValidationError) as exc:
+        raise _access_problem(exc) from exc
+    _audit_access(
+        current,
+        "access.role-created",
+        "项目角色已创建",
+        role_id=role.id,
+        role=role.name,
+        permissions=list(role.permissions),
+    )
+    return _role_view(role)
+
+
+@router.put(
+    "/roles/{role_id}",
+    response_model=RoleView,
+    summary="更新项目角色",
+    responses=problem_responses(401, 403, 404, 409, 422),
+)
+def update_role(
+    role_id: int,
+    payload: RoleInput,
+    current: Caller = Security(require_permission(Permission.ACCESS_WRITE)),
+    session: Session = Depends(get_db),
+) -> RoleView:
+    try:
+        role = access.update_role(
+            session,
+            role_id,
+            name=payload.name,
+            description=payload.description,
+            permissions=payload.permissions,
+        )
+    except (access.RoleNotFoundError, access.RoleNameTakenError, access.AccessValidationError) as exc:
+        raise _access_problem(exc) from exc
+    _audit_access(
+        current,
+        "access.role-updated",
+        "项目角色已更新",
+        role_id=role.id,
+        role=role.name,
+        permissions=list(role.permissions),
+    )
+    return _role_view(role)
+
+
+@router.delete(
+    "/roles/{role_id}",
+    status_code=204,
+    summary="删除项目角色",
+    responses=problem_responses(401, 403, 404, 409, 422),
+)
+def delete_role(
+    role_id: int,
+    current: Caller = Security(require_permission(Permission.ACCESS_WRITE)),
+    session: Session = Depends(get_db),
+) -> Response:
+    try:
+        access.delete_role(session, role_id)
+    except (access.RoleNotFoundError, access.RoleInUseError) as exc:
+        raise _access_problem(exc) from exc
+    _audit_access(current, "access.role-deleted", "项目角色已删除", role_id=role_id)
+    return Response(status_code=204)
+
+
+@router.get(
+    "/members",
+    response_model=list[MemberView],
+    dependencies=[Security(require_permission(Permission.ACCESS_READ))],
+    summary="项目成员清单",
+    responses=problem_responses(401, 403),
+)
+def list_members(session: Session = Depends(get_db)) -> list[MemberView]:
+    return [_member_view(member) for member in access.list_members(session)]
+
+
+@router.post(
+    "/members",
+    response_model=MemberView,
+    summary="新增项目成员",
+    responses=problem_responses(401, 403, 409, 422),
+)
+def create_member(
+    payload: MemberCreateInput,
+    current: Caller = Security(require_permission(Permission.ACCESS_WRITE)),
+    session: Session = Depends(get_db),
+) -> MemberView:
+    try:
+        member = access.create_member(
+            session,
+            subject_type=SubjectType(payload.subject_type),
+            subject_id=payload.subject_id,
+            username=payload.username,
+            name=payload.name,
+            role_ids=payload.role_ids,
+            all_devices=payload.device_scope.all_devices,
+            device_ids=payload.device_scope.device_ids,
+        )
+    except (access.MemberExistsError, access.AccessValidationError) as exc:
+        raise _access_problem(exc) from exc
+    _audit_access(
+        current,
+        "access.member-created",
+        "项目成员已新增",
+        member_id=member.id,
+        subject_type=member.subject_type.value,
+        subject_id=member.subject_id,
+        roles=list(member.roles),
+        all_devices=member.all_devices,
+        device_ids=list(member.device_ids),
+    )
+    return _member_view(member)
+
+
+@router.put(
+    "/members/{member_id}",
+    response_model=MemberView,
+    summary="更新成员角色与设备范围",
+    responses=problem_responses(401, 403, 404, 422),
+)
+def update_member(
+    member_id: int,
+    payload: MemberUpdateInput,
+    current: Caller = Security(require_permission(Permission.ACCESS_WRITE)),
+    session: Session = Depends(get_db),
+) -> MemberView:
+    try:
+        member = access.update_member(
+            session,
+            member_id,
+            role_ids=payload.role_ids,
+            all_devices=payload.device_scope.all_devices,
+            device_ids=payload.device_scope.device_ids,
+        )
+    except (access.MemberNotFoundError, access.AccessValidationError) as exc:
+        raise _access_problem(exc) from exc
+    _audit_access(
+        current,
+        "access.member-updated",
+        "项目成员已更新",
+        member_id=member.id,
+        subject_type=member.subject_type.value,
+        subject_id=member.subject_id,
+        roles=list(member.roles),
+        all_devices=member.all_devices,
+        device_ids=list(member.device_ids),
+    )
+    return _member_view(member)
+
+
+@router.delete(
+    "/members/{member_id}",
+    status_code=204,
+    summary="删除项目成员",
+    responses=problem_responses(401, 403, 404, 422),
+)
+def delete_member(
+    member_id: int,
+    current: Caller = Security(require_permission(Permission.ACCESS_WRITE)),
+    session: Session = Depends(get_db),
+) -> Response:
+    try:
+        access.delete_member(session, member_id)
+    except access.MemberNotFoundError as exc:
+        raise _access_problem(exc) from exc
+    _audit_access(current, "access.member-deleted", "项目成员已删除", member_id=member_id)
+    return Response(status_code=204)
 
 
 __all__: list[str] = ["router"]

@@ -7,13 +7,20 @@ import type {
   DeviceConfigView,
   DeviceListItem,
   DeviceRecord,
+  DirectoryUserView,
   DoorView,
   GlobalConfigUpdateResult,
   GlobalConfigView,
   LinkEventRow,
+  MemberCreateInput,
+  MemberUpdateInput,
+  MemberView,
   MeView,
   OtaInstallRow,
+  PermissionView,
   ReleaseRecord,
+  RoleInput,
+  RoleView,
   UiInputChannel,
   UiKey,
   UiTouchRequest,
@@ -24,6 +31,65 @@ type Query = Record<string, string | number | undefined>
 export const api = {
   async me(): Promise<MeView> {
     return unwrap(client.GET('/api/v1/auth/me'))
+  },
+
+  // ── 成员与权限 ──
+  async permissionCatalog(): Promise<PermissionView[]> {
+    return unwrap(client.GET('/api/v1/auth/permissions'))
+  },
+
+  async searchDirectoryUsers(keyword: string): Promise<DirectoryUserView[]> {
+    return unwrap(client.GET('/api/v1/auth/users', { params: { query: { keyword } } }))
+  },
+
+  async roles(): Promise<RoleView[]> {
+    return unwrap(client.GET('/api/v1/auth/roles'))
+  },
+
+  async createRole(body: RoleInput): Promise<RoleView> {
+    return unwrap(client.POST('/api/v1/auth/roles', { body }))
+  },
+
+  async updateRole(roleId: number, body: RoleInput): Promise<RoleView> {
+    return unwrap(
+      client.PUT('/api/v1/auth/roles/{role_id}', {
+        params: { path: { role_id: roleId } },
+        body,
+      }),
+    )
+  },
+
+  async deleteRole(roleId: number): Promise<void> {
+    await unwrap(
+      client.DELETE('/api/v1/auth/roles/{role_id}', {
+        params: { path: { role_id: roleId } },
+      }),
+    )
+  },
+
+  async members(): Promise<MemberView[]> {
+    return unwrap(client.GET('/api/v1/auth/members'))
+  },
+
+  async createMember(body: MemberCreateInput): Promise<MemberView> {
+    return unwrap(client.POST('/api/v1/auth/members', { body }))
+  },
+
+  async updateMember(memberId: number, body: MemberUpdateInput): Promise<MemberView> {
+    return unwrap(
+      client.PUT('/api/v1/auth/members/{member_id}', {
+        params: { path: { member_id: memberId } },
+        body,
+      }),
+    )
+  },
+
+  async deleteMember(memberId: number): Promise<void> {
+    await unwrap(
+      client.DELETE('/api/v1/auth/members/{member_id}', {
+        params: { path: { member_id: memberId } },
+      }),
+    )
   },
 
   async doors(deviceId?: string): Promise<DoorView[]> {

@@ -127,11 +127,11 @@ def test_no_framework_validation_error_shape_in_contract(openapi_spec: dict) -> 
 
 
 def test_secured_operations_declare_auth_failures(openapi_spec: dict) -> None:
-    """带 security 要求的操作必须声明 401；要求具体 scope 的再声明 403。
+    """带 security 要求的操作必须声明 401；标注项目权限的再声明 403。
 
     OpenAPI 的 security 声明只描述「要什么凭据」，不描述「凭据不满足会怎样」；
-    消费方据响应码区分 401（凭据缺失或无效，换凭据）与 403（scope 或设备作用域
-    不满足，换凭据或申请作用域）。
+    消费方据响应码区分 401（凭据缺失或无效，换凭据）与 403（项目权限或设备范围
+    不满足）。
     """
     for path, method, operation in _iter_api_v1_operations(openapi_spec):
         security = operation.get("security") or []
@@ -139,9 +139,9 @@ def test_secured_operations_declare_auth_failures(openapi_spec: dict) -> None:
             continue
         responses = operation["responses"]
         assert "401" in responses, f"{method.upper()} {path} 要求凭据却未声明 401"
-        required_scopes = [s for item in security for scheme in item.values() for s in scheme]
-        if required_scopes:
-            assert "403" in responses, f"{method.upper()} {path} 要求 scope {required_scopes} 却未声明 403"
+        required_permission = operation.get("x-required-permission")
+        if required_permission:
+            assert "403" in responses, f"{method.upper()} {path} 要求权限 {required_permission} 却未声明 403"
 
 
 @pytest.mark.usefixtures("_openapi_served")

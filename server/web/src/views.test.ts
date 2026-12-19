@@ -37,6 +37,26 @@ class ResizeObserverStub {
 
 vi.stubGlobal('ResizeObserver', ResizeObserverStub)
 
+const ALL_PERMISSIONS = [
+  'session:write',
+  'device:read',
+  'device:write',
+  'device:photo',
+  'config:read',
+  'config:write',
+  'freelist:read',
+  'freelist:write',
+  'ota:read',
+  'ota:write',
+  'bridge:write',
+  'water:read',
+  'water:write',
+  'job:read',
+  'audit:read',
+  'access:read',
+  'access:write',
+]
+
 const DEVICES = [
   {
     device_id: 'dev-a1',
@@ -71,7 +91,7 @@ function setup() {
   devices.deviceId = 'dev-a1'
   const session = useSessionStore()
   session.active = true
-  session.scopes = ['*']
+  session.permissions = ALL_PERMISSIONS
   useDoorsStore().setAll([
     {
       device_id: 'dev-a1',
@@ -94,10 +114,14 @@ function setup() {
   return { pinia, devices, session }
 }
 
-async function render(component: Parameters<typeof mount>[0], active = true, scopes?: string[]) {
+async function render(
+  component: Parameters<typeof mount>[0],
+  active = true,
+  permissions?: string[],
+) {
   const { pinia, session } = setup()
   session.active = active
-  session.scopes = scopes ?? (active ? ['*'] : [])
+  session.permissions = permissions ?? (active ? ALL_PERMISSIONS : [])
   wrapper = mount(component, { global: { plugins: [pinia] } })
   await flushPromises()
   return wrapper
@@ -164,12 +188,25 @@ describe('视图冒烟测试', () => {
   })
 
   it('分配结算权限只显示分配结算面板', async () => {
-    const view = await render(OverviewView, true, ['sessions:write'])
+    const view = await render(OverviewView, true, ['session:write'])
     expect(view.text()).toContain('分配 / 结算')
     expect(view.text()).toContain('分配喷头')
     expect(view.text()).toContain('结算')
     expect(view.text()).not.toContain('水控板')
     expect(view.text()).not.toContain('拍照')
+  })
+
+  it('会话权限同时控制分配与结算按钮', async () => {
+    const view = await render(OverviewView, true, ['session:write'])
+    const labels = view.findAll('button').map((button) => button.text())
+    expect(labels).toContain('分配喷头')
+    expect(labels).toContain('结算')
+  })
+
+  it('仅有拍照权限时只显示拍照面板', async () => {
+    const view = await render(OverviewView, true, ['device:photo'])
+    expect(view.text()).toContain('拍照')
+    expect(view.text()).not.toContain('分配 / 结算')
   })
 
   it('水控权限只显示水控操作面板', async () => {

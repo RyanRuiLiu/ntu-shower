@@ -9,15 +9,15 @@ from typing import Any
 import httpx2
 import pytest
 from joserfc import jwk
-from tests.fake_idp import CLIENT_ID, FAKE_IDP, ISSUER, LOGOUT_EVENT, RESOURCE
+from tests.fake_idp import ADMIN_SUBJECT, CLIENT_ID, FAKE_IDP, ISSUER, LOGOUT_EVENT, RESOURCE
 
 from app.modules.auth import oidc
+from app.modules.auth.models import SubjectType
 from app.modules.auth.oidc import (
     InvalidTokenError,
     TokenVerifier,
     VerificationUnavailableError,
 )
-from app.modules.auth.permissions import parse_scope_claim
 
 
 def _verifier() -> TokenVerifier:
@@ -38,40 +38,32 @@ def _with_handler(handler: Callable[[httpx2.Request], httpx2.Response]) -> Token
     )
 
 
-def test_parse_scope_claim_separates_action_and_device_scopes() -> None:
-    assert parse_scope_claim("openid * device:* profile") == (["*"], ["*"])
-    assert parse_scope_claim("devices:photo sessions:write devices:read openid") == (
-        ["sessions:write", "devices:read", "devices:photo"],
-        [],
+def test_access_token_identity_ignores_business_like_scope_claim() -> None:
+    token = FAKE_IDP.access_token(
+        "ryan",
+        display_name="Ryan Liu",
+        overrides={"scope": "session:write device:*"},
     )
-    assert parse_scope_claim("device:dev-b device:dev-a device:dev-b device: unknown") == ([], ["dev-b", "dev-a"])
-    assert parse_scope_claim("") == ([], [])
-    assert parse_scope_claim("openid profile") == ([], [])
-
-
-def test_access_token_identity_and_claims() -> None:
-    token = FAKE_IDP.access_token("ryan", ["devices:read", "jobs:read"], ["dev-a"], display_name="Ryan Liu")
 
     identity = _verifier().verify_access_token(token)
 
-    assert identity.subject == "ryanliu/ryan"
+    assert identity.subject == ADMIN_SUBJECT
+    assert identity.subject_type is SubjectType.USER
     assert identity.username == "ryan"
     assert identity.name == "Ryan Liu"
     assert identity.client_id == "test-client"
-    assert identity.scopes == ["devices:read", "jobs:read"]
-    assert identity.device_scope == ["dev-a"]
 
 
 def test_access_token_falls_back_to_azp_for_machine_identity() -> None:
     token = FAKE_IDP.access_token(
         "ignored",
-        ["freelist:read"],
         overrides={"sub": None, "preferred_username": None, "name": None, "azp": "tools-client"},
     )
 
     identity = _verifier().verify_access_token(token)
 
     assert identity.subject == "tools-client"
+    assert identity.subject_type is SubjectType.APPLICATION
     assert identity.username == "tools-client"
     assert identity.name == "tools-client"
     assert identity.client_id == "tools-client"
@@ -80,12 +72,13 @@ def test_access_token_falls_back_to_azp_for_machine_identity() -> None:
 def test_access_token_falls_back_from_subject() -> None:
     token = FAKE_IDP.access_token(
         "ignored",
-        ["jobs:read"],
         overrides={"preferred_username": None, "name": None, "sub": "ryanliu/from-sub"},
     )
 
     identity = _verifier().verify_access_token(token)
 
+    assert identity.subject == "ryanliu/from-sub"
+    assert identity.subject_type is SubjectType.USER
     assert identity.username == "from-sub"
     assert identity.name == "from-sub"
 
@@ -97,7 +90,7 @@ def test_access_token_falls_back_from_subject() -> None:
         {"aud": "another-resource"},
         {"tokenType": "id-token"},
         {"tokenType": None},
-        {"scope": ["jobs:read"]},
+        {"scope": ["openid", "profile"]},
         {"exp": int(time.time()) - 600},
         {"iat": int(time.time()) + 600},
         {"nbf": int(time.time()) + 600},
@@ -308,7 +301,7 @@ def test_module_level_verifiers_use_shared_instance(monkeypatch: pytest.MonkeyPa
 
 
 def test_module_level_helpers_delegate_to_current_verifier() -> None:
-    access = FAKE_IDP.access_token("ryan", ["jobs:read"], ["*"])
+    access = FAKE_IDP.access_token("ryan")
     logout = FAKE_IDP.logout_token()
 
     assert oidc.verify_access_token(access).username == "ryan"

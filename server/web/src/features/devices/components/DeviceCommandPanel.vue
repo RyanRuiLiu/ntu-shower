@@ -229,7 +229,7 @@ const currentLabel = computed(() => {
 watch(
   () => devices.deviceId,
   () => {
-    if (session.canAccess(['devices:write'])) void hold.refresh()
+    if (session.canAccess(['device:read'])) void hold.refresh()
     execOutputVisible.value = false
     closeFreelist()
   },
@@ -239,7 +239,7 @@ watch(
 watch(
   () => session.active,
   (active) => {
-    if (active && session.canAccess(['devices:write'])) void hold.refresh()
+    if (active && session.canAccess(['device:read'])) void hold.refresh()
   },
 )
 </script>

@@ -6,6 +6,26 @@
 > 0.6.3 直接升到 0.6.5（提交 d9e29d2），该节原为一次记档性条目。其内容已并入
 > 下方 0.6.5 的 Fixed；不保留一个没有对应版本状态的版本号。
 
+## [0.10.0] - 2026-12-19
+
+### Added
+
+- **独立 OPA 策略仓库**：新增 `opa` 仓库承载 `ntu_shower.authz` 授权策略、策略测试、镜像构建与部署钩子；策略默认拒绝，FastAPI 通过 `OPA_URL` 调用 Data API。
+- **管理台「成员与权限」页**：维护项目角色、权限目录、成员（Casdoor 用户或应用 `clientId`）及设备范围（全部设备或显式设备集合）；成员、角色与设备范围保存在项目 SQLite，写操作记录审计日志。
+- **项目授权接口**：新增权限目录、Casdoor 用户目录搜索、角色与成员 CRUD 接口，并在 `/api/v1/auth/me` 返回主体、角色、权限与设备范围；OpenAPI 为受保护操作标注 `x-required-permission`。
+- **新增配置项**：`OPA_URL`、`CASDOOR_ORGANIZATION` 与 `BOOTSTRAP_ADMIN_SUBJECT`；首位管理员由启动时的 `BOOTSTRAP_ADMIN_SUBJECT` 登记为 `admin` 角色成员。
+
+### Changed
+
+- **认证与授权边界迁移（ADR-0031，BREAKING CHANGE）**：Casdoor 仅承担身份认证与 OIDC/OAuth 令牌签发，不再承载项目角色、业务权限或设备范围；OPA 为唯一策略决策点，FastAPI 为统一策略执行点，项目 SQLite 为策略信息点与资源事实源。受保护请求统一读取项目成员事实并调用 OPA 判定；OPA 不可用时默认拒绝并返回 `503 auth-unavailable`；不再调用 Casdoor `/api/enforce`。
+- **业务权限退出 OAuth scope**：令牌 `scope` 只保留标准 OIDC/OAuth 客户端范围；权限目录改由项目角色与 OPA 判定，键保持 `资源类型:动作` 命名，其中 `session:write` 同时覆盖会话分配与结算，不再拆分分配与结算权限。
+- **外部调用方接入变更（BREAKING CHANGE）**：用户委托调用以 OIDC `sub` 登记为项目成员，Client Credentials 调用以 Casdoor 应用 `clientId` 登记为 `application` 成员；调用方须在「成员与权限」中分配角色与设备范围，令牌中的业务 scope 与设备作用域不再生效；请求令牌时以 RFC 8707 `resource` 参数指定 `PUBLIC_BASE_URL`。
+- 管理台路由守卫、导航与操作按钮统一按项目权限与设备范围渲染；设备操作与拍照权限文案同步更新。
+
+### Removed
+
+- 移除后端 Casdoor 授权客户端与 `/api/enforce` 调用、业务 scope 枚举与解析、令牌设备作用域解析；项目授权不再使用 Casdoor Role、Permission 与 Group 业务对象。
+
 ## [0.9.3] - 2026-12-19
 
 ### Changed

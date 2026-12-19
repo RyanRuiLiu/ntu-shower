@@ -2,8 +2,8 @@
  "openapi": "3.1.0",
  "info": {
   "title": "NTU Shower",
-  "description": "浴室中控系统的对外 API。\n\n## 认证\n\n账号与凭据统一由 Casdoor 管理。除公开端点（设备清单、/doors、/devices/enroll、/healthz、OIDC 登录、授权回调与注销端点）外，API 端点要求 `Authorization: Bearer <Casdoor access token>`。\n\n外部调用方在 Casdoor 通过 OAuth 2.0 客户端凭据或授权码流程取得 access token，请求令牌时以 RFC 8707 `resource=https://shower.example.test` 指定本 API 为受众；令牌 `scope` 声明同时携带动作权限与设备作用域（`device:*` 或 `device:<device_id>`），各端点要求的动作 scope 见 securitySchemes。\n\n管理台网页走 Casdoor OpenID Connect 登录（Authorization Code + PKCE S256），由服务端建立不透明会话 Cookie；会话动作权限由 Casdoor Role/Permission 实时判定，退出登录通过 RP-Initiated Logout 回到 Casdoor，Casdoor 亦通过 OIDC Back-Channel Logout 通知撤销本地会话。\n\n## 错误\n\n非 2xx 响应一律 RFC 9457 problem+json：`type`（可分支的错误类别 URI）、`title`（稳定简述）、`detail`（本次的具体中文说明）。\n\n## WebSocket\n\nOpenAPI 不描述 WebSocket 端点，本节即两条 WebSocket 通道的全部契约；两者均经 WSS 接入（与 HTTPS 同端口、同证书）。\n\n- 推送通道 `wss://<host>/api/v1/stream`：面向网页端与外部订阅方，公开，无需认证。查询参数 `device_id`（可选）：指定后仅推送该设备的事件。\n  连接为服务端单向推送：客户端不得发送任何帧，服务端将任何来帧视为断开信号；链路保活由传输层 ping/pong 承担。帧为 JSON 文本，形状统一为 `{\"type\": \"<事件类型>\", \"payload\": {...}}`：\n  - `door.update`——喷头现态变化；payload 为该设备的完整现态（与 `GET /doors` 单台结果同构）；\n  - `device.update`——设备在场或档案变化；payload 为精简档案（device_id、name、online、retired）加 `at` 时间戳。\n  推送为尽力而为：服务端队列满时丢弃事件，断线窗口内的状态不随事件补发。恢复职责在客户端——重连后先调用 `GET /doors` 取全量现态，此后以推送为准。\n- 设备通道 `wss://<host>/gateway/device`：设备端拨入专用，路径冻结；帧结构带帧级协议版本，JSON Schema 见仓库 `protocol/schema/*.json`。",
-  "version": "0.9.3"
+  "description": "浴室中控系统的对外 API。\n\n## 认证\n\n账号与凭据统一由 Casdoor 管理。除公开端点（设备清单、/doors、/devices/enroll、/healthz、OIDC 登录、授权回调与注销端点）外，API 端点要求 `Authorization: Bearer <Casdoor access token>`。\n\n外部调用方在 Casdoor 通过 OAuth 2.0 客户端凭据或授权码流程取得 access token，请求令牌时以 RFC 8707 `resource=https://shower.example.test` 指定本 API 为受众；OAuth `scope` 仅表达标准客户端范围，不承载业务权限。\n\n管理台网页走 Casdoor OpenID Connect 登录（Authorization Code + PKCE S256），由服务端建立不透明会话 Cookie；退出登录通过 RP-Initiated Logout 回到 Casdoor，Casdoor 亦通过 OIDC Back-Channel Logout 通知撤销本地会话。\n\n## 授权\n\n身份由 Casdoor 认证；业务授权由唯一策略决策点 Open Policy Agent（OPA）判定。项目成员、角色与设备范围保存在项目 SQLite，由管理台「成员与权限」维护；会话与 Bearer token 共用同一策略执行路径。OPA 不可用时默认拒绝并返回 503。各端点所需的项目权限见扩展字段 `x-required-permission`。\n\n## 错误\n\n非 2xx 响应一律 RFC 9457 problem+json：`type`（可分支的错误类别 URI）、`title`（稳定简述）、`detail`（本次的具体中文说明）。\n\n## WebSocket\n\nOpenAPI 不描述 WebSocket 端点，本节即两条 WebSocket 通道的全部契约；两者均经 WSS 接入（与 HTTPS 同端口、同证书）。\n\n- 推送通道 `wss://<host>/api/v1/stream`：面向网页端与外部订阅方，公开，无需认证。查询参数 `device_id`（可选）：指定后仅推送该设备的事件。\n  连接为服务端单向推送：客户端不得发送任何帧，服务端将任何来帧视为断开信号；链路保活由传输层 ping/pong 承担。帧为 JSON 文本，形状统一为 `{\"type\": \"<事件类型>\", \"payload\": {...}}`：\n  - `door.update`——喷头现态变化；payload 为该设备的完整现态（与 `GET /doors` 单台结果同构）；\n  - `device.update`——设备在场或档案变化；payload 为精简档案（device_id、name、online、retired）加 `at` 时间戳。\n  推送为尽力而为：服务端队列满时丢弃事件，断线窗口内的状态不随事件补发。恢复职责在客户端——重连后先调用 `GET /doors` 取全量现态，此后以推送为准。\n- 设备通道 `wss://<host>/gateway/device`：设备端拨入专用，路径冻结；帧结构带帧级协议版本，JSON Schema 见仓库 `protocol/schema/*.json`。",
+  "version": "0.10.0"
  },
  "paths": {
   "/api/v1/doors": {
@@ -66,13 +66,11 @@
      "sessions"
     ],
     "summary": "Assign",
-    "description": "分配喷头。要求 sessions:write 且设备在 device_scope 内。",
+    "description": "分配喷头。要求 session:write 且设备在设备范围内。",
     "operationId": "devices_assign",
     "security": [
      {
-      "ntu-shower-auth": [
-       "sessions:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -118,7 +116,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -157,7 +155,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "session:write"
    }
   },
   "/api/v1/devices/{device_id}/settle": {
@@ -166,13 +165,11 @@
      "sessions"
     ],
     "summary": "Settle",
-    "description": "结算。要求 sessions:write 且设备在 device_scope 内。",
+    "description": "结算。要求 session:write 且设备在设备范围内。",
     "operationId": "devices_settle",
     "security": [
      {
-      "ntu-shower-auth": [
-       "sessions:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -218,7 +215,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -257,7 +254,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "session:write"
    }
   },
   "/api/v1/devices/enroll": {
@@ -386,7 +384,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -408,11 +406,10 @@
     },
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:write"
-      ]
+      "ntu-shower-auth": []
      }
-    ]
+    ],
+    "x-required-permission": "device:write"
    }
   },
   "/api/v1/devices/{device_id}/photo": {
@@ -421,13 +418,11 @@
      "devices"
     ],
     "summary": "摄像头拍照",
-    "description": "摄像头拍照。要求 devices:photo 且设备在 device_scope 内。\n\n挂在设备域：拍照是设备能力，与它操作的是哪场会话无关；屏幕抓取（/capture）\n与摄像头拍照（/photo）在这里并列。",
+    "description": "摄像头拍照。要求 device:photo 且设备在设备范围内。\n\n挂在设备域：拍照是设备能力，与它操作的是哪场会话无关；屏幕抓取（/capture）\n与摄像头拍照（/photo）在这里并列。",
     "operationId": "devices_photo",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:photo"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -473,7 +468,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -502,7 +497,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:photo"
    }
   },
   "/api/v1/devices/{device_id}": {
@@ -515,9 +511,7 @@
     "operationId": "devices_update",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -563,7 +557,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -602,20 +596,19 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:write"
    },
    "get": {
     "tags": [
      "devices-admin"
     ],
     "summary": "单台设备运维档案",
-    "description": "单台设备的运维档案（版本、信任、来源 IP、时钟偏差等诊断字段）。\n\n列表（GET /devices）是公开摘要；单项完整档案是管理面（devices:read）。",
+    "description": "单台设备的运维档案（版本、信任、来源 IP、时钟偏差等诊断字段）。\n\n列表（GET /devices）是公开摘要；单项完整档案是管理面（device:read）。",
     "operationId": "devices_get",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:read"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -651,7 +644,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -680,7 +673,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:read"
    }
   },
   "/api/v1/devices/{device_id}/exec": {
@@ -693,9 +687,7 @@
     "operationId": "devices_exec",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -741,7 +733,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -780,7 +772,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:write"
    }
   },
   "/api/v1/devices/{device_id}/capture": {
@@ -793,9 +786,7 @@
     "operationId": "devices_capture",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -831,7 +822,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -870,7 +861,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:write"
    }
   },
   "/api/v1/devices/{device_id}/restart-app": {
@@ -883,9 +875,7 @@
     "operationId": "devices_restart_app",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -921,7 +911,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -960,7 +950,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:write"
    }
   },
   "/api/v1/devices/{device_id}/clock-set": {
@@ -973,9 +964,7 @@
     "operationId": "devices_clock_set",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -1021,7 +1010,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -1060,7 +1049,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:write"
    }
   },
   "/api/v1/devices/{device_id}/restart-bath": {
@@ -1073,9 +1063,7 @@
     "operationId": "devices_restart_bath",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -1111,7 +1099,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -1150,7 +1138,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:write"
    }
   },
   "/api/v1/devices/{device_id}/reboot": {
@@ -1163,9 +1152,7 @@
     "operationId": "devices_reboot",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -1201,7 +1188,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -1240,7 +1227,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:write"
    }
   },
   "/api/v1/devices/{device_id}/ui-dump": {
@@ -1253,9 +1241,7 @@
     "operationId": "devices_ui_dump",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -1291,7 +1277,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -1330,7 +1316,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:write"
    }
   },
   "/api/v1/devices/{device_id}/ui-touch": {
@@ -1343,9 +1330,7 @@
     "operationId": "devices_ui_touch",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -1391,7 +1376,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -1430,7 +1415,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:write"
    }
   },
   "/api/v1/devices/{device_id}/ui-key": {
@@ -1443,9 +1429,7 @@
     "operationId": "devices_ui_key",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -1491,7 +1475,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -1530,7 +1514,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:write"
    }
   },
   "/api/v1/devices/{device_id}/ui-input": {
@@ -1543,9 +1528,7 @@
     "operationId": "devices_ui_input",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -1591,7 +1574,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -1630,7 +1613,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:write"
    }
   },
   "/api/v1/devices/link-events": {
@@ -1643,9 +1627,7 @@
     "operationId": "devices_link_events_list",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:read"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -1706,7 +1688,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -1725,7 +1707,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:read"
    }
   },
   "/api/v1/devices/{device_id}/logs": {
@@ -1738,9 +1721,7 @@
     "operationId": "devices_logs_get",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:read"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -1785,7 +1766,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -1814,7 +1795,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:read"
    }
   },
   "/api/v1/devices/{device_id}/logs/history": {
@@ -1827,9 +1809,7 @@
     "operationId": "devices_logs_history_list",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:read"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -1890,7 +1870,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -1919,7 +1899,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:read"
    }
   },
   "/api/v1/devices/{device_id}/logs/live": {
@@ -1932,9 +1913,7 @@
     "operationId": "devices_logs_live_get",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:read"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -1991,7 +1970,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -2040,7 +2019,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:read"
    }
   },
   "/api/v1/devices/{device_id}/freelist": {
@@ -2053,9 +2033,7 @@
     "operationId": "devices_freelist_get",
     "security": [
      {
-      "ntu-shower-auth": [
-       "freelist:read"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -2091,7 +2069,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -2130,7 +2108,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "freelist:read"
    },
    "put": {
     "tags": [
@@ -2141,9 +2120,7 @@
     "operationId": "devices_freelist_put",
     "security": [
      {
-      "ntu-shower-auth": [
-       "freelist:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -2189,7 +2166,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -2228,7 +2205,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "freelist:write"
    }
   },
   "/api/v1/devices/{device_id}/hold": {
@@ -2241,9 +2219,7 @@
     "operationId": "power_hold",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -2279,7 +2255,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -2338,7 +2314,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:write"
    },
    "get": {
     "tags": [
@@ -2349,9 +2326,7 @@
     "operationId": "power_hold_status",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:read"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -2387,7 +2362,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -2446,7 +2421,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:read"
    }
   },
   "/api/v1/devices/{device_id}/resume": {
@@ -2459,9 +2435,7 @@
     "operationId": "power_resume",
     "security": [
      {
-      "ntu-shower-auth": [
-       "devices:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -2497,7 +2471,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -2556,7 +2530,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "device:write"
    }
   },
   "/api/v1/config/spec": {
@@ -2589,7 +2564,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -2611,11 +2586,10 @@
     },
     "security": [
      {
-      "ntu-shower-auth": [
-       "config:read"
-      ]
+      "ntu-shower-auth": []
      }
-    ]
+    ],
+    "x-required-permission": "config:read"
    }
   },
   "/api/v1/config": {
@@ -2648,7 +2622,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -2670,11 +2644,10 @@
     },
     "security": [
      {
-      "ntu-shower-auth": [
-       "config:read"
-      ]
+      "ntu-shower-auth": []
      }
-    ]
+    ],
+    "x-required-permission": "config:read"
    },
    "put": {
     "tags": [
@@ -2715,7 +2688,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -2737,11 +2710,10 @@
     },
     "security": [
      {
-      "ntu-shower-auth": [
-       "config:write"
-      ]
+      "ntu-shower-auth": []
      }
-    ]
+    ],
+    "x-required-permission": "config:write"
    }
   },
   "/api/v1/devices/{device_id}/config": {
@@ -2754,9 +2726,7 @@
     "operationId": "device_config_get",
     "security": [
      {
-      "ntu-shower-auth": [
-       "config:read"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -2792,7 +2762,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -2811,7 +2781,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "config:read"
    },
    "put": {
     "tags": [
@@ -2822,9 +2793,7 @@
     "operationId": "device_config_put",
     "security": [
      {
-      "ntu-shower-auth": [
-       "config:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -2870,7 +2839,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -2909,7 +2878,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "config:write"
    }
   },
   "/api/v1/ota/releases/{version}/download": {
@@ -2973,9 +2943,7 @@
     "operationId": "ota_release_rearm",
     "security": [
      {
-      "ntu-shower-auth": [
-       "ota:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -3022,7 +2990,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -3051,7 +3019,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "ota:write"
    }
   },
   "/api/v1/ota/releases/{version}": {
@@ -3064,9 +3033,7 @@
     "operationId": "ota_release_delete",
     "security": [
      {
-      "ntu-shower-auth": [
-       "ota:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -3103,7 +3070,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -3122,7 +3089,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "ota:write"
    }
   },
   "/api/v1/ota/releases": {
@@ -3158,7 +3126,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -3180,11 +3148,10 @@
     },
     "security": [
      {
-      "ntu-shower-auth": [
-       "ota:read"
-      ]
+      "ntu-shower-auth": []
      }
-    ]
+    ],
+    "x-required-permission": "ota:read"
    },
    "post": {
     "tags": [
@@ -3225,7 +3192,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -3257,11 +3224,10 @@
     },
     "security": [
      {
-      "ntu-shower-auth": [
-       "ota:write"
-      ]
+      "ntu-shower-auth": []
      }
-    ]
+    ],
+    "x-required-permission": "ota:write"
    }
   },
   "/api/v1/ota/installs": {
@@ -3274,9 +3240,7 @@
     "operationId": "ota_installs_list",
     "security": [
      {
-      "ntu-shower-auth": [
-       "ota:read"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -3337,7 +3301,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -3356,7 +3320,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "ota:read"
    }
   },
   "/ota/manifest": {
@@ -3421,9 +3386,7 @@
     "operationId": "bridge_open",
     "security": [
      {
-      "ntu-shower-auth": [
-       "bridge:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -3459,7 +3422,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -3498,7 +3461,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "bridge:write"
    }
   },
   "/api/v1/devices/{device_id}/bridge/close": {
@@ -3511,9 +3475,7 @@
     "operationId": "bridge_close",
     "security": [
      {
-      "ntu-shower-auth": [
-       "bridge:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -3549,7 +3511,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -3588,7 +3550,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "bridge:write"
    }
   },
   "/api/v1/devices/{device_id}/bridge": {
@@ -3601,9 +3564,7 @@
     "operationId": "bridge_status",
     "security": [
      {
-      "ntu-shower-auth": [
-       "bridge:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -3639,7 +3600,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -3678,7 +3639,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "bridge:write"
    }
   },
   "/api/v1/audit/calls": {
@@ -3691,9 +3653,7 @@
     "operationId": "audit_calls_list",
     "security": [
      {
-      "ntu-shower-auth": [
-       "audit:read"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -3754,7 +3714,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -3773,7 +3733,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "audit:read"
    }
   },
   "/api/v1/audit/commands": {
@@ -3786,9 +3747,7 @@
     "operationId": "audit_commands_list",
     "security": [
      {
-      "ntu-shower-auth": [
-       "audit:read"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -3849,7 +3808,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -3868,7 +3827,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "audit:read"
    }
   },
   "/api/v1/audit/job-runs": {
@@ -3881,9 +3841,7 @@
     "operationId": "audit_job_runs_list",
     "security": [
      {
-      "ntu-shower-auth": [
-       "audit:read"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -3944,7 +3902,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -3963,7 +3921,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "audit:read"
    }
   },
   "/api/v1/jobs/status": {
@@ -3996,7 +3955,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -4008,11 +3967,10 @@
     },
     "security": [
      {
-      "ntu-shower-auth": [
-       "jobs:read"
-      ]
+      "ntu-shower-auth": []
      }
-    ]
+    ],
+    "x-required-permission": "job:read"
    }
   },
   "/api/v1/devices/{device_id}/water/open": {
@@ -4025,9 +3983,7 @@
     "operationId": "water_open",
     "security": [
      {
-      "ntu-shower-auth": [
-       "water:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -4073,7 +4029,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -4112,7 +4068,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "water:write"
    }
   },
   "/api/v1/devices/{device_id}/water/close": {
@@ -4125,9 +4082,7 @@
     "operationId": "water_close",
     "security": [
      {
-      "ntu-shower-auth": [
-       "water:write"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -4173,7 +4128,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -4212,7 +4167,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "water:write"
    }
   },
   "/api/v1/devices/{device_id}/water": {
@@ -4225,9 +4181,7 @@
     "operationId": "water_status",
     "security": [
      {
-      "ntu-shower-auth": [
-       "water:read"
-      ]
+      "ntu-shower-auth": []
      }
     ],
     "parameters": [
@@ -4263,7 +4217,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在令牌作用域",
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
       "content": {
        "application/json": {
         "schema": {
@@ -4302,7 +4256,8 @@
        }
       }
      }
-    }
+    },
+    "x-required-permission": "water:read"
    }
   },
   "/api/v1/auth/login": {
@@ -4348,7 +4303,7 @@
       }
      },
      "503": {
-      "description": "认证或权限服务暂不可用：无法获取 Casdoor 元数据、公钥或权限判定结果",
+      "description": "认证或权限服务暂不可用：无法获取 Casdoor 元数据、公钥或 OPA 授权判定结果",
       "content": {
        "application/json": {
         "schema": {
@@ -4383,7 +4338,7 @@
       }
      },
      "503": {
-      "description": "认证或权限服务暂不可用：无法获取 Casdoor 元数据、公钥或权限判定结果",
+      "description": "认证或权限服务暂不可用：无法获取 Casdoor 元数据、公钥或 OPA 授权判定结果",
       "content": {
        "application/json": {
         "schema": {
@@ -4408,7 +4363,7 @@
       "description": "重定向"
      },
      "503": {
-      "description": "认证或权限服务暂不可用：无法获取 Casdoor 元数据、公钥或权限判定结果",
+      "description": "认证或权限服务暂不可用：无法获取 Casdoor 元数据、公钥或 OPA 授权判定结果",
       "content": {
        "application/json": {
         "schema": {
@@ -4469,7 +4424,7 @@
       }
      },
      "503": {
-      "description": "认证或权限服务暂不可用：无法获取 Casdoor 元数据、公钥或权限判定结果",
+      "description": "认证或权限服务暂不可用：无法获取 Casdoor 元数据、公钥或 OPA 授权判定结果",
       "content": {
        "application/json": {
         "schema": {
@@ -4487,7 +4442,7 @@
      "auth"
     ],
     "summary": "当前调用方身份",
-    "description": "返回当前调用方的用户名、显示名、动作权限、设备作用域与客户端标识。",
+    "description": "返回当前调用方的身份、项目角色、权限集合与设备范围。",
     "operationId": "auth_me_get",
     "responses": {
      "200": {
@@ -4516,6 +4471,731 @@
       "ntu-shower-auth": []
      }
     ]
+   }
+  },
+  "/api/v1/auth/permissions": {
+   "get": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "项目权限目录",
+    "description": "返回项目可分配的资源-动作权限目录。",
+    "operationId": "auth_permissions_list",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/PermissionView"
+         },
+         "type": "array",
+         "title": "Response Auth Permissions List"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "ntu-shower-auth": []
+     }
+    ],
+    "x-required-permission": "access:read"
+   }
+  },
+  "/api/v1/auth/users": {
+   "get": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "搜索 Casdoor 用户目录",
+    "description": "服务端代理查询 Casdoor 用户目录，返回稳定用户 id 供成员登记。",
+    "operationId": "auth_users_list",
+    "security": [
+     {
+      "ntu-shower-auth": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "keyword",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 64,
+       "description": "用户名、显示名或邮箱关键词",
+       "default": "",
+       "title": "Keyword"
+      },
+      "description": "用户名、显示名或邮箱关键词"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/DirectoryUserView"
+         },
+         "title": "Response Auth Users List"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "请求内容校验失败",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "认证或权限服务暂不可用：无法获取 Casdoor 元数据、公钥或 OPA 授权判定结果",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     }
+    },
+    "x-required-permission": "access:read"
+   }
+  },
+  "/api/v1/auth/roles": {
+   "get": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "项目角色清单",
+    "operationId": "auth_roles_list",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RoleView"
+         },
+         "type": "array",
+         "title": "Response Auth Roles List"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "ntu-shower-auth": []
+     }
+    ],
+    "x-required-permission": "access:read"
+   },
+   "post": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "新建项目角色",
+    "operationId": "auth_role_create",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RoleInput"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoleView"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "与设备或资源的当前状态冲突（离线、占用、端口冲突等）",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "请求内容校验失败",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "ntu-shower-auth": []
+     }
+    ],
+    "x-required-permission": "access:write"
+   }
+  },
+  "/api/v1/auth/roles/{role_id}": {
+   "put": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "更新项目角色",
+    "operationId": "auth_role_update",
+    "security": [
+     {
+      "ntu-shower-auth": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "role_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Role Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RoleInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoleView"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "目标资源不存在",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "与设备或资源的当前状态冲突（离线、占用、端口冲突等）",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "请求内容校验失败",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     }
+    },
+    "x-required-permission": "access:write"
+   },
+   "delete": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "删除项目角色",
+    "operationId": "auth_role_delete",
+    "security": [
+     {
+      "ntu-shower-auth": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "role_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Role Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "401": {
+      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "目标资源不存在",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "与设备或资源的当前状态冲突（离线、占用、端口冲突等）",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "请求内容校验失败",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     }
+    },
+    "x-required-permission": "access:write"
+   }
+  },
+  "/api/v1/auth/members": {
+   "get": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "项目成员清单",
+    "operationId": "auth_members_list",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/MemberView"
+         },
+         "type": "array",
+         "title": "Response Auth Members List"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "ntu-shower-auth": []
+     }
+    ],
+    "x-required-permission": "access:read"
+   },
+   "post": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "新增项目成员",
+    "operationId": "auth_member_create",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MemberCreateInput"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MemberView"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "与设备或资源的当前状态冲突（离线、占用、端口冲突等）",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "请求内容校验失败",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "ntu-shower-auth": []
+     }
+    ],
+    "x-required-permission": "access:write"
+   }
+  },
+  "/api/v1/auth/members/{member_id}": {
+   "put": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "更新成员角色与设备范围",
+    "operationId": "auth_member_update",
+    "security": [
+     {
+      "ntu-shower-auth": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "member_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Member Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MemberUpdateInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MemberView"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "目标资源不存在",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "请求内容校验失败",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     }
+    },
+    "x-required-permission": "access:write"
+   },
+   "delete": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "删除项目成员",
+    "operationId": "auth_member_delete",
+    "security": [
+     {
+      "ntu-shower-auth": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "member_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Member Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "401": {
+      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "权限不足：项目角色未授予所需权限或设备不在成员设备范围内",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "目标资源不存在",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "请求内容校验失败",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     }
+    },
+    "x-required-permission": "access:write"
    }
   },
   "/healthz": {
@@ -5855,6 +6535,25 @@
     "title": "DeviceRecord",
     "description": "一台设备的档案（= DeviceSummary + 运维诊断字段）。\n\ntrusted 的 0/1 到布尔的转换在 repository 完成。online 不在档案表里，由\ndevices.service 从内存连接表填入：只有经过 service 的记录才带正确的值。"
    },
+   "DeviceScopeView": {
+    "properties": {
+     "all_devices": {
+      "type": "boolean",
+      "title": "All Devices",
+      "default": false
+     },
+     "device_ids": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Device Ids"
+     }
+    },
+    "type": "object",
+    "title": "DeviceScopeView",
+    "description": "成员设备范围：全部设备或显式设备集合。"
+   },
    "DeviceUiKeyRequest": {
     "properties": {
      "key": {
@@ -5965,6 +6664,30 @@
     ],
     "title": "DeviceUiTouchRequest",
     "description": "触摸：按屏幕坐标点击或滑动。\n\n只认坐标，不认节点序号：设备端从未有过 index 参数，坐标由调用方先经 ui.dump\n读节点树、再从 bounds 求中心点得到。节点定位由调用方承担。"
+   },
+   "DirectoryUserView": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "username": {
+      "type": "string",
+      "title": "Username"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "username",
+     "name"
+    ],
+    "title": "DirectoryUserView",
+    "description": "Casdoor 用户目录条目；`id` 为稳定主体标识。"
    },
    "DoorAssignment": {
     "properties": {
@@ -6536,6 +7259,18 @@
    },
    "MeView": {
     "properties": {
+     "subject": {
+      "type": "string",
+      "title": "Subject"
+     },
+     "subject_type": {
+      "type": "string",
+      "enum": [
+       "user",
+       "application"
+      ],
+      "title": "Subject Type"
+     },
      "username": {
       "type": "string",
       "title": "Username"
@@ -6544,12 +7279,19 @@
       "type": "string",
       "title": "Name"
      },
-     "scopes": {
+     "roles": {
       "items": {
        "type": "string"
       },
       "type": "array",
-      "title": "Scopes"
+      "title": "Roles"
+     },
+     "permissions": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Permissions"
      },
      "device_scope": {
       "items": {
@@ -6573,14 +7315,149 @@
     },
     "type": "object",
     "required": [
+     "subject",
+     "subject_type",
      "username",
      "name",
-     "scopes",
+     "roles",
+     "permissions",
      "device_scope",
      "client_id"
     ],
     "title": "MeView",
-    "description": "调用方自身视图：账号身份与权限集合（任意已认证调用方）。"
+    "description": "调用方自身视图：身份、项目角色、权限集合与设备范围。"
+   },
+   "MemberCreateInput": {
+    "properties": {
+     "subject_type": {
+      "type": "string",
+      "enum": [
+       "user",
+       "application"
+      ],
+      "title": "Subject Type"
+     },
+     "subject_id": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Subject Id"
+     },
+     "username": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Username"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 64,
+      "title": "Name",
+      "default": ""
+     },
+     "role_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Role Ids"
+     },
+     "device_scope": {
+      "$ref": "#/components/schemas/DeviceScopeView"
+     }
+    },
+    "type": "object",
+    "required": [
+     "subject_type",
+     "subject_id",
+     "username"
+    ],
+    "title": "MemberCreateInput",
+    "description": "新增项目成员。"
+   },
+   "MemberUpdateInput": {
+    "properties": {
+     "role_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Role Ids"
+     },
+     "device_scope": {
+      "$ref": "#/components/schemas/DeviceScopeView"
+     }
+    },
+    "type": "object",
+    "title": "MemberUpdateInput",
+    "description": "更新成员角色与设备范围。"
+   },
+   "MemberView": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "subject_type": {
+      "type": "string",
+      "enum": [
+       "user",
+       "application"
+      ],
+      "title": "Subject Type"
+     },
+     "subject_id": {
+      "type": "string",
+      "title": "Subject Id"
+     },
+     "username": {
+      "type": "string",
+      "title": "Username"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "role_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Role Ids"
+     },
+     "roles": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Roles"
+     },
+     "all_devices": {
+      "type": "boolean",
+      "title": "All Devices"
+     },
+     "device_ids": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Device Ids"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "subject_type",
+     "subject_id",
+     "username",
+     "name",
+     "role_ids",
+     "roles",
+     "all_devices",
+     "device_ids"
+    ],
+    "title": "MemberView",
+    "description": "项目成员及其角色与设备范围。"
    },
    "OtaInstallRow": {
     "properties": {
@@ -6649,6 +7526,40 @@
     "type": "object",
     "title": "OtaManifest",
     "description": "设备轮询更新的应答。\n\n`up_to_date` 恒存在；为假时其余字段才有意义。\n\n`size` 供设备限制下载字节数——它按这个值收，多一个字节就中止，不让来路不明的\n东西继续往盘上写。"
+   },
+   "PermissionView": {
+    "properties": {
+     "key": {
+      "type": "string",
+      "title": "Key"
+     },
+     "resource_type": {
+      "type": "string",
+      "title": "Resource Type"
+     },
+     "action": {
+      "type": "string",
+      "title": "Action"
+     },
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "device_bound": {
+      "type": "boolean",
+      "title": "Device Bound"
+     }
+    },
+    "type": "object",
+    "required": [
+     "key",
+     "resource_type",
+     "action",
+     "label",
+     "device_bound"
+    ],
+    "title": "PermissionView",
+    "description": "项目权限目录条目。"
    },
    "ProblemDetail": {
     "properties": {
@@ -6896,6 +7807,67 @@
     "title": "ResumeResult",
     "description": "`POST /resume` 的成功报告：动作前状态、结果以及是否实际写回墙钟。"
    },
+   "RoleInput": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Name"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 200,
+      "title": "Description",
+      "default": ""
+     },
+     "permissions": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Permissions"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "RoleInput",
+    "description": "新建或更新角色的请求体。"
+   },
+   "RoleView": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "description": {
+      "type": "string",
+      "title": "Description"
+     },
+     "permissions": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Permissions"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "description",
+     "permissions"
+    ],
+    "title": "RoleView",
+    "description": "项目角色及其权限键。"
+   },
    "ScheduledAction": {
     "properties": {
      "device_id": {
@@ -7007,48 +7979,20 @@
   "securitySchemes": {
    "ntu-shower-auth": {
     "type": "oauth2",
-    "description": "Casdoor 签发的 OAuth 2.0 access token。请求令牌时以 RFC 8707 resource 参数指定 `PUBLIC_BASE_URL` 作为 API 受众；scope 另可携带 `device:*` 或 `device:<device_id>`。",
+    "description": "Casdoor 签发的 OAuth 2.0 access token。请求令牌时以 RFC 8707 resource 参数指定 `PUBLIC_BASE_URL` 作为 API 受众；业务权限来自项目成员角色与设备范围，不放在 scope 中。",
     "flows": {
      "clientCredentials": {
       "scopes": {
-       "sessions:write": "会话操作（分配/结算）",
-       "devices:read": "设备档案与日志（读）",
-       "devices:photo": "摄像头拍照",
-       "devices:write": "设备管理（档案/远程操作）",
-       "config:read": "配置（读）",
-       "config:write": "配置（写）",
-       "freelist:read": "免费名单（读）",
-       "freelist:write": "免费名单（写）",
-       "ota:read": "发布与安装记录（读）",
-       "ota:write": "升级发布",
-       "bridge:write": "ADB 调试通道",
-       "water:read": "水控板（读）",
-       "water:write": "水控板直控",
-       "jobs:read": "后台任务看板",
-       "audit:read": "审计查询",
-       "*": "全部权限"
+       "openid": "OpenID Connect 身份认证",
+       "profile": "基础资料"
       },
       "tokenUrl": "https://auth.example.test/api/login/oauth/access_token"
      },
      "authorizationCode": {
       "refreshUrl": "https://auth.example.test/api/login/oauth/refresh_token",
       "scopes": {
-       "sessions:write": "会话操作（分配/结算）",
-       "devices:read": "设备档案与日志（读）",
-       "devices:photo": "摄像头拍照",
-       "devices:write": "设备管理（档案/远程操作）",
-       "config:read": "配置（读）",
-       "config:write": "配置（写）",
-       "freelist:read": "免费名单（读）",
-       "freelist:write": "免费名单（写）",
-       "ota:read": "发布与安装记录（读）",
-       "ota:write": "升级发布",
-       "bridge:write": "ADB 调试通道",
-       "water:read": "水控板（读）",
-       "water:write": "水控板直控",
-       "jobs:read": "后台任务看板",
-       "audit:read": "审计查询",
-       "*": "全部权限"
+       "openid": "OpenID Connect 身份认证",
+       "profile": "基础资料"
       },
       "authorizationUrl": "https://auth.example.test/login/oauth/authorize",
       "tokenUrl": "https://auth.example.test/api/login/oauth/access_token"

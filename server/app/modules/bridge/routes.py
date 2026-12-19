@@ -18,7 +18,7 @@ import asyncio
 import contextlib
 import uuid
 
-from fastapi import APIRouter, Depends, Security, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Security, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 
 from app.contracts import CommandStatus
@@ -31,7 +31,8 @@ from app.core.message_types import BRIDGE_CLOSE, BRIDGE_OPEN
 from app.core.problems import DEVICE_OFFLINE, ApiProblemError
 from app.db.base import utcnow
 from app.db.session import run_with_session
-from app.modules.auth.dependencies import caller, device_scope_guard, require_trusted_online_device
+from app.modules.auth.dependencies import require_permission, require_trusted_online_device
+from app.modules.auth.permissions import Permission
 from app.modules.bridge.manager import (
     BRIDGE_BUFFER_SIZE,
     PENDING_MAX,
@@ -45,10 +46,10 @@ router = APIRouter(tags=["bridge"])
 
 # 桥的管理面（开/关/查状态）是网页端调用的 HTTP 端点，随对外 HTTP 面统一挂
 # /api/v1；/gateway/bridge 是设备拨入的 WS，归 /gateway/ 硬编码契约，不加前缀。
-# 三条端点都指向一台设备：bridge:write + 对象级 device_scope 检查。
+# 三条端点都指向一台设备：bridge:write + 对象级设备范围检查。
 admin_router = APIRouter(
     prefix="/api/v1",
-    dependencies=[Security(caller, scopes=["bridge:write"]), Depends(device_scope_guard)],
+    dependencies=[Security(require_permission(Permission.BRIDGE_WRITE))],
     tags=["bridge"],
     responses=problem_responses(401, 403, 404, 409, 422),
 )

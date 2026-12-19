@@ -15,20 +15,24 @@ from app.contracts import ActorKind
 from app.core.errors import problem_responses
 from app.db.deps import get_db
 from app.modules.audit.schemas import CommandAuditRecord, JobRun
-from app.modules.auth.dependencies import caller, device_scope_filter
+from app.modules.auth.dependencies import device_query_filter, require_permission
+from app.modules.auth.permissions import Permission
 from app.persistence import audit as command_audit
 from app.persistence.api_calls import ApiCallRecord
 from app.persistence.api_calls import list_calls as list_api_calls
 
 admin_router = APIRouter(
     prefix="/api/v1",
-    dependencies=[Security(caller, scopes=["audit:read"])],
     tags=["audit"],
     responses=problem_responses(401, 403, 422),
 )
 
 
-@admin_router.get("/audit/calls", summary="接口调用审计")
+@admin_router.get(
+    "/audit/calls",
+    dependencies=[Security(require_permission(Permission.AUDIT_READ, device_bound=True))],
+    summary="接口调用审计",
+)
 def list_calls(
     actor_kind: Annotated[ActorKind | None, Query(description="按调用方类型过滤")] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
@@ -39,7 +43,7 @@ def list_calls(
 
 @admin_router.get("/audit/commands", summary="命令审计")
 def list_commands(
-    device_id: str | None = Depends(device_scope_filter),
+    device_id: str | None = Depends(device_query_filter(Permission.AUDIT_READ)),
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     session: Session = Depends(get_db),
 ) -> list[CommandAuditRecord]:
@@ -49,7 +53,7 @@ def list_commands(
 
 @admin_router.get("/audit/job-runs", summary="后台任务审计")
 def list_job_runs(
-    device_id: str | None = Depends(device_scope_filter),
+    device_id: str | None = Depends(device_query_filter(Permission.AUDIT_READ)),
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     session: Session = Depends(get_db),
 ) -> list[JobRun]:

@@ -17,8 +17,8 @@ import { useToastStore } from '@/stores/toast'
 const devices = useDevicesStore()
 const session = useSessionStore()
 const toast = useToastStore()
-const canSessions = computed(() => session.canAccess(['sessions:write']))
-const canPhoto = computed(() => session.canAccess(['devices:photo']))
+const canSessions = computed(() => session.canAccess(['session:write']))
+const canPhoto = computed(() => session.canAccess(['device:photo']))
 
 const doorNo = ref('')
 const certNo = ref('')

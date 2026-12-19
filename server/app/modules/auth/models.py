@@ -1,17 +1,33 @@
-"""认证域持久化模型：管理台服务端会话与 OIDC 注销令牌。
+"""认证与授权域持久化模型。
 
 - `web_sessions`：管理台 OIDC 登录后的服务端会话；Cookie 持有随机令牌，库内保存其 SHA-256 摘要。
 - `logout_token_jtis`：已消费的后端注销令牌 `jti`，用于防重放。
+- `project_roles`、`project_role_permissions`：项目角色与其资源-动作权限集合。
+- `project_members`、`project_member_roles`、`project_member_devices`：项目成员、多角色分配与设备范围。
 """
 
 from __future__ import annotations
 
 from datetime import datetime
+from enum import StrEnum
 
-from sqlalchemy import String, Text
+from sqlalchemy import ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db.base import Base, CreatedAtMixin, TimestampMixin, UtcDateTime
+from app.db.base import (
+    Base,
+    CreatedAtMixin,
+    TimestampMixin,
+    UtcDateTime,
+    enum_column,
+)
+
+
+class SubjectType(StrEnum):
+    """项目授权主体类型。"""
+
+    USER = "user"
+    APPLICATION = "application"
 
 
 class WebSession(TimestampMixin, Base):
@@ -43,4 +59,95 @@ class LogoutTokenJti(CreatedAtMixin, Base):
     expires_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
-__all__: list[str] = ["LogoutTokenJti", "WebSession"]
+class ProjectRole(TimestampMixin, Base):
+    """项目角色：一组资源-动作权限的命名集合。"""
+
+    __tablename__ = "project_roles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    description: Mapped[str] = mapped_column(String(200), default="")
+
+
+class ProjectRolePermission(CreatedAtMixin, Base):
+    """角色包含的一条资源-动作权限。"""
+
+    __tablename__ = "project_role_permissions"
+    __table_args__ = (
+        UniqueConstraint(
+            "role_id",
+            "resource_type",
+            "action",
+            name="uq_project_role_permissions_role_id_resource_type_action",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    role_id: Mapped[int] = mapped_column(
+        ForeignKey("project_roles.id", ondelete="CASCADE"),
+        index=True,
+    )
+    resource_type: Mapped[str] = mapped_column(String(32))
+    action: Mapped[str] = mapped_column(String(32))
+
+
+class ProjectMember(TimestampMixin, Base):
+    """项目成员：Casdoor 用户或 Application 主体及其设备范围。"""
+
+    __tablename__ = "project_members"
+    __table_args__ = (UniqueConstraint("subject_type", "subject_id", name="uq_project_members_subject"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    subject_type: Mapped[SubjectType] = mapped_column(
+        enum_column(SubjectType, "subject_type"),
+    )
+    subject_id: Mapped[str] = mapped_column(String(128))
+    username: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(64), default="")
+    all_devices: Mapped[bool] = mapped_column(default=False)
+
+
+class ProjectMemberRole(CreatedAtMixin, Base):
+    """成员与角色的多对多分配。"""
+
+    __tablename__ = "project_member_roles"
+    __table_args__ = (UniqueConstraint("member_id", "role_id", name="uq_project_member_roles_member_id_role_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("project_members.id", ondelete="CASCADE"),
+        index=True,
+    )
+    role_id: Mapped[int] = mapped_column(
+        ForeignKey("project_roles.id", ondelete="RESTRICT"),
+        index=True,
+    )
+
+
+class ProjectMemberDevice(CreatedAtMixin, Base):
+    """成员设备范围中显式列出的单台设备。"""
+
+    __tablename__ = "project_member_devices"
+    __table_args__ = (UniqueConstraint("member_id", "device_id", name="uq_project_member_devices_member_id_device_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("project_members.id", ondelete="CASCADE"),
+        index=True,
+    )
+    device_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"),
+        index=True,
+    )
+
+
+__all__: list[str] = [
+    "LogoutTokenJti",
+    "ProjectMember",
+    "ProjectMemberDevice",
+    "ProjectMemberRole",
+    "ProjectRole",
+    "ProjectRolePermission",
+    "SubjectType",
+    "WebSession",
+]

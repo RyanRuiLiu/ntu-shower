@@ -10,6 +10,7 @@ import AuditView from '@/features/audit/views/AuditView.vue'
 import DevicesView from '@/features/devices/views/DevicesView.vue'
 import InspectorView from '@/features/inspector/views/InspectorView.vue'
 import ConfigView from '@/features/config/views/ConfigView.vue'
+import AccessView from '@/features/access/views/AccessView.vue'
 
 /**
  * 导航分组。组内相邻渲染，组间一条分隔；分的是作用范围：
@@ -20,25 +21,25 @@ export const NAV_GROUPS: {
   path: string
   title: string
   public: boolean
-  scopes: string[]
+  permissions: string[]
   /** 工具型页：内容区全出血，占满顶栏之下的剩余高度 */
   flush?: boolean
   component?: unknown
 }[][] = [
-  [{ path: 'overview', title: '概览', public: true, scopes: [], component: OverviewView }],
+  [{ path: 'overview', title: '概览', public: true, permissions: [], component: OverviewView }],
   [
     {
       path: 'devices',
       title: '设备',
       public: false,
-      scopes: ['devices:read'],
+      permissions: ['device:read'],
       component: DevicesView,
     },
     {
       path: 'inspector',
       title: '界面检视',
       public: false,
-      scopes: ['devices:write'],
+      permissions: ['device:write'],
       flush: true,
       component: InspectorView,
     },
@@ -46,23 +47,30 @@ export const NAV_GROUPS: {
       path: 'config',
       title: '配置',
       public: false,
-      scopes: ['config:read'],
+      permissions: ['config:read'],
       component: ConfigView,
     },
     {
       path: 'releases',
       title: '发布',
       public: false,
-      scopes: ['ota:read'],
+      permissions: ['ota:read'],
       component: ReleasesView,
     },
     {
       path: 'audit',
       title: '审计',
       public: false,
-      scopes: ['audit:read'],
+      permissions: ['audit:read'],
       flush: true,
       component: AuditView,
+    },
+    {
+      path: 'members',
+      title: '成员与权限',
+      public: false,
+      permissions: ['access:read'],
+      component: AccessView,
     },
   ],
 ]
@@ -76,7 +84,7 @@ const routes: RouteRecordRaw[] = [
     meta: {
       title: item.title,
       public: item.public,
-      scopes: item.scopes,
+      permissions: item.permissions,
       flush: item.flush ?? false,
     },
   })),

@@ -98,7 +98,7 @@ describe('远程命令面板', () => {
     setActivePinia(pinia)
     useDevicesStore().deviceId = 'dev-1'
     useSessionStore().active = true
-    useSessionStore().scopes = ['*']
+    useSessionStore().permissions = ['device:read']
 
     const wrapper = mount(DeviceCommandPanel, { global: { plugins: [pinia] } })
     await flushPromises()

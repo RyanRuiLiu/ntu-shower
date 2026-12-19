@@ -1,7 +1,7 @@
 """电源计划域 API：今晚延长服务（hold）与恢复（resume）。
 
 端点位于 `/api/v1/devices/{device_id}` 下，hold 表示对单台设备电源计划的临时例外。
-权限校验与管理接口一致：`devices:write` 加对象级 device_scope（router 级依赖）。
+权限校验与管理接口一致：`device:read` / `device:write` 加对象级设备范围检查（router 级依赖）。
 
 hold 不要求设备在线：意图持久保存于影子行，离线错过触发窗时由对账器按
 "close 已过"校验作废；resume 将墙钟写回真实时刻（hold 自身的第二步）后清除状态。
@@ -15,13 +15,13 @@ from sqlalchemy.orm import Session
 from app.contracts import HoldSource
 from app.core.errors import problem_responses
 from app.db.deps import get_db
-from app.modules.auth.dependencies import caller, device_scope_guard
+from app.modules.auth.dependencies import require_permission
+from app.modules.auth.permissions import Permission
 from app.modules.power import service
 from app.modules.power.schemas import HoldStatus, ResumeResult
 
 router = APIRouter(
     prefix="/api/v1/devices",
-    dependencies=[Depends(device_scope_guard)],
     tags=["power"],
     responses=problem_responses(401, 403, 404, 409, 422, 502, 504),
 )
@@ -29,7 +29,7 @@ router = APIRouter(
 
 @router.post(
     "/{device_id}/hold",
-    dependencies=[Security(caller, scopes=["devices:write"])],
+    dependencies=[Security(require_permission(Permission.DEVICE_WRITE))],
     summary="今晚延长服务（hold）",
 )
 def hold_device(device_id: str, session: Session = Depends(get_db)) -> HoldStatus:
@@ -43,7 +43,7 @@ def hold_device(device_id: str, session: Session = Depends(get_db)) -> HoldStatu
 
 @router.get(
     "/{device_id}/hold",
-    dependencies=[Security(caller, scopes=["devices:read"])],
+    dependencies=[Security(require_permission(Permission.DEVICE_READ))],
     summary="今晚延长服务状态",
 )
 def hold_status(device_id: str, session: Session = Depends(get_db)) -> HoldStatus:
@@ -53,7 +53,7 @@ def hold_status(device_id: str, session: Session = Depends(get_db)) -> HoldStatu
 
 @router.post(
     "/{device_id}/resume",
-    dependencies=[Security(caller, scopes=["devices:write"])],
+    dependencies=[Security(require_permission(Permission.DEVICE_WRITE))],
     summary="恢复常规电源计划",
 )
 async def resume_device(device_id: str) -> ResumeResult:

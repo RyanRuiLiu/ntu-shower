@@ -3,14 +3,17 @@
 ## 接口组织（版本化的统一资源树）
 
 对外 HTTP 面统一挂 `/api/v1` 前缀（路径版本化，对外契约的破坏性变更升 v2）；
-URL 只表达资源，不表达权限——谁能调用由 scope 守卫决定（RFC 6749 scope 语义；
-管理台走 Casdoor OIDC 服务端会话，外部调用方持 Casdoor 签发的 access token）：
+URL 只表达资源，不表达权限——谁能调用由 OPA 策略决定（RFC 6749 scope 仅表达
+OIDC 标准客户端范围；管理台走 Casdoor OIDC 服务端会话，外部调用方持 Casdoor
+签发的 access token；项目成员、角色与设备范围保存在项目 SQLite）：
 
 - /api/v1/devices、/api/v1/doors     设备域：精简清单公开；runtime 档案与远程
-                                      操作 devices:write；分配/结算/拍照按
-                                      sessions:write / devices:photo
+                                      操作 device:read / device:write；分配/结算/
+                                      拍照按 session:write / device:photo
 - /api/v1/config                     配置域（config:read / config:write）
-- /api/v1/auth                       Casdoor OIDC 登录/回调/注销、后端注销通知与当前调用方身份
+- /api/v1/auth                       Casdoor OIDC 登录/回调/注销、后端注销通知、
+                                      当前调用方身份与「成员与权限」管理
+                                      （access:read / access:write）
 - /api/v1/ota、/ota/manifest         发布域：清单与下载公开，发布/下架/重推 ota:write；
                                       manifest 为设备硬编码契约（无前缀，路径冻结）
 - /api/v1/audit                      审计域（audit:read）
@@ -57,6 +60,8 @@ from app.db.session import Database, run_with_session
 from app.gateway.routes import router as gateway_router
 from app.infrastructure import audit, retention
 from app.modules.audit.routes import admin_router as audit_admin_router
+from app.modules.auth import access as auth_access
+from app.modules.auth.dependencies import install_route_permission_metadata
 from app.modules.auth.oidc import OIDC_TX_COOKIE_NAME, OIDC_TX_MAX_AGE_S
 from app.modules.auth.routes import router as auth_router
 from app.modules.bridge.routes import admin_router as bridge_admin_router
@@ -107,6 +112,8 @@ def _missing_oidc_settings() -> list[str]:
         "OIDC_CLIENT_ID": settings.oidc_client_id,
         "OIDC_CLIENT_SECRET": settings.oidc_client_secret,
         "PUBLIC_BASE_URL": settings.public_base_url,
+        "OPA_URL": settings.opa_url,
+        "CASDOOR_ORGANIZATION": settings.casdoor_organization,
     }
     return [name for name, value in required.items() if not value.strip()]
 
@@ -164,6 +171,7 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
         # 服务先于应用启动）。在此执行一次探活：数据库无法打开或不可写时立即失败，不延后至首个请求。
         _app.state.database = Database(settings.effective_database_url)
         await run_in_threadpool(_probe_database, _app.state.database)
+        await run_with_session(auth_access.ensure_bootstrap_admin, settings.bootstrap_admin_subject)
         # 间隔任务统一装配：各模块只提供「一轮做什么」，生命周期集中在这一个对象上。
         background.interval("power", power_service.TICK_INTERVAL_S, power_service.tick_once)
         background.interval(
@@ -207,12 +215,15 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
             "`Authorization: Bearer <Casdoor access token>`。\n\n"
             "外部调用方在 Casdoor 通过 OAuth 2.0 客户端凭据或授权码流程取得 access token，"
             f"请求令牌时以 RFC 8707 `resource={settings.oidc_resource}` 指定本 API 为受众；"
-            "令牌 `scope` 声明同时携带动作权限与设备作用域（`device:*` 或 "
-            "`device:<device_id>`），各端点要求的动作 scope 见 securitySchemes。\n\n"
+            "OAuth `scope` 仅表达标准客户端范围，不承载业务权限。\n\n"
             "管理台网页走 Casdoor OpenID Connect 登录（Authorization Code + PKCE S256），"
-            "由服务端建立不透明会话 Cookie；会话动作权限由 Casdoor Role/Permission 实时判定，"
-            "退出登录通过 RP-Initiated Logout 回到 Casdoor，"
+            "由服务端建立不透明会话 Cookie；退出登录通过 RP-Initiated Logout 回到 Casdoor，"
             "Casdoor 亦通过 OIDC Back-Channel Logout 通知撤销本地会话。\n\n"
+            "## 授权\n\n"
+            "身份由 Casdoor 认证；业务授权由唯一策略决策点 Open Policy Agent（OPA）判定。"
+            "项目成员、角色与设备范围保存在项目 SQLite，由管理台「成员与权限」维护；"
+            "会话与 Bearer token 共用同一策略执行路径。OPA 不可用时默认拒绝并返回 503。"
+            "各端点所需的项目权限见扩展字段 `x-required-permission`。\n\n"
             "## 错误\n\n"
             "非 2xx 响应一律 RFC 9457 problem+json：`type`（可分支的错误类别 URI）、"
             "`title`（稳定简述）、`detail`（本次的具体中文说明）。\n\n"
@@ -270,6 +281,7 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
     app.include_router(jobs_admin_router)
     app.include_router(water_router)
     app.include_router(auth_router)
+    install_route_permission_metadata(app)
 
     @app.get("/healthz", tags=["meta"], summary="存活探针")
     def health() -> HealthStatus:

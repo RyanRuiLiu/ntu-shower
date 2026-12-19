@@ -17,8 +17,9 @@
 
 前端是 `server/web/` 的 Vue 3 单页（ADR-0026），构建产物 `dist/` 由本进程挂在根路径
 （`/api/v1`、`/ota`、`/gateway` 与 `/healthz` 的路由注册在前，不会被静态文件抢走）。
-用户面接口无需凭据即可查询状态，操作类需 `Authorization: Bearer` Casdoor access token
-（或管理台服务端会话 Cookie）+ scope，见 auth 的守卫。
+用户面接口无需凭据即可查询状态，操作类需 Casdoor access token（或管理台服务端会话
+Cookie）；FastAPI 统一策略执行点读取项目 SQLite 中的成员与角色事实并调用 OPA 作出授权
+决定，见 auth 的守卫。
 
 ## 已定稿的传输层事实（2026-09 真机实测）
 
@@ -36,7 +37,7 @@
 ## 服务端平面
 
 **版本化的单一资源树**：对外 HTTP 面统一挂 `/api/v1` 前缀（路径版本化，破坏性
-变更升 v2）；URL 只表达资源，不表达权限，谁能调用由 scope 守卫决定。模块按
+变更升 v2）；URL 只表达资源，不表达权限，谁能调用由统一策略执行点与 OPA 策略判定。模块按
 领域划分，`/devices/*` 由 devices、sessions、bridge、config 各域按资源归属提供
 端点。0.8.18 的 `POST /resume` 契约替换是第一方客户端（管理台与 Flash App）同版本
 发布的显式例外：不升 `/api/v2`，以 `BREAKING CHANGE` 标记，见 ADR-0025 第 9 条。
@@ -48,7 +49,7 @@
 | doors | 喷头现态与实时推送（door.update 数据承载，直接应用） |
 | sessions | 会话操作，目标设备在路径里 |
 | config | 全局配置、登记表、单台覆盖 |
-| auth | Casdoor OIDC 登录、回调、注销、后端注销通知与调用方身份视图 |
+| auth | Casdoor OIDC 登录、回调、注销、后端注销通知、当前调用方身份与「成员与权限」管理 |
 | ota | 版本清单 / 下载 / 发布管理 |
 | audit | 接口调用与命令级审计，以 trace_id 关联 |
 | jobs | 后台任务看板：四份名单的开关与规模、延长中的设备、调度器计划（admin） |
@@ -62,34 +63,62 @@
 
 ### 鉴权模型（auth）
 
-**账号、凭据与令牌由 Casdoor 统一管理**（ADR-0030）。本服务数据库只保存服务端会话与
-后端注销防重放记录。URL 不出现权限词；scope 是唯一权限模型
-（RFC 6749 语义，`resource:action` 命名）。凭据通道：管理台走 Casdoor OpenID Connect
-登录（Authorization Code + PKCE S256）并建立服务端会话 Cookie；外部调用方持 Casdoor
-签发的 access token，以 `Authorization: Bearer` 传输。
+**职责边界（ADR-0031）**：Casdoor 是 Identity Provider（IdP）与 OAuth 2.0
+Authorization Server，仅承担身份认证；OPA 是唯一 Policy Decision Point（PDP）；
+FastAPI 是统一 Policy Enforcement Point（PEP）并承载管理台后端；项目 SQLite 是
+Policy Information Point（PIP）与项目业务资源库。OAuth `scope` 只表达标准
+OIDC/OAuth 客户端范围（管理台保持 `openid profile`），不承载业务权限或设备范围。
+URL 只表达资源，不表达权限。
 
-| 端点类别 | 能做什么 | 凭证 |
+| 端点类别 | 能做什么 | 凭证与判定 |
 |---|---|---|
 | 公开 | 设备与喷头查看、实时推送、发布清单与下载 | 无需凭据 |
-| 用户操作 | 分配 / 结算（`sessions:write`）、拍照（`devices:photo`），设备须在令牌设备作用域内 | Casdoor access token + scope × 设备作用域 |
-| 管理 | 运维档案、远程调试、配置、发布写、审计 | Casdoor access token + 各域 scope；管理台会话按 Casdoor Role/Permission 实时判定 |
+| 用户操作 | 分配与结算（`session:write`）、拍照（`device:photo`），设备须在成员设备范围内 | 管理台服务端会话 Cookie 或 Casdoor access token；统一经 OPA 判定 |
+| 管理 | 设备档案与远程操作、配置、发布写、审计、成员与权限 | 同上；操作所需权限见 OpenAPI 的 `x-required-permission` |
 
-**采用 Casdoor 作为唯一身份中心与服务端会话、JWT 校验的原因，见
-[ADR-0030](adr/0030-casdoor-oidc-auth.md)。** 本节记录其当前形态：
+**身份与凭据（ADR-0030 继续有效）**：
 
-- 管理台登录后服务端创建不透明会话并只保存令牌摘要，空闲超时、服务端滑动续期与绝对超时全部在服务端强制；Casdoor 组织 `ryanliu` 是统一用户池，组织内所有 Application 共用登录会话（SSO），允许注册的应用统一使用默认组 `ryanliu/normal-user`（组 ID）并输出 `Name (group)` 组名。群组只表达用户集合与默认注册，不参与业务授权。
-- **多项目边界**：每个项目至少一个独立 Casdoor Application；项目权限用项目前缀与资源标识隔离。当前项目权限对象为 `ntu-shower-*` Permission，资源为 `ntu-shower`；后续项目使用自己的应用、角色与 `<project>-*` Permission。Casdoor Role/Permission 是组织级对象，隔离由项目前缀、资源与后端只查询本项目权限保证。
-- **角色与权限**：Role 表达职责（`ntu-shower-admin`），Permission 表达项目动作（每个动作 scope 一个 Permission，如 `ntu-shower-sessions-write` 对应 `sessions:write`）；角色或用户通过 Permission 的 `Roles`/`Users` 获得动作，不创建以 `sessions`、`water` 命名的角色或权限组。
-- 令牌通道的签名、`iss`、`aud`（等于 API resource，RFC 8707）、`exp`、`iat` 与
-  `tokenType` 在本地按 Casdoor 发现文档与 JWKS 校验；`scope` 声明同时携带动作 scope
-  与设备作用域（`device:*` 或 `device:<device_id>`）。管理台应用与账号中心应用的 OAuth scope 白名单只含 `openid profile`，外部调用方各自使用独立 Application 与最小 scope 白名单。
-- **管理台会话权限**：服务端不保存 `groups` 或权限快照，按 Casdoor Roles + Permissions 调用 `/api/enforce?permissionId=<org>/ntu-shower-<resource>-<action>`（应用凭据 HTTP Basic）实时判定，请求体为 `[sub, "ntu-shower", "<resource>:<action>"]`。受保护接口只判定所需动作，`/api/v1/auth/me` 判定全部动作；任一动作被授予时设备作用域为 `device:*`，无动作时为空。Casdoor 不可用、凭据错误或响应无效返回 `503 auth-unavailable`（默认拒绝）；权限变更无需重新登录即生效；代用户操作时走与令牌通道**同一条**
-  路径，审计 actor 即其身份——不存在绕过审计的特权通道。
+- 管理台走 Casdoor OpenID Connect Authorization Code + PKCE（S256）登录并建立服务端
+  不透明会话 Cookie；会话只保存令牌摘要，空闲超时、服务端滑动续期与绝对超时由服务端
+  强制。Casdoor 应用与组织只用于身份认证与用户目录查询；应用客户端凭据以 HTTP Basic
+  调用 `/api/get-users` 搜索 `CASDOOR_ORGANIZATION` 内用户并取得稳定用户 `id`。
+- 外部调用方持 Casdoor access token，以 `Authorization: Bearer` 传输；本服务按发现
+  文档与 JWKS 校验 `iss`、`aud`（等于 `PUBLIC_BASE_URL`，请求令牌时以 RFC 8707
+  `resource` 参数指定）、`exp`、`iat` 与 `tokenType = access-token`。用户令牌以 OIDC
+  `sub`（Casdoor User 的 UUID）为授权主体；Client Credentials 令牌以应用 `clientId`
+  （`azp`）为授权主体。OAuth `scope` 不参与业务授权。
 - 退出登录删除本地会话并走 RP-Initiated Logout；Casdoor 的 Back-Channel Logout
   通知按 OIDC Back-Channel Logout 1.0 校验并按 `sub`/`sid` 撤销本地会话。
-- `/api/v1/devices` 的 `actions` 由服务端按调用方算出（auth 唯一判定），客户端不复制作用域规则。
-- `/openapi.json` 渲染 OAuth2 securityScheme（clientCredentials 与 authorizationCode）与每个操作的
-  scopes，即外部调用方的对接文档。
+
+**项目授权（SQLite PIP + OPA PDP）**：
+
+- 项目 SQLite 保存角色及其资源-动作权限、成员、成员多角色分配与设备范围。成员主体
+  类型为 `user`（Casdoor `sub`）或 `application`（Casdoor 应用 `clientId`）；设备
+  范围以「全部设备」或显式设备标识集合表达，不引入设备分组对象。
+- 权限目录唯一定义在 `server/app/modules/auth/permissions.py`，键为
+  `资源类型:动作`；其中 `session:write` 同时覆盖分配与结算。角色是命名权限集合，
+  成员可拥有多个角色；角色权限并集决定主体可用权限。
+- 每个受保护请求由 FastAPI PEP 解析凭证、从 SQLite 读取主体事实（主体标识、类型、
+  角色、权限与设备范围），构造 `subject` / `resource` / `action` 输入并请求 OPA
+  Data API `POST /v1/data/ntu_shower/authz/allow`；仅当 `result` 为布尔值 `true`
+  时允许，否则返回 `403 insufficient-scope`。OPA 不可用、超时或响应格式无效时默认
+  拒绝并返回 `503 auth-unavailable`；不缓存决定，不提供回退路径。
+- 设备绑定权限在同一次 OPA 判定中同时检查权限与设备范围；列表类查询的设备过滤由
+  OPA 决定允许全部设备或限定设备集合，PEP 只执行策略结果。设备面写路径另要求设备
+  存在、已信任且在线。
+- 管理台「成员与权限」页通过 `access:read` / `access:write` 维护项目角色、成员及
+  设备范围；写操作记录结构化审计日志，自身同样经 OPA 判定。首位管理员由部署配置
+  `BOOTSTRAP_ADMIN_SUBJECT` 在启动时显式登记为 `admin` 角色成员。
+- 退出登录与后端注销只撤销认证会话；每次请求的授权都重新读取项目事实并询问 OPA，
+  因此成员、角色或设备范围变更在下一次请求即生效。
+- `/api/v1/devices` 的 `actions` 由服务端按项目权限目录与设备范围计算，客户端不复制
+  授权规则。`/openapi.json` 声明 OAuth2 安全方案（`openid profile`）与每个受保护
+  操作的 `x-required-permission`，作为外部调用方对接依据。
+
+**OPA 策略与部署**：策略位于独立仓库 `opa` 的 `policies/ntu_shower/authz/`，包名
+`ntu_shower.authz`，以 `default allow := false` 默认拒绝；策略仓库通过 `opa fmt`、
+`opa check --strict` 与 `opa test` 门禁后构建镜像，仅接入内部 `web` 网络，由
+`OPA_URL` 访问，不发布公网端口。
 
 ### HTTP 错误响应
 
@@ -319,7 +348,7 @@ bathTime             各段累加，每次关阀时 += |inTime − now|
 |---|---|---|---|
 | 公开状态、学号（等同姓名，业主裁定 2026-11-14）、公开文档 | 公开 | 仓库、公开接口 | 可公开；保证完整性 |
 | 架构、运行手册、非敏感配置 | 内部 | 仓库、服务器配置 | 仅协作者可读 |
-| 使用记录、设备标识、审计记录 | 机密 | 生产数据库、审计表 | 最小权限；传输与存储加密；不写入文档与测试 |
+| 使用记录、设备标识、审计记录、项目授权数据 | 机密 | 生产数据库、审计表 | 最小权限；传输与存储加密；不写入文档与测试 |
 | 学生浴室口令、Casdoor 客户端凭据与会话令牌 | 受限 | 生产数据库（口令随审计受限存储；会话只存 SHA-256 摘要）、部署密钥配置 | 专用保管；访问审计；不写入日志与文档 |
 | APK 签名密钥与私钥 | 受限 | `android/ntu-shower.keystore`（gitignore）+ 异地备份 | 加密存储；访问审计；备份与轮换 |
 | 数据库、发布物、备份 | 机密 | 服务器数据目录；备份在 R2 备份桶 | 最小权限（独立备份令牌）；恢复演练；备份加密暂不执行——例外见 ADR-0018 |
@@ -333,8 +362,8 @@ bathTime             各段累加，每次关阀时 += |inTime − now|
 |---|---|---|---|
 | 设备边界 | Android 中控设备 | 校园网络 | 设备身份、TLS、服务端信任名单、命令审计 |
 | 网络边界 | 校园网络与公网 | 服务端 | 平台 Caddy 入口、TLS、防火墙、应用内限流 |
-| 管理边界 | 浏览器 | 服务端 | Casdoor OIDC（Authorization Code + PKCE）、服务端会话 Cookie（操作者全权）、审计 |
-| 消费边界 | API 调用方 | 服务端 | 公开接口与 scope 接口分离；Casdoor access token（Bearer） |
+| 管理边界 | 浏览器 | 服务端 | Casdoor OIDC（Authorization Code + PKCE）、服务端会话 Cookie、项目角色与 OPA 判定、审计 |
+| 消费边界 | API 调用方 | 服务端 | 公开接口与受保护接口分离；Casdoor access token（Bearer）+ 项目成员授权与 OPA 判定 |
 | 设备调试边界 | 运维者 | 设备 root shell 与 ADB | 按需开启、一次性 nonce、仅回环、空闲回收、审计 |
 
 设备物理接触假设：设备位于浴室现场，攻击者取得物理接触后可读取设备存储、操作 root shell 或替换 APK。
@@ -347,27 +376,34 @@ bathTime             各段累加，每次关阀时 += |inTime − now|
 
 | 威胁 | 场景 | 控制 | 剩余风险 |
 |---|---|---|---|
-| 身份伪造 | 未授权设备连接网关；调用方伪造身份 | 设备身份与信任名单；Casdoor OIDC / JWT 签名校验；服务端会话；scope 守卫与设备作用域；TLS | 设备标识不是第二凭据；物理接触设备后可冒用 |
-| 数据篡改 | 修改审计、会话或配置 | 数据库约束；审计只追加；配置登记表校验；备份校验 | 拥有数据库写权限的运维者可以改库；审计记录不是不可抵赖证据 |
-| 否认 | 调用方否认执行过操作 | 审计记录包含身份、来源 IP、请求与结果；命令审计关联 `trace_id` | 单运维者环境缺少独立第三方见证 |
+| 身份伪造 | 未授权设备连接网关；调用方伪造身份 | 设备身份与信任名单；Casdoor OIDC / JWT 签名校验；服务端会话；统一 PEP 与 OPA 默认拒绝；TLS | 设备标识不是第二凭据；物理接触设备后可冒用 |
+| 数据篡改 | 修改审计、会话、配置或项目授权数据 | 数据库约束；审计只追加；配置登记表校验；备份校验；权限写操作审计 | 拥有数据库写权限的运维者可以改库；审计记录不是不可抵赖证据 |
+| 否认 | 调用方否认执行过操作 | 审计记录包含身份、来源 IP、请求与结果；命令审计关联 `trace_id`；角色与成员变更审计 | 单运维者环境缺少独立第三方见证 |
 | 信息泄露 | 日志、错误、备份或前端泄露个人信息 | 日志脱敏；错误不返回内部细节；备份完整性校验与独立令牌；访问最小权限 | 备份不提供保密性（ADR-0018）；会话 Cookie 为 HttpOnly，脚本不可读；XSS 仍可能以会话身份发请求，依赖 XSS 防护与 SameSite |
-| 拒绝服务 | 高频请求、超大上传、长连接占满 | 应用内限流；请求体上限；队列有界；连接数限制 | 单机部署；大规模流量仍可造成服务不可用 |
-| 权限提升 | 普通身份调用管理面；设备端命令越权 | Casdoor 应用权限准入；scope 守卫；URL 不表达权限；默认拒绝；命令白名单 | 令牌或会话被窃取后拥有其 scope 集内全部能力 |
+| 拒绝服务 | 高频请求、超大上传、长连接占满 | 应用内限流；请求体上限；队列有界；连接数限制 | 单机部署；大规模流量仍可造成服务不可用；OPA 不可用时按默认拒绝处理 |
+| 权限提升 | 普通身份调用管理面；设备端命令越权 | 项目成员角色与设备范围；统一 PEP 调用 OPA；URL 不表达权限；默认拒绝；命令白名单 | 令牌或会话被窃取后拥有其主体被授予的项目权限与设备范围 |
 
 ### 身份与授权控制
 
-身份模型与 scope 的定义见「鉴权模型（auth）」与 ADR-0030；控制要求如下：
+身份与授权边界见「鉴权模型（auth）」、[ADR-0030](adr/0030-casdoor-oidc-auth.md)
+与 [ADR-0031](adr/0031-casdoor-opa-authorization.md)；控制要求如下：
 
 - 查看类接口公开；其余接口要求 Casdoor access token 或管理台服务端会话 Cookie。
-- 动作权限与设备作用域都附在令牌的 `scope` 声明上：权限回答"能做什么"（RFC 6749 scope 语义，
-  `resource:action`），作用域回答"对哪些设备做"。
-- 账号、口令、登录与令牌签发由 Casdoor 管理；本服务只保存服务端会话与后端注销防重放记录。
-- 管理台会话按 Casdoor Roles + Permissions 实时判定动作权限：`ntu-shower-admin` 角色关联全部 `ntu-shower-*` Permission 时可获得通配动作权限；单个动作也可通过 Permission 的 `Users` 或自定义角色授予；默认普通用户不授予业务 Scope；Casdoor 不可用时默认拒绝；权限与作用域只在认证层判定。
+- 认证只解析身份：Casdoor 签发令牌，OAuth `scope` 不承载业务权限；用户主体为 OIDC
+  `sub`，外部应用主体为 Casdoor 应用 `clientId`。
+- 所有受保护端点统一经 FastAPI PEP 构造授权请求并调用 OPA Data API；OPA 是唯一
+  PDP，默认拒绝；OPA 不可用、超时或响应无效时返回 `503 auth-unavailable`，不回退
+  到其他判断路径。
+- 项目成员、角色、权限与设备范围保存在项目 SQLite（PIP）；成员、角色或设备范围变更
+  在下一次请求生效，管理台「成员与权限」写操作同样经 OPA 判定并记录审计。
+- 账号、口令、登录与令牌签发由 Casdoor 管理；本服务只保存服务端会话、后端注销防重放
+  记录与项目授权/业务数据。
 - 管理台与外部调用方使用同一套授权判断与审计；不存在绕过审计的特权通道。
 - 会话生命周期：空闲超时 + 滑动续期 + 绝对超时，全部服务端强制（OWASP Session CS）。
 - 凭据不可枚举；只通过 TLS 传输；不写入日志与文档。
 
-授权实现入口：`server/app/modules/auth/`。权限字典：`server/app/modules/auth/permissions.py`（唯一出处）。
+授权实现入口：`server/app/modules/auth/`。权限字典：`server/app/modules/auth/permissions.py`
+（唯一出处）。OPA 策略与部署：独立仓库 `opa`。
 
 ### 密钥与凭据
 

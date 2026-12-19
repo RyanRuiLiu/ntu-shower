@@ -167,7 +167,7 @@ def test_write_strips_what_the_editor_left_around_a_student(
     assert sent == [(actions.FREELIST_WRITE, {"content": "1992045\r\n"})]
 
 
-# ── 读写分离（与 water 域同一模式：read 与 write 是两枚独立 scope） ──────────
+# ── 读写分离（与 water 域同一模式：read 与 write 是两枚独立权限） ────────────
 
 
 def test_read_scope_can_read_but_not_write(client: TestClient, fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:

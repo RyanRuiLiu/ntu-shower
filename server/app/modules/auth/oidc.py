@@ -20,7 +20,7 @@ from joserfc.errors import InvalidKeyIdError, JoseError, MissingKeyError
 from joserfc.jwt import JWTClaimsRegistry
 
 from app.core.config import settings
-from app.modules.auth.permissions import parse_scope_claim
+from app.modules.auth.models import SubjectType
 
 #: 管理台服务端会话 Cookie 名称；`__Host-` 前缀要求 Secure、Path=/ 且不设 Domain。
 SESSION_COOKIE_NAME = "__Host-ntu-shower-session"
@@ -67,14 +67,13 @@ class VerificationUnavailableError(Exception):
 
 @dataclass(frozen=True)
 class TokenIdentity:
-    """通过校验的 Casdoor access token 身份与权限视图。"""
+    """通过校验的 Casdoor access token 身份视图；业务权限由项目 SQLite 与 OPA 决定。"""
 
     subject: str
+    subject_type: SubjectType
     username: str
     name: str
     client_id: str
-    scopes: list[str]
-    device_scope: list[str]
 
 
 @dataclass(frozen=True)
@@ -194,7 +193,7 @@ class TokenVerifier:
         return decoded.claims
 
     def verify_access_token(self, token: str) -> TokenIdentity:
-        """校验 Casdoor access token 并解析身份、动作 scope 与设备作用域。"""
+        """校验 Casdoor access token 并解析身份；`scope` 不承载业务权限。"""
         claims = self._decode(token)
         registry = JWTClaimsRegistry(
             now=lambda: int(time.time()),
@@ -216,22 +215,30 @@ class TokenVerifier:
         if not isinstance(scope_claim, str):
             msg = "令牌 scope 声明无效"
             raise InvalidTokenError(msg)
-        scopes, device_scope = parse_scope_claim(scope_claim)
-        subject = _optional_str_claim(claims, "sub") or ""
+        subject_claim = _optional_str_claim(claims, "sub")
         client_id = _optional_str_claim(claims, "azp") or ""
         preferred_username = _optional_str_claim(claims, "preferred_username")
         display_name = _optional_str_claim(claims, "name")
-        username = preferred_username or (subject.rsplit("/", 1)[-1] if subject else client_id)
+        if subject_claim:
+            subject = subject_claim
+            subject_type = SubjectType.USER
+            username = preferred_username or subject.rsplit("/", 1)[-1]
+        elif client_id:
+            subject = client_id
+            subject_type = SubjectType.APPLICATION
+            username = preferred_username or client_id
+        else:
+            msg = "令牌缺少主体标识"
+            raise InvalidTokenError(msg)
         if not username:
             msg = "令牌缺少主体标识"
             raise InvalidTokenError(msg)
         return TokenIdentity(
-            subject=subject or username,
+            subject=subject,
+            subject_type=subject_type,
             username=username,
             name=display_name or username,
             client_id=client_id,
-            scopes=scopes,
-            device_scope=device_scope,
         )
 
     def verify_logout_token(self, token: str) -> LogoutTokenClaims:

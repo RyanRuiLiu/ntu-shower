@@ -1,4 +1,9 @@
-"""测试用 Casdoor 假身份提供方与权限接口，通过 httpx2 MockTransport 提供发现文档、JWKS、令牌端点与 `/api/enforce`。"""
+"""测试用 Casdoor 假身份提供方与 OPA 假决策服务。
+
+Casdoor 仅模拟 OIDC 发现文档、JWKS、令牌端点与用户目录 `/api/get-users`；
+OPA 模拟 Data API `POST /v1/data/ntu_shower/authz/allow`，按与策略相同的输入
+语义返回布尔决策。业务权限与设备范围由测试夹具写入项目 SQLite。
+"""
 
 from __future__ import annotations
 
@@ -14,19 +19,25 @@ import httpx2
 from joserfc import jwk
 from joserfc import jwt as jose_jwt
 
-from app.modules.auth.permissions import ACTION_SCOPES, PROJECT_RESOURCE, scope_permission_name
-
 ISSUER = "https://auth.example.test"
 CLIENT_ID = "ntu-shower-test"
 CLIENT_SECRET = "test-oidc-secret"
 PUBLIC_BASE_URL = "https://shower.example.test"
 RESOURCE = PUBLIC_BASE_URL
+OPA_URL = "http://opa.example.test"
 CALLBACK_URI = f"{PUBLIC_BASE_URL}/api/v1/auth/callback"
 POST_LOGOUT_URI = f"{PUBLIC_BASE_URL}/"
 LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-logout"
 ORG = "ryanliu"
-ADMIN_SUBJECT = "ryanliu/ryan"
-ADMIN_ROLE = "ntu-shower-admin"
+ADMIN_SUBJECT = "11111111-1111-7111-8111-111111111111"
+
+
+def subject_for(username: str) -> str:
+    """返回测试用户在 Casdoor 中的稳定 UUID 主体标识。"""
+    if username == "ryan":
+        return ADMIN_SUBJECT
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"casdoor:{ISSUER}:{username}"))
+
 
 DEFAULT_USER: dict[str, Any] = {
     "sub": ADMIN_SUBJECT,
@@ -36,11 +47,20 @@ DEFAULT_USER: dict[str, Any] = {
     "groups": ["normal-user"],
 }
 
-_PERMISSION_SCOPES: dict[str, str] = {scope_permission_name(scope.value): scope.value for scope in ACTION_SCOPES}
+
+def _basic_auth_ok(request: httpx2.Request) -> bool:
+    raw_auth = request.headers.get("authorization", "")
+    if not raw_auth.lower().startswith("basic "):
+        return False
+    try:
+        decoded = base64.b64decode(raw_auth.split(" ", 1)[1]).decode("utf-8")
+    except ValueError, UnicodeDecodeError:
+        return False
+    return decoded == f"{CLIENT_ID}:{CLIENT_SECRET}"
 
 
 class FakeCasdoor:
-    """内存中的 Casdoor OIDC 提供方，供测试构造令牌与模拟授权码流程。"""
+    """内存中的 Casdoor OIDC 提供方与用户目录，供测试构造令牌与模拟授权码流程。"""
 
     def __init__(self) -> None:
         key_set = jwk.KeySet.generate_key_set(
@@ -61,13 +81,18 @@ class FakeCasdoor:
         self.authorization_queries: list[dict[str, str]] = []
         self.codes: dict[str, dict[str, Any]] = {}
         self.user: dict[str, Any] = dict(DEFAULT_USER)
-        self.enforce_status = 200
-        self.enforce_error = False
-        self.enforce_malformed = False
-        self.enforce_requests: list[dict[str, Any]] = []
-        self.role_users: dict[str, set[str]] = {ADMIN_ROLE: {ADMIN_SUBJECT}}
-        self.permission_roles: dict[str, set[str]] = {scope.value: {ADMIN_ROLE} for scope in ACTION_SCOPES}
-        self.permission_users: dict[str, set[str]] = {scope.value: set() for scope in ACTION_SCOPES}
+        self.directory_status = 200
+        self.directory_hits = 0
+        self.directory_queries: list[dict[str, str]] = []
+        self.directory_users: list[dict[str, str]] = [
+            {"id": ADMIN_SUBJECT, "name": "ryan", "displayName": "Ryan Liu", "email": "ryan@example.test"},
+            {
+                "id": subject_for("ops-user"),
+                "name": "ops-user",
+                "displayName": "运维用户",
+                "email": "ops@example.test",
+            },
+        ]
 
     def sign(self, claims: dict[str, Any], *, key: object = None, kid: str = "test-key") -> str:
         header = {"alg": "RS256", "kid": kid, "typ": "JWT"}
@@ -76,8 +101,6 @@ class FakeCasdoor:
     def access_token(
         self,
         username: str = "ops-user",
-        scopes: list[str] | None = None,
-        device_scope: list[str] | None = None,
         *,
         client_id: str = "test-client",
         display_name: str = "",
@@ -92,12 +115,9 @@ class FakeCasdoor:
         kid: str = "test-key",
     ) -> str:
         now = issued_at if issued_at is not None else int(time.time())
-        scope_parts = list(scopes if scopes is not None else [])
-        for item in device_scope or []:
-            scope_parts.append("device:*" if item == "*" else f"device:{item}")
         claims: dict[str, Any] = {
             "iss": issuer,
-            "sub": subject or f"ryanliu/{username}",
+            "sub": subject or subject_for(username),
             "aud": audience,
             "exp": now + expires_in,
             "nbf": now - 5,
@@ -105,7 +125,7 @@ class FakeCasdoor:
             "jti": uuid.uuid4().hex,
             "azp": client_id,
             "preferred_username": username,
-            "scope": " ".join(scope_parts),
+            "scope": "openid profile",
             "tokenType": token_type,
         }
         if display_name:
@@ -121,7 +141,7 @@ class FakeCasdoor:
     def logout_token(
         self,
         *,
-        subject: str | None = "ryanliu/ryan",
+        subject: str | None = ADMIN_SUBJECT,
         sid: str | None = "sid-test-001",
         jti: str | None = None,
         audience: str = CLIENT_ID,
@@ -221,58 +241,26 @@ class FakeCasdoor:
             response["id_token"] = self._id_token(record)
         return httpx2.Response(200, json=response, headers={"Cache-Control": "no-store"})
 
-    def _enforce_response(self, request: httpx2.Request) -> httpx2.Response:
+    def _directory_response(self, request: httpx2.Request) -> httpx2.Response:
         query = dict(parse_qsl(urlsplit(str(request.url)).query))
-        permission_id = query.get("permissionId", "")
-        raw_auth = request.headers.get("authorization", "")
-        auth_ok = False
-        if raw_auth.lower().startswith("basic "):
-            try:
-                decoded = base64.b64decode(raw_auth.split(" ", 1)[1]).decode("utf-8")
-            except ValueError, UnicodeDecodeError:
-                decoded = ""
-            auth_ok = decoded == f"{CLIENT_ID}:{CLIENT_SECRET}"
-        subject = resource = action = ""
-        body_ok = False
-        try:
-            payload = json.loads(request.content or b"null")
-        except ValueError, UnicodeDecodeError:
-            payload = None
-        if isinstance(payload, list) and len(payload) == 3 and all(isinstance(item, str) for item in payload):
-            subject, resource, action = payload
-            body_ok = True
-        self.enforce_requests.append(
-            {
-                "permissionId": permission_id,
-                "subject": subject,
-                "resource": resource,
-                "action": action,
-                "auth_ok": auth_ok,
-                "body_ok": body_ok,
-            }
-        )
-        if self.enforce_status != 200:
-            return httpx2.Response(self.enforce_status, json={"status": "error"})
-        if not auth_ok:
+        self.directory_hits += 1
+        self.directory_queries.append(query)
+        if self.directory_status != 200:
+            return httpx2.Response(self.directory_status, json={"status": "error", "msg": "mock failure"})
+        if not _basic_auth_ok(request):
             return httpx2.Response(401, json={"status": "error", "msg": "unauthorized"})
-        if not body_ok:
-            return httpx2.Response(400, json={"status": "error", "msg": "invalid enforce request"})
-        if self.enforce_error:
-            return httpx2.Response(200, json={"status": "error", "msg": "mock enforce error"})
-        if self.enforce_malformed:
-            return httpx2.Response(200, json={"status": "ok", "data": []})
-        owner, separator, permission_name = permission_id.partition("/")
-        scope = _PERMISSION_SCOPES.get(permission_name)
-        if not separator or owner != ORG or scope is None:
-            return httpx2.Response(200, json={"status": "error", "msg": "permission not found"})
-        if resource != PROJECT_RESOURCE or action != scope:
-            allowed = False
-        else:
-            roles = self.permission_roles.get(scope, set())
-            allowed = subject in self.permission_users.get(scope, set()) or any(
-                subject in self.role_users.get(role, set()) for role in roles
-            )
-        return httpx2.Response(200, json={"status": "ok", "data": [allowed]})
+        if query.get("owner") != ORG:
+            return httpx2.Response(200, json={"status": "error", "msg": "organization not found"})
+        keyword = query.get("keyword", "").lower()
+        matched = [
+            item
+            for item in self.directory_users
+            if not keyword
+            or keyword in item.get("name", "").lower()
+            or keyword in item.get("displayName", "").lower()
+            or keyword in item.get("email", "").lower()
+        ]
+        return httpx2.Response(200, json={"status": "ok", "data": matched})
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
         url = str(request.url)
@@ -291,9 +279,61 @@ class FakeCasdoor:
             if request.content:
                 params.update(dict(parse_qsl(request.content.decode("utf-8"))))
             return self._token_response(params)
-        if urlsplit(url).path == "/api/enforce":
-            return self._enforce_response(request)
+        if urlsplit(url).path == "/api/get-users":
+            return self._directory_response(request)
         return httpx2.Response(404)
 
 
+class FakeOPA:
+    """内存中的 OPA Data API，按 ntu_shower.authz.allow 的输入语义计算决策。"""
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        self.status = 200
+        self.malformed = False
+        self.requests: list[dict[str, Any]] = []
+
+    def decide(self, input_doc: dict[str, Any]) -> bool:
+        subject = input_doc.get("subject", {})
+        resource = input_doc.get("resource", {})
+        action = input_doc.get("action")
+        permissions = subject.get("permissions", [])
+        scope = subject.get("device_scope", {})
+        if not any(
+            isinstance(permission, dict)
+            and permission.get("resource_type") == resource.get("type")
+            and permission.get("action") == action
+            for permission in permissions
+        ):
+            return False
+        if resource.get("all_devices"):
+            return bool(scope.get("all"))
+        device_id = resource.get("device_id")
+        if not device_id:
+            return True
+        if scope.get("all"):
+            return True
+        return device_id in scope.get("device_ids", [])
+
+    def handle(self, request: httpx2.Request) -> httpx2.Response:
+        if urlsplit(str(request.url)).path != "/v1/data/ntu_shower/authz/allow":
+            return httpx2.Response(404)
+        try:
+            payload = json.loads(request.content or b"{}")
+        except ValueError, UnicodeDecodeError:
+            payload = None
+        input_doc = payload.get("input") if isinstance(payload, dict) else None
+        self.requests.append({"input": input_doc})
+        if self.status != 200:
+            return httpx2.Response(self.status, json={"error": "mock opa failure"})
+        if self.malformed:
+            return httpx2.Response(200, json={"result": "not-a-bool"})
+        if not isinstance(input_doc, dict):
+            return httpx2.Response(400, json={"code": "invalid_parameter", "message": "missing input"})
+        return httpx2.Response(200, json={"result": self.decide(input_doc)})
+
+
 FAKE_IDP = FakeCasdoor()
+FAKE_OPA = FakeOPA()

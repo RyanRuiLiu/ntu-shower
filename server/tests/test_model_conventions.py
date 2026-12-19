@@ -8,7 +8,15 @@ db/base.py 的「全库模型约定」不是文档声明，而是可执行的检
 from sqlalchemy import Table
 
 from app.db.base import Base
-from app.modules.auth.models import LogoutTokenJti, WebSession  # noqa: F401
+from app.modules.auth.models import (  # noqa: F401
+    LogoutTokenJti,
+    ProjectMember,
+    ProjectMemberDevice,
+    ProjectMemberRole,
+    ProjectRole,
+    ProjectRolePermission,
+    WebSession,
+)
 from app.modules.config.models import AppSettings  # noqa: F401
 from app.modules.device.models import (  # noqa: F401
     Device,
@@ -38,6 +46,8 @@ UPSERT_TABLES = {
     "door_sessions",
     "door_states",
     "ota_releases",
+    "project_members",
+    "project_roles",
     "web_sessions",
 }
 

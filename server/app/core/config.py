@@ -72,6 +72,12 @@ class Settings(BaseSettings):
     oidc_client_id: str = ""
     #: 管理台 OIDC 客户端密钥。
     oidc_client_secret: str = ""
+    #: Casdoor 组织名，用于管理台搜索用户目录。
+    casdoor_organization: str = ""
+    #: Open Policy Agent Data API 基址（例如 http://opa:8181）。
+    opa_url: str = ""
+    #: 首位项目管理员所属的 Casdoor 用户 id；为空时不登记引导管理员。
+    bootstrap_admin_subject: str = ""
 
     # ── 管理台会话 ──
     #: OIDC 授权事务 Cookie 签名密钥（Starlette SessionMiddleware）；由环境变量注入。

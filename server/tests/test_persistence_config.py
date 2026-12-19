@@ -62,7 +62,7 @@ def test_missing_device_config_write_is_a_no_op(session: Session) -> None:
     """未登记设备的配置写入是 no-op。
 
     覆盖记在设备影子行上：没有设备就没有可写的行。HTTP 路径到不了这里
-    （device_scope_guard 先挡），这一层只是不给自己造行。
+    （OPA 授权判定先挡），这一层只是不给自己造行。
     """
     assert config.get_device(session, "missing") is None
     config.put_device(session, "missing", 1, {"x": 1})

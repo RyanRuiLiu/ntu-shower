@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import problem_responses
 from app.db.deps import get_db
-from app.modules.auth.dependencies import caller
+from app.modules.auth.dependencies import require_permission
+from app.modules.auth.permissions import Permission
 from app.modules.config import store as config_store
 from app.modules.job import schemas
 from app.modules.job.spec import _TITLES, JOBS
@@ -25,7 +26,7 @@ from app.modules.session import scheduler as sessions_scheduler
 admin_router = APIRouter(
     prefix="/api/v1/jobs",
     tags=["jobs"],
-    dependencies=[Security(caller, scopes=["jobs:read"])],
+    dependencies=[Security(require_permission(Permission.JOB_READ))],
     responses=problem_responses(401, 403),
 )
 

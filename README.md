@@ -19,7 +19,8 @@
  ▼
 服务端（FastAPI 模块化单体）
  ├─ 设备网关：凭据握手、命令下发与回执、幂等接收
- ├─ HTTP API（scope 权限化）+ WebSocket 推送 → 网页管理台（Vue3 单页）
+ ├─ HTTP API（FastAPI 统一 PEP + OPA 授权判定）+ WebSocket 推送 → 网页管理台（Vue3 单页）
+ ├─ Casdoor 仅承担身份认证与 OIDC/OAuth 令牌签发；项目成员、角色与设备范围存于 SQLite
  └─ 后台自动化：会话与喷头生命周期的判据、调度与执行
 ```
 
@@ -44,7 +45,7 @@ uv run uvicorn app.main:create_app --factory --reload --port 8000
 # 只调 API、不做界面：uv run uvicorn app.main:create_api_app --factory --reload --port 8000
 ```
 
-`SESSION_SECRET`、`PUBLIC_BASE_URL` 与 `OIDC_ISSUER`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET` 留空时服务端拒绝启动；`web/dist` 缺失时完整界面组合同样拒绝启动。本地开发在 `server/.env` 填写上述配置即可连接 Casdoor；数据库与 OTA 目录等键由 `config.py` 的默认值提供。
+`SESSION_SECRET`、`PUBLIC_BASE_URL`、`OIDC_ISSUER`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET`、`OPA_URL` 与 `CASDOOR_ORGANIZATION` 留空时服务端拒绝启动；`web/dist` 缺失时完整界面组合同样拒绝启动。本地开发在 `server/.env` 填写上述配置，并启动可由 `OPA_URL` 访问的 OPA Data API；数据库与 OTA 目录等键由 `config.py` 的默认值提供。`BOOTSTRAP_ADMIN_SUBJECT` 用于首次登记项目管理员，值为 Casdoor 用户 `id`（OIDC `sub`）。
 
 ### 设备端
 

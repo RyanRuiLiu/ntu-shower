@@ -13,12 +13,12 @@ const app = createApp(App)
 app.use(createPinia())
 app.use(router)
 
-/** 访客与无管理面 Scope 的已登录用户只进公开视图：深链到管理页一律落回概览。 */
+/** 访客与无管理面权限的已登录用户只进公开视图：深链到管理页一律落回概览。 */
 router.beforeEach(async (to) => {
   const session = useSessionStore()
   await session.ensureReady()
   if (session.guest && !to.meta.public) return '/overview'
-  const required = (to.meta.scopes as string[] | undefined) ?? []
+  const required = (to.meta.permissions as string[] | undefined) ?? []
   if (!session.canAccess(required)) return '/overview'
 })
 

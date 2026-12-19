@@ -11,13 +11,13 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from starlette.websockets import WebSocketDisconnect
-from tests import frames
+from tests import frames, identity
 from tests.fake_idp import (
-    ADMIN_ROLE,
     ADMIN_SUBJECT,
     CALLBACK_URI,
     CLIENT_ID,
     FAKE_IDP,
+    FAKE_OPA,
     ISSUER,
     LOGOUT_EVENT,
     POST_LOGOUT_URI,
@@ -29,10 +29,12 @@ from app.db.session import Database
 from app.modules.auth import oidc
 from app.modules.auth.models import LogoutTokenJti, WebSession
 from app.modules.auth.oidc import OIDC_TX_COOKIE_NAME, SESSION_COOKIE_NAME
-from app.modules.auth.permissions import ACTION_SCOPES
+from app.modules.auth.permissions import ALL_PERMISSIONS
 from app.modules.device import crud as devices
 
 USER = "ryan"
+
+ALL_PERMISSION_KEYS = [permission.value for permission in ALL_PERMISSIONS]
 
 
 def _login(client: TestClient, next_path: str | None = None) -> tuple[str, dict[str, str], object]:
@@ -92,6 +94,7 @@ def test_login_redirects_to_casdoor_with_pkce(client: TestClient, fresh_db: str)
 
 
 def test_callback_completes_login_and_creates_server_session(client: TestClient, fresh_db: str) -> None:
+    identity.seed_admin(USER, display_name="Ryan Liu")
     _location, query, callback = _login(client, "/#/devices")
 
     assert callback.status_code == 302
@@ -113,7 +116,7 @@ def test_callback_completes_login_and_creates_server_session(client: TestClient,
     assert len(rows) == 1
     assert rows[0].token_hash != session_cookie
     assert len(rows[0].token_hash) == 64
-    assert rows[0].subject == "ryanliu/ryan"
+    assert rows[0].subject == ADMIN_SUBJECT
     assert rows[0].sid == "sid-test-001"
     assert not hasattr(rows[0], "groups")
     assert session_cookie not in {rows[0].token_hash, rows[0].id_token}
@@ -123,20 +126,22 @@ def test_callback_completes_login_and_creates_server_session(client: TestClient,
     assert me.status_code == 200
     body = me.json()
     assert body == {
+        "subject": ADMIN_SUBJECT,
+        "subject_type": "user",
         "username": "ryan",
         "name": "Ryan Liu",
-        "scopes": ["*"],
+        "roles": ["admin"],
+        "permissions": ALL_PERMISSION_KEYS,
         "device_scope": ["*"],
         "client_id": None,
     }
 
 
-def test_callback_without_permission_grants_ignores_group_claims(client: TestClient, fresh_db: str) -> None:
+def test_callback_without_project_membership_ignores_group_claims(client: TestClient, fresh_db: str) -> None:
     FAKE_IDP.user = {
         **FAKE_IDP.user,
-        "groups": ["normal-user", "ntu-shower-admin", "ntu-shower-sessions", "ntu-shower-water"],
+        "groups": ["normal-user", "unrelated-project-group"],
     }
-    FAKE_IDP.role_users[ADMIN_ROLE] = set()
 
     _, _, callback = _login(client)
 
@@ -144,9 +149,12 @@ def test_callback_without_permission_grants_ignores_group_claims(client: TestCli
     me = client.get("/api/v1/auth/me")
     assert me.status_code == 200
     assert me.json() == {
+        "subject": ADMIN_SUBJECT,
+        "subject_type": "user",
         "username": "ryan",
         "name": "Ryan Liu",
-        "scopes": [],
+        "roles": [],
+        "permissions": [],
         "device_scope": [],
         "client_id": None,
     }
@@ -156,102 +164,96 @@ def test_callback_without_permission_grants_ignores_group_claims(client: TestCli
     assert denied.json()["type"].endswith("/problems/insufficient-scope")
 
 
-def test_callback_direct_permission_grants_single_action(client: TestClient, fresh_db: str) -> None:
-    FAKE_IDP.role_users[ADMIN_ROLE] = set()
-    FAKE_IDP.permission_users["sessions:write"].add(ADMIN_SUBJECT)
+def test_callback_project_permission_grants_single_action(client: TestClient, fresh_db: str) -> None:
+    identity.seed_member(USER, ["session:write"], ["*"])
 
     _, _, callback = _login(client)
 
     assert callback.status_code == 302
     me = client.get("/api/v1/auth/me")
     assert me.status_code == 200
-    assert me.json() == {
-        "username": "ryan",
-        "name": "Ryan Liu",
-        "scopes": ["sessions:write"],
-        "device_scope": ["*"],
-        "client_id": None,
-    }
+    body = me.json()
+    assert body["permissions"] == ["session:write"]
+    assert body["device_scope"] == ["*"]
     assert client.get("/api/v1/devices").status_code == 200
     denied = client.get("/api/v1/config")
     assert denied.status_code == 403
     assert denied.json()["type"].endswith("/problems/insufficient-scope")
 
 
-def test_callback_combines_roles_and_direct_permissions_in_scope_order(client: TestClient, fresh_db: str) -> None:
-    FAKE_IDP.role_users[ADMIN_ROLE] = set()
-    FAKE_IDP.role_users["ntu-shower-sessions-operator"] = {ADMIN_SUBJECT}
-    FAKE_IDP.role_users["ntu-shower-water-observer"] = {ADMIN_SUBJECT}
-    FAKE_IDP.permission_roles["sessions:write"].add("ntu-shower-sessions-operator")
-    FAKE_IDP.permission_roles["water:read"].add("ntu-shower-water-observer")
-    FAKE_IDP.permission_users["water:write"].add(ADMIN_SUBJECT)
+def test_callback_combines_multiple_project_roles_in_catalog_order(client: TestClient, fresh_db: str) -> None:
+    identity.seed_member_roles(
+        USER,
+        [
+            ("sessions-operator", ["session:write"]),
+            ("water-observer", ["water:read", "water:write"]),
+        ],
+        ["*"],
+    )
 
     _, _, callback = _login(client)
 
     assert callback.status_code == 302
     me = client.get("/api/v1/auth/me")
     assert me.status_code == 200
-    assert me.json() == {
-        "username": "ryan",
-        "name": "Ryan Liu",
-        "scopes": ["sessions:write", "water:read", "water:write"],
-        "device_scope": ["*"],
-        "client_id": None,
-    }
+    body = me.json()
+    assert body["roles"] == ["sessions-operator", "water-observer"]
+    assert body["permissions"] == ["session:write", "water:read", "water:write"]
+    assert body["device_scope"] == ["*"]
 
 
 def test_session_permission_changes_apply_without_relogin(client: TestClient, fresh_db: str) -> None:
+    identity.seed_admin(USER)
     _login(client)
-    assert client.get("/api/v1/auth/me").json()["scopes"] == ["*"]
+    assert client.get("/api/v1/auth/me").json()["permissions"] == ALL_PERMISSION_KEYS
     assert client.get("/api/v1/config").status_code == 200
 
-    FAKE_IDP.role_users[ADMIN_ROLE] = set()
-    assert client.get("/api/v1/auth/me").json()["scopes"] == []
+    identity.remove_member(USER)
+    assert client.get("/api/v1/auth/me").json()["permissions"] == []
     assert client.get("/api/v1/config").status_code == 403
 
-    FAKE_IDP.permission_users["config:read"].add(ADMIN_SUBJECT)
-    assert client.get("/api/v1/auth/me").json()["scopes"] == ["config:read"]
+    identity.seed_member(USER, ["config:read"], ["*"])
+    assert client.get("/api/v1/auth/me").json()["permissions"] == ["config:read"]
     assert client.get("/api/v1/config").status_code == 200
 
 
-def test_session_enforce_queries_project_permission_ids(client: TestClient, fresh_db: str) -> None:
+def test_session_authorization_sends_project_facts_to_opa(client: TestClient, fresh_db: str) -> None:
+    identity.seed_admin(USER)
     _login(client)
-    FAKE_IDP.enforce_requests.clear()
+    FAKE_OPA.requests.clear()
 
+    config = client.get("/api/v1/config")
+
+    assert config.status_code == 200
+    assert len(FAKE_OPA.requests) == 1
+    input_doc = FAKE_OPA.requests[0]["input"]
+    assert input_doc["subject"]["id"] == ADMIN_SUBJECT
+    assert input_doc["subject"]["type"] == "user"
+    assert input_doc["subject"]["roles"] == ["admin"]
+    assert input_doc["subject"]["device_scope"] == {"all": True, "device_ids": []}
+    assert input_doc["resource"] == {"type": "config", "all_devices": True}
+    assert input_doc["action"] == "read"
+
+
+def test_session_fails_closed_when_opa_is_unavailable(client: TestClient, fresh_db: str) -> None:
+    identity.seed_admin(USER)
+    _login(client)
+
+    FAKE_OPA.status = 503
     me = client.get("/api/v1/auth/me")
-
     assert me.status_code == 200
-    requests = FAKE_IDP.enforce_requests
-    assert len(requests) == 15
-    assert all(item["permissionId"].startswith("ryanliu/ntu-shower-") for item in requests)
-    assert all(item["resource"] == "ntu-shower" for item in requests)
-    assert all(item["subject"] == ADMIN_SUBJECT for item in requests)
-    assert all(item["auth_ok"] and item["body_ok"] for item in requests)
-    assert {item["action"] for item in requests} == {scope.value for scope in ACTION_SCOPES}
-
-
-def test_session_fails_closed_when_casdoor_enforce_is_unavailable(client: TestClient, fresh_db: str) -> None:
-    _login(client)
-
-    FAKE_IDP.enforce_status = 503
-    me = client.get("/api/v1/auth/me")
-    assert me.status_code == 503
-    assert me.json()["type"].endswith("/problems/auth-unavailable")
 
     config = client.get("/api/v1/config")
     assert config.status_code == 503
     assert config.json()["type"].endswith("/problems/auth-unavailable")
 
 
-@pytest.mark.parametrize("mode", ["error", "malformed"])
-def test_session_fails_closed_on_invalid_enforce_response(client: TestClient, fresh_db: str, mode: str) -> None:
+def test_me_fails_closed_on_invalid_opa_response(client: TestClient, fresh_db: str) -> None:
+    identity.seed_admin(USER)
     _login(client)
-    if mode == "error":
-        FAKE_IDP.enforce_error = True
-    else:
-        FAKE_IDP.enforce_malformed = True
+    FAKE_OPA.malformed = True
 
-    response = client.get("/api/v1/auth/me")
+    response = client.get("/api/v1/config")
 
     assert response.status_code == 503
     assert response.json()["type"].endswith("/problems/auth-unavailable")
@@ -492,7 +494,7 @@ def test_backchannel_logout_replay_is_rejected(client: TestClient, fresh_db: str
 
 def test_backchannel_logout_sid_mismatch_keeps_session(client: TestClient, fresh_db: str) -> None:
     _login(client)
-    token = FAKE_IDP.logout_token(subject="ryanliu/ryan", sid="other-sid")
+    token = FAKE_IDP.logout_token(subject=ADMIN_SUBJECT, sid="other-sid")
 
     resp = client.post("/api/v1/auth/backchannel-logout", data={"logout_token": token})
 
@@ -505,7 +507,7 @@ def test_backchannel_logout_by_subject_revokes_all_sessions(client: TestClient, 
     _login(client)
     _login(client)
     assert len(_sessions()) == 2
-    token = FAKE_IDP.logout_token(subject="ryanliu/ryan", sid=None)
+    token = FAKE_IDP.logout_token(subject=ADMIN_SUBJECT, sid=None)
 
     resp = client.post("/api/v1/auth/backchannel-logout", data={"logout_token": token})
 

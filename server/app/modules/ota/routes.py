@@ -23,7 +23,13 @@ from app.core.errors import problem_responses
 from app.core.logging import log_event
 from app.core.problems import RELEASE_NOT_FOUND, VALIDATION_FAILED, ApiProblemError
 from app.db.deps import get_db
-from app.modules.auth.dependencies import caller, device_scope_filter, device_scope_guard
+from app.modules.auth.dependencies import (
+    authorize_device,
+    caller,
+    device_query_filter,
+    require_permission,
+)
+from app.modules.auth.permissions import Permission
 from app.modules.ota import crud, service
 from app.modules.ota.schemas import (
     OtaInstallRow,
@@ -38,10 +44,9 @@ from app.modules.ota.service import VERSION_PATTERN
 
 router = APIRouter(prefix="/api/v1/ota", tags=["ota"])
 
-# 发布清单、安装记录的管理面（ota:read）；发布、下架、重推另行 ota:write
+# 发布清单、安装记录的管理面；发布、下架、重推另行 ota:write
 admin_router = APIRouter(
     prefix="/api/v1/ota",
-    dependencies=[Security(caller, scopes=["ota:read"])],
     tags=["ota-admin"],
     responses=problem_responses(401, 403, 422),
 )
@@ -68,7 +73,11 @@ def _parse_targets(raw: str) -> list[str]:
     return targets
 
 
-@admin_router.get("/releases", summary="发布清单")
+@admin_router.get(
+    "/releases",
+    dependencies=[Security(require_permission(Permission.OTA_READ))],
+    summary="发布清单",
+)
 def list_releases(session: Session = Depends(get_db)) -> list[ReleaseRecord]:
     return crud.list_releases(session)
 
@@ -114,26 +123,26 @@ def download(version: ReleaseVersion) -> FileResponse:
 
 @router.post(
     "/releases/{version}/rearm",
-    dependencies=[Security(caller, scopes=["ota:write"])],
+    dependencies=[Security(require_permission(Permission.OTA_WRITE))],
     summary="递增重推世代（重新生效）",
     responses=problem_responses(401, 403, 404, 422),
 )
 def rearm_release(
     version: ReleaseVersion,
     req: ReleaseRearmRequest,
-    caller: Caller = Depends(caller),
+    caller_info: Caller = Depends(caller),
     session: Session = Depends(get_db),
 ) -> ReleaseRearmResult:
     """递增重推世代：force 发布重新生效，并通知设备清除该版本的本地安装尝试记录。"""
     device_id = req.device_id
-    device_scope_guard(device_id, caller)
+    authorize_device(caller_info, Permission.OTA_WRITE, device_id)
     rearmed, epoch = service.rearm_release(session, version, device_id)
     return {"version": version, "device_id": device_id, "rearmed": rearmed, "rearm_epoch": epoch}
 
 
 @router.delete(
     "/releases/{version}",
-    dependencies=[Security(caller, scopes=["ota:write"])],
+    dependencies=[Security(require_permission(Permission.OTA_WRITE))],
     summary="下架发布",
     responses=problem_responses(401, 403, 422),
 )
@@ -148,7 +157,7 @@ def delete_release(version: ReleaseVersion, session: Session = Depends(get_db)) 
 
 @router.post(
     "/releases",
-    dependencies=[Security(caller, scopes=["ota:write"])],
+    dependencies=[Security(require_permission(Permission.OTA_WRITE))],
     summary="发布新版本",
     responses=problem_responses(401, 403, 413, 422),
 )
@@ -191,7 +200,7 @@ async def upload_release(
 
 @admin_router.get("/installs", summary="安装记录")
 def list_installs(
-    device_id: str | None = Depends(device_scope_filter),
+    device_id: str | None = Depends(device_query_filter(Permission.OTA_READ)),
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     session: Session = Depends(get_db),
 ) -> list[OtaInstallRow]:

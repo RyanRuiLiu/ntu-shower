@@ -7,22 +7,23 @@
 HTTP 复用同一条路径。HTTP 侧只多做一件事：把命令放进每设备串行执行器，
 与后台自动化共用同一条决策边界。
 
-守卫：`sessions:write` + 对象级 device_scope 检查（auth.dependencies），外部业务
-系统凭最小权限 Casdoor access token 即可调用（RFC 6749 scope 语义）。摄像头拍照（devices:photo）
+守卫：`session:write` + 对象级设备范围检查（auth.dependencies），外部业务
+系统凭 Casdoor access token 与项目成员角色即可调用（OAuth scope 不承载业务权限）。摄像头拍照（device:photo）
 是设备能力，归设备域（devices/routes.py）。
 """
 
 from typing import cast
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Security
+from fastapi import APIRouter, Security
 
 from app.contracts import CommandOutcome
 from app.core import device_automation, outcomes, problems, reason_codes
 from app.core.config import settings
 from app.core.errors import problem_responses
 from app.core.problems import ApiProblemError
-from app.modules.auth.dependencies import caller, device_scope_guard
+from app.modules.auth.dependencies import require_permission
+from app.modules.auth.permissions import Permission
 from app.modules.session import service
 from app.modules.session.schemas import AssignRequest, SettleRequest
 
@@ -44,11 +45,11 @@ def _queue_timeout_outcome() -> CommandOutcome:
 
 @router.post(
     "/devices/{device_id}/assign",
-    dependencies=[Security(caller, scopes=["sessions:write"]), Depends(device_scope_guard)],
+    dependencies=[Security(require_permission(Permission.SESSION_WRITE))],
     responses=_ACTION_RESPONSES,
 )
 async def assign(device_id: str, req: AssignRequest) -> CommandOutcome:
-    """分配喷头。要求 sessions:write 且设备在 device_scope 内。"""
+    """分配喷头。要求 session:write 且设备在设备范围内。"""
 
     async def job(context: device_automation.JobContext) -> CommandOutcome:
         budget = settings.assign_timeout_s if context.remaining_s is None else context.remaining_s
@@ -70,11 +71,11 @@ async def assign(device_id: str, req: AssignRequest) -> CommandOutcome:
 
 @router.post(
     "/devices/{device_id}/settle",
-    dependencies=[Security(caller, scopes=["sessions:write"]), Depends(device_scope_guard)],
+    dependencies=[Security(require_permission(Permission.SESSION_WRITE))],
     responses=_ACTION_RESPONSES,
 )
 async def settle(device_id: str, req: SettleRequest) -> CommandOutcome:
-    """结算。要求 sessions:write 且设备在 device_scope 内。"""
+    """结算。要求 session:write 且设备在设备范围内。"""
 
     async def job(context: device_automation.JobContext) -> CommandOutcome:
         budget = settings.settle_timeout_s if context.remaining_s is None else context.remaining_s

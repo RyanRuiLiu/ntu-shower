@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 from tests import identity
-from tests.fake_idp import FAKE_IDP
 
 
 def test_me_without_credentials_is_unauthenticated(client: TestClient) -> None:
@@ -27,17 +26,18 @@ def test_auth_me_reports_token_identity(client: TestClient, ops_headers: dict[st
 
     assert r.status_code == 200
     body = r.json()
+    assert body["subject_type"] == "user"
     assert body["username"] == "ops-user"
     assert body["name"] == "测试用"
-    assert body["scopes"] == ["sessions:write", "devices:photo"]
+    assert body["permissions"] == ["session:write", "device:photo"]
     assert body["device_scope"] == ["*"]
     assert body["client_id"] == "测试客户端"
 
 
-def test_me_reports_scoped_device_list(client: TestClient) -> None:
-    token = FAKE_IDP.access_token(
+def test_me_reports_scoped_device_list(client: TestClient, fresh_db: str) -> None:
+    token = identity.issue_access_token(
         "scoped-user",
-        ["devices:read", "openid"],
+        ["device:read"],
         ["dev-a", "dev-b", "dev-a"],
         client_id="tools-client",
     )
@@ -45,7 +45,7 @@ def test_me_reports_scoped_device_list(client: TestClient) -> None:
 
     assert r.status_code == 200
     body = r.json()
-    assert body["scopes"] == ["devices:read"]
+    assert body["permissions"] == ["device:read"]
     assert body["device_scope"] == ["dev-a", "dev-b"]
     assert body["client_id"] == "tools-client"
 

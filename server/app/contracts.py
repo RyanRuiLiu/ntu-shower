@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Literal
 
 from typing_extensions import TypedDict
 
@@ -322,14 +323,16 @@ class ReleaseRecord(TypedDict):
 class Caller(TypedDict):
     """一次请求的调用方信息。
 
-    会话通道（管理台操作者）与令牌通道（外部调用方）各解析一次，产出同一形状，
-    守卫逻辑不分叉。会话通道的 scopes 与 device_scope 恒为 `["*"]`；令牌通道
-    取自 Casdoor access token 的 scope 声明。
+    会话通道（管理台操作者）与令牌通道（外部调用方）解析身份后，统一从项目
+    SQLite 读取角色、权限与设备范围，产出同一形状；授权判定统一由 OPA 完成。
     """
 
+    subject: str
+    subject_type: Literal["user", "application"]
     username: str
     name: str
-    scopes: list[str]
+    roles: list[str]
+    permissions: list[str]
     device_scope: list[str]
     client_id: str | None
     """OAuth 2.0 客户端标识（azp）；管理台会话通道为 None。"""
