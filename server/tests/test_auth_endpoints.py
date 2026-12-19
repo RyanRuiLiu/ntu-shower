@@ -112,6 +112,7 @@ def test_callback_completes_login_and_creates_server_session(client: TestClient,
     assert len(rows[0].token_hash) == 64
     assert rows[0].subject == "ryanliu/ryan"
     assert rows[0].sid == "sid-test-001"
+    assert rows[0].groups == ["ntu-shower-admin"]
     assert session_cookie not in {rows[0].token_hash, rows[0].id_token}
     assert query["nonce"]
 
@@ -125,6 +126,27 @@ def test_callback_completes_login_and_creates_server_session(client: TestClient,
         "device_scope": ["*"],
         "client_id": None,
     }
+
+
+def test_callback_default_normal_user_has_guest_equal_scopes(client: TestClient, fresh_db: str) -> None:
+    FAKE_IDP.user = {**FAKE_IDP.user, "groups": ["normal-user"]}
+
+    _, _, callback = _login(client)
+
+    assert callback.status_code == 302
+    me = client.get("/api/v1/auth/me")
+    assert me.status_code == 200
+    assert me.json() == {
+        "username": "ryan",
+        "name": "Ryan Liu",
+        "scopes": [],
+        "device_scope": [],
+        "client_id": None,
+    }
+    assert client.get("/api/v1/devices").status_code == 200
+    denied = client.get("/api/v1/config")
+    assert denied.status_code == 403
+    assert denied.json()["type"].endswith("/problems/insufficient-scope")
 
 
 def test_callback_derives_identity_when_profile_claims_are_absent(client: TestClient, fresh_db: str) -> None:

@@ -6,6 +6,17 @@
 > 0.6.3 直接升到 0.6.5（提交 d9e29d2），该节原为一次记档性条目。其内容已并入
 > 下方 0.6.5 的 Fixed；不保留一个没有对应版本状态的版本号。
 
+## [0.9.1] - 2026-12-19
+
+### Added
+
+- **管理台会话保存 Casdoor 用户组**：`web_sessions` 增加 `groups` 字段并新增迁移，登录回调从 OIDC `groups` 声明记录用户所属组。
+
+### Changed
+
+- **管理台权限改由项目用户组映射**：`ntu-shower-admin` 映射为通配动作 Scope 与设备作用域；默认普通组及其他未映射组不授予业务 Scope，业务功能与游客一致；前端导航、路由与管理组件按 Scope 显示。
+- **统一 Casdoor 注册配置**：同一 `ryanliu` 组织内的应用统一开启注册、使用默认组 `ryanliu/normal-user`（组 ID）与 `Token group format = Name (group)`（存储值 `Name`）；移除仅允许单个用户登录的准入限制。
+
 ## [0.9.0] - 2026-12-19
 
 ### Changed

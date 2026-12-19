@@ -72,17 +72,16 @@
 |---|---|---|
 | 公开 | 设备与喷头查看、实时推送、发布清单与下载 | 无需凭据 |
 | 用户操作 | 分配 / 结算（`sessions:write`）、拍照（`devices:photo`），设备须在令牌设备作用域内 | Casdoor access token + scope × 设备作用域 |
-| 管理 | 运维档案、远程调试、配置、发布写、审计 | Casdoor access token + 各域 scope（操作员会话通道视为全权） |
+| 管理 | 运维档案、远程调试、配置、发布写、审计 | Casdoor access token + 各域 scope；管理台会话按 Casdoor 用户组映射 |
 
 **采用 Casdoor 作为唯一身份中心与服务端会话、JWT 校验的原因，见
 [ADR-0030](adr/0030-casdoor-oidc-auth.md)。** 本节记录其当前形态：
 
-- 管理台操作员准入由 Casdoor 应用权限控制；登录成功后服务端创建不透明会话并只保存
-  令牌摘要，空闲超时、服务端滑动续期与绝对超时全部在服务端强制。
+- 管理台登录后服务端创建不透明会话并只保存令牌摘要，空闲超时、服务端滑动续期与绝对超时全部在服务端强制；Casdoor 组织 `ryanliu` 下所有应用共用同一用户池，允许注册的应用统一使用默认组 `ryanliu/normal-user`（组 ID）并输出 `Name (group)` 组名。
 - 令牌通道的签名、`iss`、`aud`（等于 API resource，RFC 8707）、`exp`、`iat` 与
   `tokenType` 在本地按 Casdoor 发现文档与 JWKS 校验；`scope` 声明同时携带动作 scope
   与设备作用域（`device:*` 或 `device:<device_id>`）。
-- 会话通道的 scopes 与 device_scope 恒为通配 `*`；代用户操作时走与令牌通道**同一条**
+- 会话通道按登录时保存的 Casdoor `groups` 声明映射权限：`ntu-shower-admin` 授予通配动作权限与设备作用域，默认普通组及其他未映射组不授予业务权限；代用户操作时走与令牌通道**同一条**
   路径，审计 actor 即其身份——不存在绕过审计的特权通道。
 - 退出登录删除本地会话并走 RP-Initiated Logout；Casdoor 的 Back-Channel Logout
   通知按 OIDC Back-Channel Logout 1.0 校验并按 `sub`/`sid` 撤销本地会话。
@@ -361,7 +360,7 @@ bathTime             各段累加，每次关阀时 += |inTime − now|
 - 动作权限与设备作用域都附在令牌的 `scope` 声明上：权限回答"能做什么"（RFC 6749 scope 语义，
   `resource:action`），作用域回答"对哪些设备做"。
 - 账号、口令、登录与令牌签发由 Casdoor 管理；本服务只保存服务端会话与后端注销防重放记录。
-- 管理台操作员准入由 Casdoor 应用权限控制；会话通道视为操作者全权，权限与作用域只在认证层判定。
+- 管理台会话按 Casdoor `groups` 声明映射权限：`ntu-shower-admin` 授予通配动作权限与设备作用域，默认普通用户不授予业务 Scope；权限与作用域只在认证层判定。
 - 管理台与外部调用方使用同一套授权判断与审计；不存在绕过审计的特权通道。
 - 会话生命周期：空闲超时 + 滑动续期 + 绝对超时，全部服务端强制（OWASP Session CS）。
 - 凭据不可枚举；只通过 TLS 传输；不写入日志与文档。

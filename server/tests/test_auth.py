@@ -30,13 +30,21 @@ def session(tmp_path: Path) -> Iterator[Session]:
     database.dispose()
 
 
-def _create(session: Session, *, subject: str = "ryanliu/ryan", sid: str = "sid-1", now: datetime = NOW) -> str:
+def _create(
+    session: Session,
+    *,
+    subject: str = "ryanliu/ryan",
+    sid: str = "sid-1",
+    groups: list[str] | None = None,
+    now: datetime = NOW,
+) -> str:
     return crud.create_session(
         session,
         subject=subject,
         username="ryan",
         name="Ryan Liu",
         sid=sid,
+        groups=groups if groups is not None else ["ntu-shower-admin"],
         id_token="id-token-value",
         now=now,
     )
@@ -63,6 +71,7 @@ def test_session_store_hashes_token_and_resolves(session: Session) -> None:
     info = crud.resolve_session(session, token, now=NOW + timedelta(minutes=5))
     assert info is not None
     assert (info.subject, info.username, info.name, info.sid) == ("ryanliu/ryan", "ryan", "Ryan Liu", "sid-1")
+    assert info.groups == ["ntu-shower-admin"]
     assert crud.resolve_session(session, None, now=NOW) is None
     assert crud.resolve_session(session, "unknown-token", now=NOW) is None
 

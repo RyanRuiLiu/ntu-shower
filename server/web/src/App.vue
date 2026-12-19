@@ -40,7 +40,7 @@ watch(
       return
     }
     void doors.refresh().catch(() => {})
-    if (session.active) void devices.refreshCurrentRuntime().catch(() => {})
+    if (session.canAccess(['devices:read'])) void devices.refreshCurrentRuntime().catch(() => {})
   },
   { immediate: true },
 )
@@ -49,7 +49,9 @@ watch(
 watch(
   () => session.active,
   (active) => {
-    if (active) void devices.refreshCurrentRuntime().catch(() => {})
+    if (active && session.canAccess(['devices:read'])) {
+      void devices.refreshCurrentRuntime().catch(() => {})
+    }
   },
 )
 

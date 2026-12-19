@@ -7,16 +7,17 @@ import { useDevicesStore } from './devices'
 let readyPromise: Promise<void> | null = null
 
 /**
- * 会话：登录态是全局的单一事实。
+ * 会话：登录态与权限集合是全局的单一事实。
  *
- * `active` 只由这里的动作翻转——HTTP 客户端在 401 时广播（`listen` 注册），
- * 各视图经 `guest` getter 决定可见性，不各自维护第二份登录布尔。
+ * `active` 只由这里的动作翻转——HTTP 客户端在 401 时广播（`listen` 注册）；
+ * `scopes` 取自已认证身份，视图通过 `canAccess` 判定管理面可见性。
  */
 export const useSessionStore = defineStore('session', {
   state: () => ({
     active: false,
     username: '',
     name: '',
+    scopes: [] as string[],
     /** 初始校准是否完成：完成前导航与守卫都不渲染，避免按未定状态闪现。 */
     ready: false,
     /** 有效会话过期的次数（0 = 未发生）。App 监听它引导重新登录；
@@ -25,6 +26,10 @@ export const useSessionStore = defineStore('session', {
   }),
   getters: {
     guest: (state) => state.ready && !state.active,
+    canAccess:
+      (state) =>
+      (required: string[]): boolean =>
+        required.every((scope) => state.scopes.includes('*') || state.scopes.includes(scope)),
   },
   actions: {
     /** 挂接 HTTP 客户端的 401 广播；App 装配时调用一次。 */
@@ -36,6 +41,7 @@ export const useSessionStore = defineStore('session', {
     expire() {
       if (!this.active) return
       this.active = false
+      this.scopes = []
       this.expiredCount += 1
       // 运维档案随会话一起失效：不能让管理面数据（水控行等）留在访客视图里
       useDevicesStore().runtime = []
@@ -52,11 +58,13 @@ export const useSessionStore = defineStore('session', {
     async init() {
       try {
         const me = await api.me()
-        this.active = true
         this.username = me.username
         this.name = me.name
+        this.scopes = me.scopes
+        this.active = true
       } catch {
         this.active = false
+        this.scopes = []
       } finally {
         this.ready = true
       }

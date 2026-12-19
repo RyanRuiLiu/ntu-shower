@@ -1,7 +1,8 @@
-"""权限字典：Casdoor 令牌 scope 语义定义。
+"""权限字典：Casdoor 令牌 scope 语义与项目用户组映射。
 
 动作 scope 采用 `resource:action` 形式；设备作用域采用 `device:*` 或
 `device:<device_id>`，与动作 scope 共同置于令牌的 `scope` 声明。`*` 通配全部动作。
+管理台会话按 Casdoor `groups` 声明映射权限；未列入映射的用户组不授予业务权限。
 """
 
 from enum import StrEnum
@@ -65,6 +66,9 @@ ALL_SCOPES: frozenset[str] = frozenset(scope.value for scope in Scope)
 DEVICE_SCOPE_PREFIX = "device:"
 DEVICE_WILDCARD = f"{DEVICE_SCOPE_PREFIX}*"
 
+#: `ntu-shower` 项目的管理员 Casdoor 用户组名。
+ADMIN_GROUP = "ntu-shower-admin"
+
 #: scope → 中文标签（OpenAPI 与 Casdoor 应用配置的说明来源）。
 SCOPE_LABELS: dict[str, str] = {
     Scope.SESSIONS_WRITE: "会话操作（分配/结算）",
@@ -106,6 +110,16 @@ def allowed_actions(scopes: list[str]) -> list[str]:
     return actions
 
 
+def session_scopes_for_groups(groups: list[str]) -> tuple[list[str], list[str]]:
+    """将 Casdoor `groups` 声明映射为管理台会话的动作 scope 与设备作用域。
+
+    管理员组授予通配动作权限与通配设备作用域；默认普通组及其他未映射组不授予业务权限。
+    """
+    if ADMIN_GROUP in groups:
+        return [Scope.WILDCARD.value], [Scope.WILDCARD.value]
+    return [], []
+
+
 def parse_scope_claim(raw: str) -> tuple[list[str], list[str]]:
     """将令牌 `scope` 声明解析为动作 scope 列表与设备作用域列表。
 
@@ -138,6 +152,7 @@ def scopes_satisfied(granted: list[str], required: list[str]) -> bool:
 
 
 __all__: list[str] = [
+    "ADMIN_GROUP",
     "ALL_SCOPES",
     "DEVICE_SCOPE_PREFIX",
     "DEVICE_WILDCARD",
@@ -147,4 +162,5 @@ __all__: list[str] = [
     "allowed_actions",
     "parse_scope_claim",
     "scopes_satisfied",
+    "session_scopes_for_groups",
 ]

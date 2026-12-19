@@ -71,6 +71,7 @@ function setup() {
   devices.deviceId = 'dev-a1'
   const session = useSessionStore()
   session.active = true
+  session.scopes = ['*']
   useDoorsStore().setAll([
     {
       device_id: 'dev-a1',
@@ -96,6 +97,7 @@ function setup() {
 async function render(component: Parameters<typeof mount>[0], active = true) {
   const { pinia, session } = setup()
   session.active = active
+  session.scopes = active ? ['*'] : []
   wrapper = mount(component, { global: { plugins: [pinia] } })
   await flushPromises()
   return wrapper

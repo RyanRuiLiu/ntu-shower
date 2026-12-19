@@ -24,11 +24,11 @@ function onIdentityButton() {
   else session.login()
 }
 
-/** 访客只渲染公开视图；管理视图在导航里不可见，深链由路由守卫落回概览。 */
+/** 导航只展示公开视图或当前身份具备所需 Scope 的管理视图。 */
 const navGroups = computed(() =>
-  NAV_GROUPS.map((group) => group.filter((item) => session.active || item.public)).filter(
-    (group) => group.length > 0,
-  ),
+  NAV_GROUPS.map((group) =>
+    group.filter((item) => item.public || session.canAccess(item.scopes)),
+  ).filter((group) => group.length > 0),
 )
 
 const picker = useTemplateRef<HTMLSelectElement>('picker')
@@ -158,7 +158,7 @@ watch(
         {{ stream.connected ? COPY.connected : COPY.disconnected }}
       </span>
       <span class="bar-mono">{{ clock }}</span>
-      <div v-if="session.active" ref="infoAnchor" class="info-anchor">
+      <div v-if="session.canAccess(['devices:read'])" ref="infoAnchor" class="info-anchor">
         <button
           type="button"
           class="btn btn-ghost btn-sm"

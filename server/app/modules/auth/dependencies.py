@@ -10,8 +10,9 @@
 - `device_scope_guard`：校验路径中的设备位于调用方设备作用域内。
 - `require_trusted_online_device`：设备面写路径要求设备存在、已信任且在线。
 
-管理台会话通道的 scopes 与 device_scope 恒为通配 `*`；令牌通道取自 access token
-的 scope 声明。
+管理台会话通道按 Casdoor `groups` 声明映射项目权限：`ntu-shower-admin` 授予通配
+动作权限与设备作用域，默认普通组及其他未映射组不授予业务权限；令牌通道取自
+access token 的 scope 声明。
 """
 
 from typing import Annotated
@@ -37,7 +38,7 @@ from app.core.tokens import extract_bearer
 from app.db.deps import get_db
 from app.modules.auth import crud, oidc
 from app.modules.auth.crud import SessionInfo
-from app.modules.auth.permissions import SCOPE_LABELS, Scope, scopes_satisfied
+from app.modules.auth.permissions import SCOPE_LABELS, Scope, scopes_satisfied, session_scopes_for_groups
 from app.modules.device import crud as devices_crud
 
 _ISSUER = settings.oidc_issuer.rstrip("/")
@@ -80,11 +81,12 @@ def current_session(request: Request, session: Session = Depends(get_db)) -> Ses
 
 
 def _from_session(info: SessionInfo) -> Caller:
+    scopes, device_scope = session_scopes_for_groups(info.groups)
     return {
         "username": info.username,
         "name": info.name or info.username,
-        "scopes": [Scope.WILDCARD.value],
-        "device_scope": [Scope.WILDCARD.value],
+        "scopes": scopes,
+        "device_scope": device_scope,
         "client_id": None,
     }
 

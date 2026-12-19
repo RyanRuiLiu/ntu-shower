@@ -75,8 +75,8 @@ const fields = computed(() => FIELDS[props.door.state] ?? [])
 const stateLabel = computed(() => STATE_LABELS[props.door.state] ?? props.door.state)
 const stateBadge = computed(() => STATE_BADGES[props.door.state] ?? '')
 
-/** 水控行是管理面：登录后才渲染，访客不渲染，也不该看到控制按钮。 */
-const admin = computed(() => session.active)
+/** 水控行是管理面：具有水控读取权限后才渲染，访客与默认普通用户不渲染。 */
+const admin = computed(() => session.canAccess(['water:read']))
 const found = computed(() => water.doorFor(props.door.door_no))
 const pending = ref<'' | 'open' | 'close'>('')
 const authEnabled = computed(() => canAuthorize(found.value?.door.status))

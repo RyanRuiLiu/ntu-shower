@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import String, Text
+from sqlalchemy import JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, CreatedAtMixin, TimestampMixin, UtcDateTime
@@ -18,6 +18,7 @@ class WebSession(TimestampMixin, Base):
     """一次管理台登录对应的服务端会话。
 
     `sid` 保存 ID Token 的 `sid` 声明，用于匹配 OIDC Back-Channel Logout 令牌；
+    `groups` 保存登录时 Casdoor `groups` 声明，用于按项目用户组映射会话权限；
     `id_token` 保存原始 ID Token，退出登录时作为 `id_token_hint`。
     """
 
@@ -29,6 +30,7 @@ class WebSession(TimestampMixin, Base):
     username: Mapped[str] = mapped_column(String(64))
     name: Mapped[str] = mapped_column(String(64), default="")
     sid: Mapped[str] = mapped_column(String(128), default="")
+    groups: Mapped[list[str]] = mapped_column(JSON, default=list)
     id_token: Mapped[str] = mapped_column(Text, default="")
     last_seen_at: Mapped[datetime] = mapped_column(UtcDateTime)
 

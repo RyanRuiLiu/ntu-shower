@@ -60,6 +60,13 @@ def _claim_str(userinfo: Mapping[str, Any], name: str) -> str:
     return value if isinstance(value, str) else ""
 
 
+def _claim_groups(userinfo: Mapping[str, Any]) -> list[str]:
+    value = userinfo.get("groups")
+    if not isinstance(value, list):
+        return []
+    return sorted({group for group in value if isinstance(group, str) and group})
+
+
 @router.get(
     "/login",
     status_code=302,
@@ -105,12 +112,14 @@ async def callback(request: Request) -> RedirectResponse:
     username = _claim_str(userinfo, "preferred_username") or subject.rsplit("/", 1)[-1]
     name = _claim_str(userinfo, "name") or username
     sid = _claim_str(userinfo, "sid")
+    groups = _claim_groups(userinfo)
     cookie_token = await run_with_session(
         crud.create_session,
         subject=subject,
         username=username,
         name=name,
         sid=sid,
+        groups=groups,
         id_token=id_token,
     )
     response = RedirectResponse(url=next_path, status_code=302)

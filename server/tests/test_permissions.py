@@ -8,12 +8,14 @@ scopes 必须出自字典；字典里每个 scope 必须至少有一个端点在
 from __future__ import annotations
 
 from app.modules.auth.permissions import (
+    ADMIN_GROUP,
     ALL_SCOPES,
     SCOPE_ACTIONS,
     SCOPE_LABELS,
     Scope,
     allowed_actions,
     scopes_satisfied,
+    session_scopes_for_groups,
 )
 
 #: 已知公开面（无 security 要求）：设备硬编码契约与 docs/architecture.md 的安全章节既定的查看类。
@@ -100,6 +102,14 @@ def test_wildcard_grants_everything() -> None:
     assert scopes_satisfied(["sessions:write"], ["sessions:write"]) is True
     assert scopes_satisfied(["sessions:write"], ["sessions:write", "audit:read"]) is False
     assert scopes_satisfied([], []) is True
+
+
+def test_session_scopes_follow_project_admin_group() -> None:
+    assert ADMIN_GROUP == "ntu-shower-admin"
+    assert session_scopes_for_groups([]) == ([], [])
+    assert session_scopes_for_groups(["normal-user"]) == ([], [])
+    assert session_scopes_for_groups([ADMIN_GROUP]) == (["*"], ["*"])
+    assert session_scopes_for_groups(["normal-user", ADMIN_GROUP]) == (["*"], ["*"])
 
 
 def test_labels_are_complete() -> None:

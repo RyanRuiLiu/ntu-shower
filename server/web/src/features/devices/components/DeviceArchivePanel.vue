@@ -94,7 +94,7 @@ async function reloadAll() {
 }
 
 watch(
-  () => session.active,
+  () => session.canAccess(['devices:read']),
   (active) => {
     if (active) void devices.refreshRuntime().catch(() => {})
   },
@@ -131,7 +131,7 @@ watch(
         :error-text="devices.runtimeError"
         @retry="reloadAll"
       >
-        <EmptyState v-if="!session.active" text="运维档案需要登录" />
+        <EmptyState v-if="!session.canAccess(['devices:read'])" text="运维档案需要登录" />
         <EmptyState v-else-if="devices.runtime.length === 0" :text="COPY.noDevices" />
         <div v-else class="table-scroll device-table-scroll">
           <table class="table">

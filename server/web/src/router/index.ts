@@ -20,17 +20,50 @@ export const NAV_GROUPS: {
   path: string
   title: string
   public: boolean
+  scopes: string[]
   /** 工具型页：内容区全出血，占满顶栏之下的剩余高度 */
   flush?: boolean
   component?: unknown
 }[][] = [
-  [{ path: 'overview', title: '概览', public: true, component: OverviewView }],
+  [{ path: 'overview', title: '概览', public: true, scopes: [], component: OverviewView }],
   [
-    { path: 'devices', title: '设备', public: false, component: DevicesView },
-    { path: 'inspector', title: '界面检视', public: false, flush: true, component: InspectorView },
-    { path: 'config', title: '配置', public: false, component: ConfigView },
-    { path: 'releases', title: '发布', public: false, component: ReleasesView },
-    { path: 'audit', title: '审计', public: false, flush: true, component: AuditView },
+    {
+      path: 'devices',
+      title: '设备',
+      public: false,
+      scopes: ['devices:read'],
+      component: DevicesView,
+    },
+    {
+      path: 'inspector',
+      title: '界面检视',
+      public: false,
+      scopes: ['devices:write'],
+      flush: true,
+      component: InspectorView,
+    },
+    {
+      path: 'config',
+      title: '配置',
+      public: false,
+      scopes: ['config:read'],
+      component: ConfigView,
+    },
+    {
+      path: 'releases',
+      title: '发布',
+      public: false,
+      scopes: ['ota:read'],
+      component: ReleasesView,
+    },
+    {
+      path: 'audit',
+      title: '审计',
+      public: false,
+      scopes: ['audit:read'],
+      flush: true,
+      component: AuditView,
+    },
   ],
 ]
 
@@ -40,7 +73,12 @@ const routes: RouteRecordRaw[] = [
     path: `/${item.path}`,
     name: item.path,
     component: item.component as RouteComponent,
-    meta: { title: item.title, public: item.public, flush: item.flush ?? false },
+    meta: {
+      title: item.title,
+      public: item.public,
+      scopes: item.scopes,
+      flush: item.flush ?? false,
+    },
   })),
   { path: '/:pathMatch(.*)*', redirect: '/overview' },
 ]

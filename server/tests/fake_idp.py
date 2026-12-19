@@ -22,11 +22,12 @@ CALLBACK_URI = f"{PUBLIC_BASE_URL}/api/v1/auth/callback"
 POST_LOGOUT_URI = f"{PUBLIC_BASE_URL}/"
 LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-logout"
 
-DEFAULT_USER: dict[str, str] = {
+DEFAULT_USER: dict[str, Any] = {
     "sub": "ryanliu/ryan",
     "preferred_username": "ryan",
     "name": "Ryan Liu",
     "sid": "sid-test-001",
+    "groups": ["ntu-shower-admin"],
 }
 
 
@@ -50,8 +51,8 @@ class FakeCasdoor:
         self.jwks_hits = 0
         self.token_requests: list[dict[str, str]] = []
         self.authorization_queries: list[dict[str, str]] = []
-        self.codes: dict[str, dict[str, str]] = {}
-        self.user: dict[str, str] = dict(DEFAULT_USER)
+        self.codes: dict[str, dict[str, Any]] = {}
+        self.user: dict[str, Any] = dict(DEFAULT_USER)
 
     def sign(self, claims: dict[str, Any], *, key: object = None, kid: str = "test-key") -> str:
         header = {"alg": "RS256", "kid": kid, "typ": "JWT"}
@@ -166,9 +167,9 @@ class FakeCasdoor:
         }
         return code, query.get("state", "")
 
-    def _id_token(self, record: dict[str, str]) -> str:
+    def _id_token(self, record: dict[str, Any]) -> str:
         now = int(time.time())
-        claims = {
+        claims: dict[str, Any] = {
             "iss": ISSUER,
             "sub": record["sub"],
             "aud": CLIENT_ID,
@@ -178,7 +179,7 @@ class FakeCasdoor:
             "nonce": record["nonce"],
             "tokenType": "id-token",
         }
-        for name in ("sid", "preferred_username", "name"):
+        for name in ("sid", "preferred_username", "name", "groups"):
             if record.get(name):
                 claims[name] = record[name]
         return self.sign(claims)
