@@ -149,6 +149,7 @@ alembic upgrade head && alembic check
 - 凭据校验在 `accept()` 之后，无效凭据以 RFC 6455 1008 关闭帧拒绝；设备端收到 1008 清凭据后走 claim 自注册换真凭据（决策见 `docs/adr/`）
 - `DEVICE_ENROLL_TOKEN` 在 `/opt/ntu-shower/.env`，值与 APK 构建期的 `deviceEnrollToken` 一致；留空即注册通道关闭，装了 APK 的设备会收到 401
 - 账号与令牌由 Casdoor 管理：管理台完成 OIDC 登录后建立服务端会话，外部调用方持 Casdoor access token 访问 API
+- 生产 Casdoor 应用 `app-ntu-shower`（组织 `ryanliu`）：重定向 URI 为回调地址与站点根地址，Back-Channel Logout 指向 `/api/v1/auth/backchannel-logout`；管理台准入权限 `permission-ntu-shower` 仅授予 `ryanliu/ryan`
 - OTA 只保留稳定回滚点与当前版本；带缺陷的过渡版按 `DELETE /api/v1/ota/releases/{version}` 下架，发布记录与 APK 文件一起删
 
 ## 备份与恢复

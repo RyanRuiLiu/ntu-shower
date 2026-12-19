@@ -29,8 +29,10 @@ access token 访问 API。
 ## 后果
 
 - 正面：本服务不承担账号与凭据管理面；管理台登录与注销遵循标准 OIDC 流程；外部调用方权限继续由 scope 与设备作用域表达。
-- 负面：外部调用方须使用 Casdoor 签发的 access token；生产部署需在 Casdoor 配置管理台应用、回调地址、注销回跳地址、后端注销地址、scope 与应用权限（本轮未执行生产配置与部署）。
+- 负面：外部调用方须使用 Casdoor 签发的 access token；生产部署需在 Casdoor 配置管理台应用、回调地址、注销回跳地址、后端注销地址、scope 与应用权限。
 
 ## 验证
 
 `pytest` 全量通过；`ruff format --check`、`ruff check`、`mypy app --strict`、`lint-imports` 与前端 `format:check`、`lint`、`lint:css`、`test:coverage`、`build` 通过。认证测试覆盖 OIDC 授权码 + PKCE 回调、ID Token 声明校验、access token 与 logout token 校验、会话超时与续期、注销与后端注销防重放。
+
+2026-12-19 已按本方案完成生产部署（0.9.0）：管理台应用 `app-ntu-shower` 与准入权限 `permission-ntu-shower` 已配置，生产库在保留设备、配置、OTA 与审计数据的前提下完成新基线结构对齐。
