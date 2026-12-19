@@ -23,6 +23,7 @@
 
 - **应用令牌主体识别**：按令牌 `type=application` 判定应用主体并以 `azp` 同时作为 `subject_id` 与 `client_id`；修正旧实现把 Client Credentials 令牌的 `sub`（所有者/应用名）误判为用户 UUID 的问题，普通用户令牌仍要求 `sub`，所有访问令牌要求 `azp`。
 - **凭据来源不降级**：会话 Cookie 存在时只走会话，无效会话不再继续尝试 Bearer；无效 Bearer 保留认证方式、凭据摘要与失败结果供审计。
+- **OIDC 与 Casdoor 身份资料映射统一**：访问令牌校验与 OIDC 登录回调共用同一身份声明解析。标准 OIDC 令牌仍以 `preferred_username` 为用户名、`name` 为展示名；Casdoor JWT/JWT-Empty 令牌在缺少 `preferred_username` 时以 `name` 为用户名、`displayName` 为展示名，`displayName` 为空时回退到用户名。`/api/v1/auth/me` 与登录会话因此返回正确的 `username`、`name`，`subject` 仍为 `sub`。
 
 ### Security
 

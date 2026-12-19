@@ -141,9 +141,12 @@ async def callback(request: Request) -> RedirectResponse:
         raise ApiProblemError(INVALID_TOKEN, "ID Token 缺少主体标识")
     if client_id != settings.oidc_client_id:
         raise ApiProblemError(INVALID_TOKEN, "ID Token 的 azp 与管理台客户端不一致")
-    display_name = _claim_str(userinfo, "name")
-    username = _claim_str(userinfo, "preferred_username") or display_name or subject.rsplit("/", 1)[-1]
-    name = display_name or username
+    try:
+        username, name = oidc.profile_from_claims(userinfo, fallback_username=subject.rsplit("/", 1)[-1])
+    except oidc.InvalidTokenError as exc:
+        raise ApiProblemError(INVALID_TOKEN, "ID Token 声明无效") from exc
+    if not username:
+        raise ApiProblemError(INVALID_TOKEN, "ID Token 缺少主体标识")
     sid = _claim_str(userinfo, "sid")
     await run_with_session(access.sync_member_identity, SubjectType.USER, subject, username, name)
     cookie_token = await run_with_session(

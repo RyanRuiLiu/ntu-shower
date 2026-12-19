@@ -138,6 +138,47 @@ def test_callback_completes_login_and_creates_server_session(client: TestClient,
     }
 
 
+def test_me_maps_casdoor_access_token_claims(client: TestClient, fresh_db: str) -> None:
+    identity.seed_admin(USER, display_name="Ryan")
+    token = FAKE_IDP.access_token(
+        USER,
+        overrides={"preferred_username": None, "name": "ryan", "displayName": "Ryan"},
+    )
+
+    me = client.get("/api/v1/auth/me", headers=identity.bearer(token))
+
+    assert me.status_code == 200
+    body = me.json()
+    assert body["subject"] == ADMIN_SUBJECT
+    assert body["subject_type"] == "user"
+    assert body["username"] == "ryan"
+    assert body["name"] == "Ryan"
+
+
+def test_callback_maps_casdoor_id_token_profile_claims(client: TestClient, fresh_db: str) -> None:
+    identity.seed_admin(USER, display_name="ryan")
+    FAKE_IDP.user = {
+        "sub": ADMIN_SUBJECT,
+        "name": "ryan",
+        "displayName": "Ryan",
+        "sid": "sid-test-001",
+        "groups": ["normal-user"],
+    }
+
+    _, _, callback = _login(client)
+
+    assert callback.status_code == 302
+    rows = _sessions()
+    assert len(rows) == 1
+    assert rows[0].username == "ryan"
+    assert rows[0].name == "Ryan"
+    me = client.get("/api/v1/auth/me")
+    assert me.status_code == 200
+    assert me.json()["username"] == "ryan"
+    assert me.json()["name"] == "Ryan"
+    assert me.json()["subject"] == ADMIN_SUBJECT
+
+
 def test_callback_without_project_membership_ignores_group_claims(client: TestClient, fresh_db: str) -> None:
     FAKE_IDP.user = {
         **FAKE_IDP.user,

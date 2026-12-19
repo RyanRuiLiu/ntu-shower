@@ -215,7 +215,7 @@ class FakeCasdoor:
             "nonce": record["nonce"],
             "tokenType": "id-token",
         }
-        for name in ("sid", "preferred_username", "name", "groups"):
+        for name in ("sid", "preferred_username", "name", "displayName", "groups"):
             if record.get(name):
                 claims[name] = record[name]
         return self.sign(claims)

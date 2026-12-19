@@ -54,6 +54,70 @@ def test_access_token_identity_ignores_business_like_scope_claim() -> None:
     assert identity.client_id == "test-client"
 
 
+def test_access_token_maps_casdoor_name_and_display_name_claims() -> None:
+    """Casdoor JWT 格式：name 是用户名，displayName 是展示名，subject 仍为 sub UUID。"""
+    token = FAKE_IDP.access_token(
+        "ryan",
+        overrides={"preferred_username": None, "name": "ryan", "displayName": "Ryan"},
+    )
+
+    identity = _verifier().verify_access_token(token)
+
+    assert identity.subject == ADMIN_SUBJECT
+    assert identity.subject_type is SubjectType.USER
+    assert identity.username == "ryan"
+    assert identity.name == "Ryan"
+    assert identity.client_id == "test-client"
+
+
+def test_access_token_casdoor_empty_display_name_falls_back_to_username() -> None:
+    token = FAKE_IDP.access_token(
+        "ryan",
+        overrides={"preferred_username": None, "name": "ryan", "displayName": ""},
+    )
+
+    identity = _verifier().verify_access_token(token)
+
+    assert identity.subject == ADMIN_SUBJECT
+    assert identity.username == "ryan"
+    assert identity.name == "ryan"
+
+
+def test_access_token_standard_oidc_name_without_preferred_username_stays_display_name() -> None:
+    token = FAKE_IDP.access_token(
+        "ignored",
+        overrides={"preferred_username": None, "name": "Ryan Liu", "sub": "ryanliu/from-sub"},
+    )
+
+    identity = _verifier().verify_access_token(token)
+
+    assert identity.subject == "ryanliu/from-sub"
+    assert identity.username == "from-sub"
+    assert identity.name == "Ryan Liu"
+
+
+def test_access_token_maps_casdoor_machine_claims() -> None:
+    token = FAKE_IDP.access_token(
+        "flash-app",
+        overrides={
+            "sub": "ryanliu/flash-app",
+            "type": "application",
+            "preferred_username": None,
+            "name": "flash-app",
+            "displayName": "Flash App",
+            "azp": "tools-client",
+        },
+    )
+
+    identity = _verifier().verify_access_token(token)
+
+    assert identity.subject == "tools-client"
+    assert identity.subject_type is SubjectType.APPLICATION
+    assert identity.username == "flash-app"
+    assert identity.name == "Flash App"
+    assert identity.client_id == "tools-client"
+
+
 def test_access_token_uses_azp_for_casdoor_machine_identity() -> None:
     """Casdoor v4.37 的 Client Credentials 令牌同时带 sub（owner/应用名）与 type=application；
     应用主体必须取 azp（application.ClientId），不能把 sub 当作用户 UUID。
@@ -125,6 +189,7 @@ def test_access_token_falls_back_from_subject() -> None:
         {"tokenType": "id-token"},
         {"tokenType": None},
         {"scope": ["openid", "profile"]},
+        {"preferred_username": None, "name": "ryan", "displayName": 123},
         {"exp": int(time.time()) - 600},
         {"iat": int(time.time()) + 600},
         {"nbf": int(time.time()) + 600},

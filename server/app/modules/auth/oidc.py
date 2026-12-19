@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, cast
@@ -86,14 +87,36 @@ class LogoutTokenClaims:
     expires_at: datetime
 
 
-def _optional_str_claim(claims: dict[str, Any], name: str) -> str | None:
+def _optional_str_claim(claims: Mapping[str, Any], name: str, *, allow_empty: bool = False) -> str | None:
     value = claims.get(name)
     if value is None:
         return None
-    if not isinstance(value, str) or not value:
+    if not isinstance(value, str) or (not value and not allow_empty):
         msg = f"令牌声明 {name} 无效"
         raise InvalidTokenError(msg)
     return value
+
+
+def profile_from_claims(claims: Mapping[str, Any], *, fallback_username: str) -> tuple[str, str]:
+    """从 OIDC/Casdoor 身份声明解析 `(username, name)`。
+
+    - 标准 OIDC Core 1.0：`preferred_username` 是用户名，`name` 是展示名。
+    - Casdoor JWT/JWT-Empty：没有 `preferred_username`，`name` 是用户名，
+      `displayName` 是展示名；以 `displayName` 声明是否存在识别该格式，
+      `displayName` 没有 omitempty，空串时展示名回退到用户名。
+    - 标准 OIDC 令牌缺少 `preferred_username` 时，`name` 仍只作为展示名。
+    """
+    preferred_username = _optional_str_claim(claims, "preferred_username")
+    name_claim = _optional_str_claim(claims, "name")
+    if preferred_username is not None:
+        return preferred_username, name_claim or preferred_username
+    if "displayName" in claims:
+        display_name = _optional_str_claim(claims, "displayName", allow_empty=True)
+        username = name_claim or fallback_username
+        return username, display_name or username
+    if name_claim is not None:
+        return fallback_username, name_claim
+    return fallback_username, fallback_username
 
 
 class TokenVerifier:
@@ -224,19 +247,18 @@ class TokenVerifier:
         #: 其 sub 是 owner/applicationName，而 azp 才是 application.ClientId。
         #: 应用主体必须以 azp 标识；不能以 sub 是否存在判断主体类型。
         identity_type = _optional_str_claim(claims, "type")
-        preferred_username = _optional_str_claim(claims, "preferred_username")
-        display_name = _optional_str_claim(claims, "name")
         if identity_type == "application":
             subject = client_id
             subject_type = SubjectType.APPLICATION
-            username = preferred_username or client_id
+            fallback_username = client_id
         else:
             if not subject_claim:
                 msg = "令牌缺少主体标识"
                 raise InvalidTokenError(msg)
             subject = subject_claim
             subject_type = SubjectType.USER
-            username = preferred_username or subject.rsplit("/", 1)[-1]
+            fallback_username = subject.rsplit("/", 1)[-1]
+        username, name = profile_from_claims(claims, fallback_username=fallback_username)
         if not username:
             msg = "令牌缺少主体标识"
             raise InvalidTokenError(msg)
@@ -244,7 +266,7 @@ class TokenVerifier:
             subject=subject,
             subject_type=subject_type,
             username=username,
-            name=display_name or username,
+            name=name,
             client_id=client_id,
         )
 
@@ -337,6 +359,7 @@ __all__: list[str] = [
     "VerificationUnavailableError",
     "get_token_verifier",
     "oauth",
+    "profile_from_claims",
     "verify_access_token",
     "verify_logout_token",
 ]
