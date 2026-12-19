@@ -9,8 +9,9 @@ from tests import device_link, identity
 
 def test_permissions_gate_endpoints(client: TestClient, fresh_db: str) -> None:
     """权限矩阵：仅有 device:photo 的成员执行分配返回 403；仅有 session:write 的成员执行拍照返回 403。"""
-    photo_token = identity.issue_access_token("photo-only-0001", ["device:photo"], ["*"])
-    session_token = identity.issue_access_token("session-only-001", ["session:write"], ["*"])
+    all_devices = {"all_devices": True, "device_ids": []}
+    photo_token = identity.issue_access_token("photo-only-0001", ["device:photo"], all_devices)
+    session_token = identity.issue_access_token("session-only-001", ["session:write"], all_devices)
 
     r = client.post(
         "/api/v1/devices/dev-any-0001/assign",
@@ -35,7 +36,7 @@ def test_all_devices_scope_passes_guard_for_any_device(
 
     device_link.register_trusted_device("dev-any-0001")
     monkeypatch.setattr(manager, "_connections", {"dev-any-0001": object()})
-    token = identity.issue_access_token("wildcard-000001", ["session:write"], ["*"])
+    token = identity.issue_access_token("wildcard-000001", ["session:write"], {"all_devices": True, "device_ids": []})
 
     r = client.post(
         "/api/v1/devices/dev-any-0001/assign",
@@ -49,7 +50,9 @@ def test_all_devices_scope_passes_guard_for_any_device(
 
 def test_device_scope_blocks_device_outside_list(client: TestClient, fresh_db: str) -> None:
     """设备范围限定具体设备后，对范围外设备的操作被拒。"""
-    token = identity.issue_access_token("scoped-0000001", ["session:write"], ["dev-allow-0001"])
+    token = identity.issue_access_token(
+        "scoped-0000001", ["session:write"], {"all_devices": False, "device_ids": ["dev-allow-0001"]}
+    )
 
     r = client.post(
         "/api/v1/devices/dev-other-002/assign",

@@ -30,7 +30,7 @@ def test_auth_me_reports_token_identity(client: TestClient, ops_headers: dict[st
     assert body["username"] == "ops-user"
     assert body["name"] == "测试用"
     assert body["permissions"] == ["session:write", "device:photo"]
-    assert body["device_scope"] == ["*"]
+    assert body["device_scope"] == {"all_devices": True, "device_ids": []}
     assert body["client_id"] == "测试客户端"
 
 
@@ -38,7 +38,7 @@ def test_me_reports_scoped_device_list(client: TestClient, fresh_db: str) -> Non
     token = identity.issue_access_token(
         "scoped-user",
         ["device:read"],
-        ["dev-a", "dev-b", "dev-a"],
+        {"all_devices": False, "device_ids": ["dev-a", "dev-b", "dev-a"]},
         client_id="tools-client",
     )
     r = client.get("/api/v1/auth/me", headers=identity.bearer(token))
@@ -46,7 +46,7 @@ def test_me_reports_scoped_device_list(client: TestClient, fresh_db: str) -> Non
     assert r.status_code == 200
     body = r.json()
     assert body["permissions"] == ["device:read"]
-    assert body["device_scope"] == ["dev-a", "dev-b"]
+    assert body["device_scope"] == {"all_devices": False, "device_ids": ["dev-a", "dev-b"]}
     assert body["client_id"] == "tools-client"
 
 

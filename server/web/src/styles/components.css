@@ -246,6 +246,26 @@ option {
   gap: var(--sp-2);
 }
 
+/* 共享表单/选项网格：按可用宽度自动排列，窄面板内自然回落为单列 */
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: var(--sp-3);
+}
+
+/* 通用弹性占位：输入框等在行内占满剩余宽度 */
+.grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 纵向堆叠：面板/分区之间的统一间距 */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
 /* 勾选行：开关 + 说明同一行，各处一致 */
 .check-line {
   display: inline-flex;
@@ -374,6 +394,17 @@ option {
   padding-bottom: var(--sp-2);
 }
 
+/* 长名单表内滚动：限制表格视口高度，避免把下方编辑区推到页面底部 */
+.table-scroll.is-tall {
+  max-height: 55vh;
+  overflow: auto;
+}
+
+.table-scroll.is-short {
+  max-height: 40vh;
+  overflow: auto;
+}
+
 .table tbody tr:hover {
   background: var(--accent-bg);
 }
@@ -472,6 +503,13 @@ dialog::backdrop {
   font-weight: 600;
   line-height: var(--lh-tight);
   margin-bottom: var(--sp-4);
+}
+
+.modal-message {
+  color: var(--dim);
+  font-size: var(--fs-body);
+  margin-bottom: var(--sp-4);
+  white-space: pre-line;
 }
 
 dialog .field:last-of-type {

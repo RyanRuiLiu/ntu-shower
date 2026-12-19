@@ -22,7 +22,7 @@ from app.core import device_automation, outcomes, problems, reason_codes
 from app.core.config import settings
 from app.core.errors import problem_responses
 from app.core.problems import ApiProblemError
-from app.modules.auth.dependencies import require_permission
+from app.modules.auth.dependencies import require_device
 from app.modules.auth.permissions import Permission
 from app.modules.session import service
 from app.modules.session.schemas import AssignRequest, SettleRequest
@@ -45,7 +45,7 @@ def _queue_timeout_outcome() -> CommandOutcome:
 
 @router.post(
     "/devices/{device_id}/assign",
-    dependencies=[Security(require_permission(Permission.SESSION_WRITE))],
+    dependencies=[Security(require_device(Permission.SESSION_WRITE))],
     responses=_ACTION_RESPONSES,
 )
 async def assign(device_id: str, req: AssignRequest) -> CommandOutcome:
@@ -71,7 +71,7 @@ async def assign(device_id: str, req: AssignRequest) -> CommandOutcome:
 
 @router.post(
     "/devices/{device_id}/settle",
-    dependencies=[Security(require_permission(Permission.SESSION_WRITE))],
+    dependencies=[Security(require_device(Permission.SESSION_WRITE))],
     responses=_ACTION_RESPONSES,
 )
 async def settle(device_id: str, req: SettleRequest) -> CommandOutcome:

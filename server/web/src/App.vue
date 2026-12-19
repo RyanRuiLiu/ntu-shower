@@ -40,7 +40,9 @@ watch(
       return
     }
     void doors.refresh().catch(() => {})
-    if (session.canAccess(['device:read'])) void devices.refreshCurrentRuntime().catch(() => {})
+    if (session.canAccess(['device:read']) && session.inDeviceScope(deviceId)) {
+      void devices.refreshCurrentRuntime().catch(() => {})
+    }
   },
   { immediate: true },
 )
@@ -49,7 +51,7 @@ watch(
 watch(
   () => session.active,
   (active) => {
-    if (active && session.canAccess(['device:read'])) {
+    if (active && session.canAccess(['device:read']) && session.inDeviceScope(devices.deviceId)) {
       void devices.refreshCurrentRuntime().catch(() => {})
     }
   },

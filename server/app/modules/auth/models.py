@@ -60,13 +60,17 @@ class LogoutTokenJti(CreatedAtMixin, Base):
 
 
 class ProjectRole(TimestampMixin, Base):
-    """项目角色：一组资源-动作权限的命名集合。"""
+    """项目角色：一组资源-动作权限的命名集合。
+
+    系统角色的权限不落库，由当前权限目录动态展开，避免新增权限时维护快照。
+    """
 
     __tablename__ = "project_roles"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(64), unique=True)
     description: Mapped[str] = mapped_column(String(200), default="")
+    is_system: Mapped[bool] = mapped_column(default=False)
 
 
 class ProjectRolePermission(CreatedAtMixin, Base):

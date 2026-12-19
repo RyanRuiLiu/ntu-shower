@@ -20,7 +20,7 @@ from app.modules.auth.models import (
     SubjectType,
 )
 from app.modules.auth.permissions import (
-    ALL_PERMISSIONS,
+    ALL_PERMISSION_KEYS,
     PERMISSIONS_BY_KEY,
     Permission,
     get_definition,
@@ -78,6 +78,7 @@ class RoleFacts:
     id: int
     name: str
     description: str
+    is_system: bool
     permissions: tuple[str, ...]
 
 
@@ -97,7 +98,7 @@ class MemberFacts:
 
 
 def _permission_order(keys: set[str]) -> tuple[str, ...]:
-    ordered = [permission.value for permission in ALL_PERMISSIONS if permission.value in keys]
+    ordered = [permission.value for permission in Permission if permission.value in keys]
     return tuple(ordered)
 
 
@@ -156,15 +157,17 @@ def load_subject_facts(
             device_ids=(),
         )
     role_rows = session.execute(
-        select(ProjectRole.id, ProjectRole.name)
+        select(ProjectRole.id, ProjectRole.name, ProjectRole.is_system)
         .join(ProjectMemberRole, ProjectMemberRole.role_id == ProjectRole.id)
         .where(ProjectMemberRole.member_id == member.id)
         .order_by(ProjectRole.id)
     ).all()
-    role_ids = [row[0] for row in role_rows]
     permission_keys: set[str] = set()
-    for keys in _role_permission_map(session, role_ids).values():
-        permission_keys.update(keys)
+    for role_id, _name, is_system in role_rows:
+        if is_system:
+            permission_keys.update(ALL_PERMISSION_KEYS)
+        else:
+            permission_keys.update(_role_permission_map(session, [role_id]).get(role_id, set()))
     device_ids = tuple(
         session.scalars(
             select(ProjectMemberDevice.device_id)
@@ -184,13 +187,14 @@ def load_subject_facts(
 
 def list_roles(session: Session) -> list[RoleFacts]:
     roles = session.scalars(select(ProjectRole).order_by(ProjectRole.id)).all()
-    permission_map = _role_permission_map(session, [role.id for role in roles])
+    permission_map = _role_permission_map(session, [role.id for role in roles if not role.is_system])
     return [
         RoleFacts(
             id=role.id,
             name=role.name,
             description=role.description,
-            permissions=_permission_order(permission_map[role.id]),
+            is_system=role.is_system,
+            permissions=ALL_PERMISSION_KEYS if role.is_system else _permission_order(permission_map[role.id]),
         )
         for role in roles
     ]
@@ -261,12 +265,15 @@ def create_role(session: Session, *, name: str, description: str, permissions: l
 
 
 def _role_facts(session: Session, role: ProjectRole) -> RoleFacts:
-    permission_map = _role_permission_map(session, [role.id])
+    permissions = (
+        ALL_PERMISSION_KEYS if role.is_system else _permission_order(_role_permission_map(session, [role.id])[role.id])
+    )
     return RoleFacts(
         id=role.id,
         name=role.name,
         description=role.description,
-        permissions=_permission_order(permission_map[role.id]),
+        is_system=role.is_system,
+        permissions=permissions,
     )
 
 
@@ -283,8 +290,8 @@ def update_role(
     if not clean_name:
         msg = "角色名称不能为空"
         raise AccessValidationError(msg)
-    if role.name == ADMIN_ROLE_NAME and clean_name != ADMIN_ROLE_NAME:
-        msg = "默认管理员角色不可重命名"
+    if role.is_system:
+        msg = "系统角色不可修改"
         raise AccessValidationError(msg)
     duplicate = session.scalar(select(ProjectRole.id).where(ProjectRole.name == clean_name, ProjectRole.id != role.id))
     if duplicate is not None:
@@ -299,8 +306,8 @@ def update_role(
 
 def delete_role(session: Session, role_id: int) -> None:
     role = _get_role(session, role_id)
-    if role.name == ADMIN_ROLE_NAME:
-        msg = "默认管理员角色不可删除"
+    if role.is_system:
+        msg = "系统角色不可删除"
         raise RoleInUseError(msg)
     assigned = session.scalar(select(ProjectMemberRole.id).where(ProjectMemberRole.role_id == role.id).limit(1))
     if assigned is not None:
@@ -433,24 +440,31 @@ def delete_member(session: Session, member_id: int) -> None:
     session.commit()
 
 
+def _ensure_admin_role(session: Session) -> ProjectRole:
+    """确保内置管理员角色存在、标记为系统角色且不保存权限行。"""
+    role = session.scalar(select(ProjectRole).where(ProjectRole.name == ADMIN_ROLE_NAME))
+    if role is None:
+        role = ProjectRole(name=ADMIN_ROLE_NAME, description="项目管理员", is_system=True)
+        session.add(role)
+        session.flush()
+    role.is_system = True
+    session.execute(delete(ProjectRolePermission).where(ProjectRolePermission.role_id == role.id))
+    session.flush()
+    return role
+
+
+def ensure_system_roles(session: Session) -> None:
+    """启动时确保系统角色存在；权限由目录实时展开，不维护权限快照。"""
+    _ensure_admin_role(session)
+    session.commit()
+
+
 def ensure_bootstrap_admin(session: Session, subject_id: str) -> None:
     """按部署配置登记首位管理员；为空时不做任何事。"""
     clean_subject_id = subject_id.strip()
     if not clean_subject_id:
         return
-    role = session.scalar(select(ProjectRole).where(ProjectRole.name == ADMIN_ROLE_NAME))
-    if role is None:
-        role = ProjectRole(name=ADMIN_ROLE_NAME, description="项目管理员")
-        session.add(role)
-        session.flush()
-        session.add_all(
-            ProjectRolePermission(
-                role_id=role.id,
-                resource_type=get_definition(permission).resource_type,
-                action=get_definition(permission).action,
-            )
-            for permission in ALL_PERMISSIONS
-        )
+    role = _ensure_admin_role(session)
     member = session.scalar(
         select(ProjectMember).where(
             ProjectMember.subject_type == SubjectType.USER,

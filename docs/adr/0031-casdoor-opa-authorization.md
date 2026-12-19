@@ -38,9 +38,9 @@ ADR-0030 将 Casdoor 的 Role、Permission 与 Token `scope` 同时用作业务�
 - 所有受保护 HTTP 端点只经过一个 PEP 入口：先完成身份认证，再从项目 SQLite 读取主体事实，最后调用 OPA 的 Data API 获取唯一授权决定。管理台会话与外部 Bearer Token 除认证方式外共用同一条判定路径。
 - OPA 调用遵循官方 Data API：`POST /v1/data/ntu_shower/authz/allow`，请求体为 `{"input": ...}`；响应中的 `result` 必须为布尔值 `true` 才允许。
 - Rego 策略遵循 OPA 官方 Rego Style Guide：`snake_case` 规则与变量；包名与目录一致（`ntu_shower.authz`，位于 `policies/ntu_shower/authz/`）；`default allow := false` 实现默认拒绝；使用 `opa fmt --fail`、`opa check --strict` 与 `opa test` 作为策略门禁。
-- `input` 使用标准授权属性命名：`subject`（主体标识、主体类型、角色与设备范围）、`resource`（资源类型与资源标识）、`action`（领域动作）。资源以项目内一等对象表达，设备及其从属资源（会话、配置、免费名单、OTA、调试桥、水控、审计等）分别声明资源类型；设备范围与动作权限在同一次 OPA 判定中共同生效，不再由应用代码另设 `device_scope_guard` 或 `device_scope_filter`。
-- 列表类查询的设备过滤同样以 OPA 判定结果为准：允许全部设备或限定设备集合由策略决定，PEP 只执行策略返回的结果。
-- 角色是项目内由 SQLite 维护的命名权限集合，成员可同时拥有多个角色；每个角色由资源类型与动作的允许集合构成。管理台维护角色、成员角色分配与设备范围时，其写操作本身也先经 OPA 判定管理权限。
+- `input` 使用标准授权属性命名：`subject`（主体标识、主体类型、角色、权限与统一结构 `device_scope: {all_devices, device_ids}`）、`resource`（资源类型、`scope` 与设备标识）、`action`（领域动作）。`resource.scope` 必须显式为 `global`、`fleet` 或 `device`；`device` 范围必须提供非空 `device_id`。缺失或非法范围由策略默认拒绝。路由守卫按资源语义显式选择范围，不再由权限目录的 `device_bound` 标记或路径参数存在性推断。
+- 列表类查询带可选 `device_id`：未指定设备时按 `fleet` 要求主体拥有全部设备范围，指定设备时按该设备 `device` 范围判定，PEP 依查询参数执行结果过滤；OpenAPI 同时标注 `x-required-permission` 与 `x-resource-scope`。
+- 角色是项目内由 SQLite 维护的命名权限集合，成员可同时拥有多个角色；每个角色由资源类型与动作的允许集合构成。内置 `admin` 是系统角色：权限不落库，由当前权限目录动态展开，新增权限自动生效，且不可修改或删除。管理台维护角色、成员角色分配与设备范围时，其写操作本身也先经 OPA 判定管理权限。
 - OPA 不可用、超时或响应格式无效时默认拒绝并返回 `503 auth-unavailable`；不缓存授权决定；不提供回退到 Casdoor、本地 `scope` 或其它判断路径的降级实现。
 
 ### 4. 项目权限管理

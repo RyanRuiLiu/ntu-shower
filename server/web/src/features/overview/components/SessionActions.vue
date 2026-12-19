@@ -4,7 +4,6 @@ import { api } from '@/api'
 import { NEED_DEVICE } from '@/shared/copy'
 import { outcomeText } from '@/shared/outcome'
 import { useDevicesStore } from '@/stores/devices'
-import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
 
 /**
@@ -15,10 +14,12 @@ import { useToastStore } from '@/stores/toast'
  * 进行中由按钮自身表达（标签 + 禁用）。
  */
 const devices = useDevicesStore()
-const session = useSessionStore()
 const toast = useToastStore()
-const canSessions = computed(() => session.canAccess(['session:write']))
-const canPhoto = computed(() => session.canAccess(['device:photo']))
+const deviceActions = computed(() => devices.currentDevice?.actions ?? [])
+const canSessions = computed(
+  () => deviceActions.value.includes('assign') || deviceActions.value.includes('settle'),
+)
+const canPhoto = computed(() => deviceActions.value.includes('photo'))
 
 const doorNo = ref('')
 const certNo = ref('')

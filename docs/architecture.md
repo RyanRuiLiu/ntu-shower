@@ -94,26 +94,32 @@ URL 只表达资源，不表达权限。
 
 - 项目 SQLite 保存角色及其资源-动作权限、成员、成员多角色分配与设备范围。成员主体
   类型为 `user`（Casdoor `sub`）或 `application`（Casdoor 应用 `clientId`）；设备
-  范围以「全部设备」或显式设备标识集合表达，不引入设备分组对象。
+  范围以 `{all_devices, device_ids}` 在数据库、领域模型、PEP、API、OPA 输入与前端
+  中保持同一结构，不引入设备分组对象。
 - 权限目录唯一定义在 `server/app/modules/auth/permissions.py`，键为
-  `资源类型:动作`；其中 `session:write` 同时覆盖分配与结算。角色是命名权限集合，
-  成员可拥有多个角色；角色权限并集决定主体可用权限。
+  `资源类型:动作`；权限目录只描述权限，不携带设备范围标记。`session:write` 同时
+  覆盖分配与结算。角色是命名权限集合，成员可拥有多个角色；角色权限并集决定主体
+  可用权限。内置 `admin` 角色为系统角色，权限由当前权限目录动态展开且不落权限行，
+  新增权限自动生效；系统角色不可修改或删除，权限始终为当前权限目录全集。
 - 每个受保护请求由 FastAPI PEP 解析凭证、从 SQLite 读取主体事实（主体标识、类型、
-  角色、权限与设备范围），构造 `subject` / `resource` / `action` 输入并请求 OPA
-  Data API `POST /v1/data/ntu_shower/authz/allow`；仅当 `result` 为布尔值 `true`
-  时允许，否则返回 `403 insufficient-scope`。OPA 不可用、超时或响应格式无效时默认
-  拒绝并返回 `503 auth-unavailable`；不缓存决定，不提供回退路径。
-- 设备绑定权限在同一次 OPA 判定中同时检查权限与设备范围；列表类查询的设备过滤由
-  OPA 决定允许全部设备或限定设备集合，PEP 只执行策略结果。设备面写路径另要求设备
-  存在、已信任且在线。
+  角色、权限与设备范围），按路由显式声明的资源范围构造 `subject` / `resource` /
+  `action` 输入并请求 OPA Data API `POST /v1/data/ntu_shower/authz/allow`；仅当
+  `result` 为布尔值 `true` 时允许，否则返回 `403 insufficient-scope`。OPA 不可用、
+  超时或响应格式无效时默认拒绝并返回 `503 auth-unavailable`；不缓存决定，不提供
+  回退路径。
+- 资源范围由路由守卫显式声明为 `global`、`fleet`、`device` 或 `device-filter`：
+  `global` 不检查设备范围，`fleet` 要求主体拥有全部设备范围，`device` 校验路径或
+  查询参数指定设备在主体设备范围内；OPA 策略对缺失或非法 `resource.scope` 默认
+  拒绝。列表查询未指定 `device_id` 时按 `fleet` 判定，指定时按该设备 `device`
+  判定，PEP 依查询参数过滤结果。设备面写路径另要求设备存在、已信任且在线。
 - 管理台「成员与权限」页通过 `access:read` / `access:write` 维护项目角色、成员及
   设备范围；写操作记录结构化审计日志，自身同样经 OPA 判定。首位管理员由部署配置
-  `BOOTSTRAP_ADMIN_SUBJECT` 在启动时显式登记为 `admin` 角色成员。
+  `BOOTSTRAP_ADMIN_SUBJECT` 在启动时显式登记为 `admin` 系统角色成员。
 - 退出登录与后端注销只撤销认证会话；每次请求的授权都重新读取项目事实并询问 OPA，
   因此成员、角色或设备范围变更在下一次请求即生效。
 - `/api/v1/devices` 的 `actions` 由服务端按项目权限目录与设备范围计算，客户端不复制
-  授权规则。`/openapi.json` 声明 OAuth2 安全方案（`openid profile`）与每个受保护
-  操作的 `x-required-permission`，作为外部调用方对接依据。
+  授权规则。`/openapi.json` 声明 OAuth2 安全方案（`openid profile`），并为每个受保护
+  操作标注 `x-required-permission` 与 `x-resource-scope`，作为外部调用方对接依据。
 
 **OPA 策略与部署**：策略位于独立仓库 `opa` 的 `policies/ntu_shower/authz/`，包名
 `ntu_shower.authz`，以 `default allow := false` 默认拒绝；策略仓库通过 `opa fmt`、
@@ -388,7 +394,13 @@ bathTime             各段累加，每次关阀时 += |inTime − now|
 身份与授权边界见「鉴权模型（auth）」、[ADR-0030](adr/0030-casdoor-oidc-auth.md)
 与 [ADR-0031](adr/0031-casdoor-opa-authorization.md)；控制要求如下：
 
-- 查看类接口公开；其余接口要求 Casdoor access token 或管理台服务端会话 Cookie。
+- 公开访问边界明确限定为：`GET /api/v1/devices`（精简设备清单）、`GET /api/v1/doors`、
+  `GET /ota/manifest`、`GET /api/v1/ota/releases/{version}/download`、认证入口
+  （`/api/v1/auth/login`、`/api/v1/auth/callback`、`/api/v1/auth/logout`、
+  `POST /api/v1/auth/backchannel-logout`）、`/healthz` 与问题类型文档
+  `/problems/{problem_code}`；`POST /api/v1/devices/enroll` 使用独立设备注册令牌。
+  `GET /api/v1/auth/me` 要求已认证身份但不需要项目权限；其余接口均要求 Casdoor
+  access token 或管理台服务端会话 Cookie，并经 OPA 判定。
 - 认证只解析身份：Casdoor 签发令牌，OAuth `scope` 不承载业务权限；用户主体为 OIDC
   `sub`，外部应用主体为 Casdoor 应用 `clientId`。
 - 所有受保护端点统一经 FastAPI PEP 构造授权请求并调用 OPA Data API；OPA 是唯一

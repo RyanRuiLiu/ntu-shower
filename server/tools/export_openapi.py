@@ -20,6 +20,8 @@ import sys
 from pathlib import Path
 
 os.environ.setdefault("SESSION_SECRET", "openapi-export-only")
+os.environ.setdefault("OPA_URL", "http://opa.example.test")
+os.environ.setdefault("CASDOOR_ORGANIZATION", "ryanliu")
 os.environ.setdefault("OIDC_ISSUER", "https://auth.example.test")
 os.environ.setdefault("OIDC_CLIENT_ID", "ntu-shower-test")
 os.environ.setdefault("OIDC_CLIENT_SECRET", "test-oidc-secret")

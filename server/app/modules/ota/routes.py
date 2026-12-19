@@ -27,7 +27,7 @@ from app.modules.auth.dependencies import (
     authorize_device,
     caller,
     device_query_filter,
-    require_permission,
+    require_global,
 )
 from app.modules.auth.permissions import Permission
 from app.modules.ota import crud, service
@@ -75,7 +75,7 @@ def _parse_targets(raw: str) -> list[str]:
 
 @admin_router.get(
     "/releases",
-    dependencies=[Security(require_permission(Permission.OTA_READ))],
+    dependencies=[Security(require_global(Permission.OTA_READ))],
     summary="发布清单",
 )
 def list_releases(session: Session = Depends(get_db)) -> list[ReleaseRecord]:
@@ -123,7 +123,7 @@ def download(version: ReleaseVersion) -> FileResponse:
 
 @router.post(
     "/releases/{version}/rearm",
-    dependencies=[Security(require_permission(Permission.OTA_WRITE))],
+    dependencies=[Security(require_global(Permission.OTA_WRITE))],
     summary="递增重推世代（重新生效）",
     responses=problem_responses(401, 403, 404, 422),
 )
@@ -142,7 +142,7 @@ def rearm_release(
 
 @router.delete(
     "/releases/{version}",
-    dependencies=[Security(require_permission(Permission.OTA_WRITE))],
+    dependencies=[Security(require_global(Permission.OTA_WRITE))],
     summary="下架发布",
     responses=problem_responses(401, 403, 422),
 )
@@ -157,7 +157,7 @@ def delete_release(version: ReleaseVersion, session: Session = Depends(get_db)) 
 
 @router.post(
     "/releases",
-    dependencies=[Security(require_permission(Permission.OTA_WRITE))],
+    dependencies=[Security(require_global(Permission.OTA_WRITE))],
     summary="发布新版本",
     responses=problem_responses(401, 403, 413, 422),
 )

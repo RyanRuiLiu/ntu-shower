@@ -9,7 +9,7 @@ from sqlalchemy import select
 from tests import device_link, frames
 from tests.identity import bearer
 
-from app.contracts import HoldSource
+from app.contracts import DeviceScopeFacts, HoldSource
 from app.core import actions
 from app.core.clock import now_rfc3339
 from app.core.connections import manager
@@ -21,7 +21,7 @@ from app.modules.device.models import Device, DeviceLinkEvent
 DEVICE_ID = "dev-debug-1"
 
 
-def _caller_headers(username: str, permissions: list[str], device_scope: list[str]) -> dict[str, str]:
+def _caller_headers(username: str, permissions: list[str], device_scope: DeviceScopeFacts) -> dict[str, str]:
     """签发测试用 access token 并返回对应请求头。"""
     from tests.identity import bearer, issue_access_token
 
@@ -56,7 +56,11 @@ def test_device_list_actions_empty_outside_scope(client: TestClient, fresh_db: s
     """作用域列表外的设备 actions 恒为空：作用域裁剪发生在服务端。"""
     device_link.register_trusted_device("dev-in-scope-1")
     device_link.register_trusted_device("dev-out-scope-1")
-    headers = _caller_headers("scoped-dev-0001", ["session:write", "device:photo"], ["dev-in-scope-1"])
+    headers = _caller_headers(
+        "scoped-dev-0001",
+        ["session:write", "device:photo"],
+        {"all_devices": False, "device_ids": ["dev-in-scope-1"]},
+    )
 
     items = {item["device_id"]: item for item in client.get("/api/v1/devices", headers=headers).json()}
 
@@ -803,7 +807,9 @@ def test_link_history_enforces_the_device_scope(client: TestClient, fresh_db: st
     """全队读取型端点的设备范围边界：限定设备的成员无过滤读全队 403，越界过滤 403，范围内过滤放行。"""
     from tests.identity import bearer, issue_access_token
 
-    token = issue_access_token("link-scope", ["device:read"], device_scope=[DEVICE_ID])
+    token = issue_access_token(
+        "link-scope", ["device:read"], device_scope={"all_devices": False, "device_ids": [DEVICE_ID]}
+    )
 
     unfiltered = client.get("/api/v1/devices/link-events", headers=bearer(token))
     assert unfiltered.status_code == 403

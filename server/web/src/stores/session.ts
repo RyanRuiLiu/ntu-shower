@@ -2,6 +2,7 @@
 import { defineStore } from 'pinia'
 import { api } from '@/api'
 import { onUnauthorized } from '@/api/client'
+import type { DeviceScopeView } from '@/api/types'
 import { useDevicesStore } from './devices'
 
 let readyPromise: Promise<void> | null = null
@@ -22,7 +23,7 @@ export const useSessionStore = defineStore('session', {
     name: '',
     roles: [] as string[],
     permissions: [] as string[],
-    deviceScope: [] as string[],
+    deviceScope: { all_devices: false, device_ids: [] } as DeviceScopeView,
     /** 初始校准是否完成：完成前导航与守卫都不渲染，避免按未定状态闪现。 */
     ready: false,
     /** 有效会话过期的次数（0 = 未发生）。App 监听它引导重新登录；
@@ -35,6 +36,11 @@ export const useSessionStore = defineStore('session', {
       (state) =>
       (required: string[]): boolean =>
         required.every((permission) => state.permissions.includes(permission)),
+    inDeviceScope:
+      (state) =>
+      (deviceId: string): boolean =>
+        Boolean(deviceId) &&
+        (state.deviceScope.all_devices || state.deviceScope.device_ids.includes(deviceId)),
   },
   actions: {
     /** 挂接 HTTP 客户端的 401 广播；App 装配时调用一次。 */
@@ -59,7 +65,7 @@ export const useSessionStore = defineStore('session', {
       this.name = ''
       this.roles = []
       this.permissions = []
-      this.deviceScope = []
+      this.deviceScope = { all_devices: false, device_ids: [] }
     },
     /**
      * 校准登录态并只做一次；路由守卫与装配都等它——守卫拿到的必须是
@@ -78,7 +84,10 @@ export const useSessionStore = defineStore('session', {
         this.name = me.name
         this.roles = me.roles
         this.permissions = me.permissions
-        this.deviceScope = me.device_scope
+        this.deviceScope = {
+          all_devices: me.device_scope.all_devices,
+          device_ids: [...me.device_scope.device_ids],
+        }
         this.active = true
       } catch {
         this.active = false

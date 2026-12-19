@@ -1,6 +1,7 @@
 """项目授权权限目录。
 
 每个权限是资源类型与动作的组合，由 OPA 策略判定；OAuth scope 不再承载业务权限。
+请求资源是否受设备范围约束由路由显式声明的资源范围决定，不写入权限目录。
 """
 
 from __future__ import annotations
@@ -37,7 +38,6 @@ class PermissionDefinition:
     permission: Permission
     resource_type: str
     action: str
-    device_bound: bool
     label: str
 
     @property
@@ -45,18 +45,12 @@ class PermissionDefinition:
         return self.permission.value
 
 
-def _definition(
-    permission: Permission,
-    *,
-    device_bound: bool,
-    label: str,
-) -> PermissionDefinition:
+def _definition(permission: Permission, *, label: str) -> PermissionDefinition:
     resource_type, action = permission.value.split(":", 1)
     return PermissionDefinition(
         permission=permission,
         resource_type=resource_type,
         action=action,
-        device_bound=device_bound,
         label=label,
     )
 
@@ -64,87 +58,70 @@ def _definition(
 PERMISSION_DEFINITIONS: dict[Permission, PermissionDefinition] = {
     Permission.SESSION_WRITE: _definition(
         Permission.SESSION_WRITE,
-        device_bound=True,
         label="操作洗浴会话（分配与结算）",
     ),
     Permission.DEVICE_READ: _definition(
         Permission.DEVICE_READ,
-        device_bound=True,
         label="查看设备档案与日志",
     ),
     Permission.DEVICE_WRITE: _definition(
         Permission.DEVICE_WRITE,
-        device_bound=True,
         label="修改设备并执行远程操作",
     ),
     Permission.DEVICE_PHOTO: _definition(
         Permission.DEVICE_PHOTO,
-        device_bound=True,
         label="拍摄设备照片",
     ),
     Permission.CONFIG_READ: _definition(
         Permission.CONFIG_READ,
-        device_bound=True,
         label="查看配置",
     ),
     Permission.CONFIG_WRITE: _definition(
         Permission.CONFIG_WRITE,
-        device_bound=True,
         label="修改配置",
     ),
     Permission.FREELIST_READ: _definition(
         Permission.FREELIST_READ,
-        device_bound=True,
         label="查看免费名单",
     ),
     Permission.FREELIST_WRITE: _definition(
         Permission.FREELIST_WRITE,
-        device_bound=True,
         label="修改免费名单",
     ),
     Permission.OTA_READ: _definition(
         Permission.OTA_READ,
-        device_bound=False,
         label="查看发布与安装记录",
     ),
     Permission.OTA_WRITE: _definition(
         Permission.OTA_WRITE,
-        device_bound=False,
         label="管理升级发布",
     ),
     Permission.BRIDGE_WRITE: _definition(
         Permission.BRIDGE_WRITE,
-        device_bound=True,
         label="管理 ADB 调试通道",
     ),
     Permission.WATER_READ: _definition(
         Permission.WATER_READ,
-        device_bound=True,
         label="查看水控板状态",
     ),
     Permission.WATER_WRITE: _definition(
         Permission.WATER_WRITE,
-        device_bound=True,
         label="水控板直控",
     ),
     Permission.JOB_READ: _definition(
         Permission.JOB_READ,
-        device_bound=False,
         label="查看后台任务状态",
     ),
     Permission.AUDIT_READ: _definition(
         Permission.AUDIT_READ,
-        device_bound=False,
         label="查看审计记录",
     ),
     Permission.ACCESS_READ: _definition(
         Permission.ACCESS_READ,
-        device_bound=False,
         label="查看成员与权限",
     ),
     Permission.ACCESS_WRITE: _definition(
         Permission.ACCESS_WRITE,
-        device_bound=False,
         label="管理成员与权限",
     ),
 }
@@ -154,6 +131,7 @@ PERMISSIONS_BY_KEY: dict[str, PermissionDefinition] = {
 }
 
 ALL_PERMISSIONS: tuple[Permission, ...] = tuple(PERMISSION_DEFINITIONS)
+ALL_PERMISSION_KEYS: tuple[str, ...] = tuple(permission.value for permission in ALL_PERMISSIONS)
 
 _ACTION_ORDER = ("assign", "settle", "photo")
 _ACTION_PERMISSIONS = {
@@ -180,6 +158,6 @@ def parse_permission(key: str) -> tuple[str, str] | None:
 
 
 def allowed_actions(permissions: Iterable[str]) -> list[str]:
-    """按权限集合计算界面动作提示；仅用于展示，实际授权由 OPA 判定。"""
+    """按权限集合计算设备界面动作提示；实际授权由 OPA 判定。"""
     granted = set(permissions)
     return [action for action in _ACTION_ORDER if _ACTION_PERMISSIONS[action].value in granted]

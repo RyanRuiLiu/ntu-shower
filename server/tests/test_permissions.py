@@ -1,4 +1,4 @@
-"""权限目录与端点映射的唯一对应：漂移在这里当场暴露。
+"""权限目录、资源范围与端点映射的唯一对应：漂移在这里当场暴露。
 
 判据来自 app.openapi()（外部调用方拿到的契约就是它）：每个受保护操作的
 `x-required-permission` 必须出自权限目录；目录里每个权限必须至少有一个端点
@@ -13,22 +13,26 @@ from app.modules.auth.permissions import (
     ALL_PERMISSIONS,
     PERMISSION_DEFINITIONS,
     PERMISSIONS_BY_KEY,
-    Permission,
     allowed_actions,
     get_definition,
     parse_permission,
 )
 
-#: 已知公开面（不要求项目权限）：设备硬编码契约与登录相关端点。
-PUBLIC_OPERATIONS: tuple[tuple[str, str], ...] = (
+#: 已登记的无需项目权限操作：公开访问、仅要求已认证身份或协议辅助端点。
+#: 其他操作必须声明权限；未声明且不在本表的操作会被契约测试拒绝。
+UNGUARDED_OPERATIONS: tuple[tuple[str, str], ...] = (
     ("/api/v1/devices", "get"),
     ("/api/v1/doors", "get"),
     ("/ota/manifest", "get"),
+    ("/api/v1/ota/releases/{version}/download", "get"),
+    ("/api/v1/devices/enroll", "post"),
     ("/api/v1/auth/login", "get"),
     ("/api/v1/auth/callback", "get"),
     ("/api/v1/auth/logout", "get"),
     ("/api/v1/auth/backchannel-logout", "post"),
+    ("/api/v1/auth/me", "get"),
     ("/healthz", "get"),
+    ("/problems/{problem_code}", "get"),
 )
 
 
@@ -66,9 +70,17 @@ def test_every_permission_is_used_by_at_least_one_endpoint(openapi_spec: dict) -
     assert not unused, f"目录里这些权限没有任何端点在用（死权限=漂移）：{sorted(unused)}"
 
 
-def test_public_surface_declares_no_required_permission(openapi_spec: dict) -> None:
-    for path, method in PUBLIC_OPERATIONS:
-        assert _operation_required(openapi_spec, path, method) == [], f"{method} {path} 应为公开面"
+def test_unguarded_operations_match_the_allowlist(openapi_spec: dict) -> None:
+    for path, method in UNGUARDED_OPERATIONS:
+        assert _operation_required(openapi_spec, path, method) == [], f"{method} {path} 不应要求项目权限"
+    unguarded = {
+        (path, method)
+        for path, method in _iter_operations(openapi_spec)
+        if not _operation_required(openapi_spec, path, method)
+    }
+    assert unguarded == set(UNGUARDED_OPERATIONS), (
+        f"未声明项目权限的操作与登记表不一致：{sorted(unguarded ^ set(UNGUARDED_OPERATIONS))}"
+    )
 
 
 def test_spot_mappings_are_pinned(openapi_spec: dict) -> None:
@@ -121,27 +133,32 @@ def test_user_actions_follow_permission_catalog() -> None:
     assert allowed_actions([]) == []
 
 
-def test_device_bound_flags_match_resource_semantics() -> None:
-    for permission in (
-        Permission.OTA_READ,
-        Permission.OTA_WRITE,
-        Permission.JOB_READ,
-        Permission.AUDIT_READ,
-        Permission.ACCESS_READ,
-        Permission.ACCESS_WRITE,
-    ):
-        assert PERMISSION_DEFINITIONS[permission].device_bound is False
-    for permission in (
-        Permission.SESSION_WRITE,
-        Permission.DEVICE_READ,
-        Permission.DEVICE_WRITE,
-        Permission.DEVICE_PHOTO,
-        Permission.CONFIG_READ,
-        Permission.CONFIG_WRITE,
-        Permission.FREELIST_READ,
-        Permission.FREELIST_WRITE,
-        Permission.BRIDGE_WRITE,
-        Permission.WATER_READ,
-        Permission.WATER_WRITE,
-    ):
-        assert PERMISSION_DEFINITIONS[permission].device_bound is True
+def test_protected_operations_declare_permission_and_resource_scope(openapi_spec: dict) -> None:
+    valid_scopes = {"global", "fleet", "device", "device-filter"}
+    for path, method in _iter_operations(openapi_spec):
+        operation = _operation(openapi_spec, path, method)
+        required = _operation_required(openapi_spec, path, method)
+        scope = operation.get("x-resource-scope")
+        if not required:
+            assert scope is None
+            continue
+        assert scope in valid_scopes, f"{method} {path} 的资源范围非法：{scope}"
+        if scope == "device":
+            assert "{device_id}" in path, f"{method} {path} 声明 device 范围但路径不含 device_id"
+
+
+def test_resource_scope_mapping_is_pinned(openapi_spec: dict) -> None:
+    def scope_of(path: str, method: str) -> object:
+        return _operation(openapi_spec, path, method).get("x-resource-scope")
+
+    assert scope_of("/api/v1/devices/{device_id}/assign", "post") == "device"
+    assert scope_of("/api/v1/devices/{device_id}/photo", "post") == "device"
+    assert scope_of("/api/v1/devices/{device_id}/config", "get") == "device"
+    assert scope_of("/api/v1/config/spec", "get") == "global"
+    assert scope_of("/api/v1/config", "get") == "fleet"
+    assert scope_of("/api/v1/config", "put") == "fleet"
+    assert scope_of("/api/v1/devices", "patch") == "fleet"
+    assert scope_of("/api/v1/audit/calls", "get") == "fleet"
+    assert scope_of("/api/v1/audit/commands", "get") == "device-filter"
+    assert scope_of("/api/v1/ota/releases", "post") == "global"
+    assert scope_of("/api/v1/auth/roles", "get") == "global"

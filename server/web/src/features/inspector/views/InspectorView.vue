@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import EmptyState from '@/components/EmptyState.vue'
 import { useDevicesStore } from '@/stores/devices'
+import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
 import DeviceScreen from '../components/DeviceScreen.vue'
 import NodeProps from '../components/NodeProps.vue'
@@ -18,6 +20,7 @@ import { useInspectorInput } from '../composables/useInspectorInput'
  * 本文件只做偏好持久化、两侧编排与布局。
  */
 const devices = useDevicesStore()
+const session = useSessionStore()
 const toast = useToastStore()
 
 const AUTO_CAPTURE_KEY = 'ntu-shower.inspector.auto-capture'
@@ -31,6 +34,9 @@ const inputChannel = ref<'clipboard' | 'keys'>(
 )
 
 const hasCurrent = computed(() => Boolean(devices.deviceId))
+const inDeviceScope = computed(
+  () => Boolean(devices.deviceId) && session.inDeviceScope(devices.deviceId),
+)
 
 function persistToggle(key: string, value: boolean) {
   localStorage.setItem(key, value ? '1' : '0')
@@ -108,135 +114,138 @@ watch(
 
 <template>
   <div class="page inspector">
-    <div class="inspector-stage">
-      <div class="screen-side">
-        <div class="inspector-tools">
-          <button
-            type="button"
-            class="btn btn-sm tool-fixed"
-            :disabled="!hasCurrent || capturing"
-            @click="capture"
-          >
-            {{ capturing ? '截图中' : '截图' }}
-          </button>
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm tool-fixed"
-            :disabled="!hasCurrent || treeBusy"
-            @click="refreshTree"
-          >
-            {{ treeBusy ? '读取中' : '界面树' }}
-          </button>
-          <span class="tools-sep" aria-hidden="true" />
-          <template v-for="(group, gi) in UI_KEY_GROUPS" :key="group.title">
-            <span v-if="gi > 0" class="tools-sep" aria-hidden="true" />
-            <button
-              v-for="key in group.keys"
-              :key="key"
-              type="button"
-              class="btn btn-ghost btn-sm"
-              :class="{ 'btn-key': key.startsWith('dpad_') }"
-              :disabled="!hasCurrent || keyBusy"
-              :title="UI_KEY_TITLES[key]"
-              :aria-label="UI_KEY_TITLES[key]"
-              @click="sendKey(key)"
-            >
-              {{ UI_KEY_LABELS[key] }}
-            </button>
-          </template>
-          <div class="tools-right">
+    <template v-if="inDeviceScope">
+      <div class="inspector-stage">
+        <div class="screen-side">
+          <div class="inspector-tools">
             <button
               type="button"
-              class="btn btn-danger btn-sm"
-              :disabled="!hasCurrent || rebootBusy"
-              @click="doReboot"
+              class="btn btn-sm tool-fixed"
+              :disabled="!hasCurrent || capturing"
+              @click="capture"
             >
-              {{ rebootBusy ? '正在重启…' : '重启设备' }}
+              {{ capturing ? '截图中' : '截图' }}
             </button>
-          </div>
-        </div>
-
-        <section class="screen-panel">
-          <DeviceScreen
-            :image-url="imageUrl"
-            :device-width="deviceWidth"
-            :device-height="deviceHeight"
-            :highlight="highlight"
-            :capturing="capturing"
-            @gesture="onGesture"
-          />
-        </section>
-      </div>
-
-      <section class="tree-panel">
-        <div class="panel-head">
-          <span class="panel-title">界面树</span>
-          <span v-if="deviceWidth > 0" class="panel-note mono"
-            >{{ deviceWidth }} × {{ deviceHeight }}</span
-          >
-          <div class="panel-tools">
-            <label class="tools-toggle" title="操作后自动重截画面">
-              <input
-                v-model="autoCapture"
-                type="checkbox"
-                @change="persistToggle(AUTO_CAPTURE_KEY, autoCapture)"
-              />
-              自动截图
-            </label>
-            <label class="tools-toggle" title="操作后自动重读界面结构">
-              <input
-                v-model="autoTree"
-                type="checkbox"
-                @change="persistToggle(AUTO_TREE_KEY, autoTree)"
-              />
-              自动界面树
-            </label>
-          </div>
-        </div>
-        <div class="tree-panel-body">
-          <NodeTree
-            :nodes="nodes"
-            :selected-index="selectedIndex"
-            :loaded="treeLoaded"
-            @select="selectedIndex = $event"
-            @tap-node="tapNode"
-            @long-tap-node="longTapNode"
-          />
-          <NodeProps :node="selectedNode" @tap-selected="tapNode(selectedIndex)" />
-          <div class="input-bar">
-            <div class="channel-group" role="group" aria-label="注入通道">
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm tool-fixed"
+              :disabled="!hasCurrent || treeBusy"
+              @click="refreshTree"
+            >
+              {{ treeBusy ? '读取中' : '界面树' }}
+            </button>
+            <span class="tools-sep" aria-hidden="true" />
+            <template v-for="(group, gi) in UI_KEY_GROUPS" :key="group.title">
+              <span v-if="gi > 0" class="tools-sep" aria-hidden="true" />
               <button
-                v-for="(meta, channel) in INPUT_CHANNEL_LABELS"
-                :key="channel"
+                v-for="key in group.keys"
+                :key="key"
                 type="button"
                 class="btn btn-ghost btn-sm"
-                :class="{ 'is-active': inputChannel === channel }"
-                :title="meta.title"
-                @click="selectChannel(channel)"
+                :class="{ 'btn-key': key.startsWith('dpad_') }"
+                :disabled="!hasCurrent || keyBusy"
+                :title="UI_KEY_TITLES[key]"
+                :aria-label="UI_KEY_TITLES[key]"
+                @click="sendKey(key)"
               >
-                {{ meta.label }}
+                {{ UI_KEY_LABELS[key] }}
+              </button>
+            </template>
+            <div class="tools-right">
+              <button
+                type="button"
+                class="btn btn-danger btn-sm"
+                :disabled="!hasCurrent || rebootBusy"
+                @click="doReboot"
+              >
+                {{ rebootBusy ? '正在重启…' : '重启设备' }}
               </button>
             </div>
-            <input
-              v-model="inputText"
-              type="text"
-              placeholder="输入文本后按回车发送"
-              aria-label="输入文本"
-              :disabled="!hasCurrent"
-              @keydown.enter.prevent="sendInput"
-            />
-            <button
-              type="button"
-              class="btn btn-sm"
-              :disabled="!hasCurrent || inputBusy"
-              @click="sendInput"
-            >
-              {{ inputBusy ? '正在发送…' : '发送' }}
-            </button>
           </div>
+
+          <section class="screen-panel">
+            <DeviceScreen
+              :image-url="imageUrl"
+              :device-width="deviceWidth"
+              :device-height="deviceHeight"
+              :highlight="highlight"
+              :capturing="capturing"
+              @gesture="onGesture"
+            />
+          </section>
         </div>
-      </section>
-    </div>
+
+        <section class="tree-panel">
+          <div class="panel-head">
+            <span class="panel-title">界面树</span>
+            <span v-if="deviceWidth > 0" class="panel-note mono"
+              >{{ deviceWidth }} × {{ deviceHeight }}</span
+            >
+            <div class="panel-tools">
+              <label class="tools-toggle" title="操作后自动重截画面">
+                <input
+                  v-model="autoCapture"
+                  type="checkbox"
+                  @change="persistToggle(AUTO_CAPTURE_KEY, autoCapture)"
+                />
+                自动截图
+              </label>
+              <label class="tools-toggle" title="操作后自动重读界面结构">
+                <input
+                  v-model="autoTree"
+                  type="checkbox"
+                  @change="persistToggle(AUTO_TREE_KEY, autoTree)"
+                />
+                自动界面树
+              </label>
+            </div>
+          </div>
+          <div class="tree-panel-body">
+            <NodeTree
+              :nodes="nodes"
+              :selected-index="selectedIndex"
+              :loaded="treeLoaded"
+              @select="selectedIndex = $event"
+              @tap-node="tapNode"
+              @long-tap-node="longTapNode"
+            />
+            <NodeProps :node="selectedNode" @tap-selected="tapNode(selectedIndex)" />
+            <div class="input-bar">
+              <div class="channel-group" role="group" aria-label="注入通道">
+                <button
+                  v-for="(meta, channel) in INPUT_CHANNEL_LABELS"
+                  :key="channel"
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                  :class="{ 'is-active': inputChannel === channel }"
+                  :title="meta.title"
+                  @click="selectChannel(channel)"
+                >
+                  {{ meta.label }}
+                </button>
+              </div>
+              <input
+                v-model="inputText"
+                type="text"
+                placeholder="输入文本后按回车发送"
+                aria-label="输入文本"
+                :disabled="!hasCurrent"
+                @keydown.enter.prevent="sendInput"
+              />
+              <button
+                type="button"
+                class="btn btn-sm"
+                :disabled="!hasCurrent || inputBusy"
+                @click="sendInput"
+              >
+                {{ inputBusy ? '正在发送…' : '发送' }}
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </template>
+    <EmptyState v-else text="当前设备不在设备范围内，请在顶栏切换设备或联系管理员调整设备范围" />
   </div>
 </template>
 

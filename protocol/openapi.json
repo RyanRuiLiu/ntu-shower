@@ -2,8 +2,8 @@
  "openapi": "3.1.0",
  "info": {
   "title": "NTU Shower",
-  "description": "浴室中控系统的对外 API。\n\n## 认证\n\n账号与凭据统一由 Casdoor 管理。除公开端点（设备清单、/doors、/devices/enroll、/healthz、OIDC 登录、授权回调与注销端点）外，API 端点要求 `Authorization: Bearer <Casdoor access token>`。\n\n外部调用方在 Casdoor 通过 OAuth 2.0 客户端凭据或授权码流程取得 access token，请求令牌时以 RFC 8707 `resource=https://shower.example.test` 指定本 API 为受众；OAuth `scope` 仅表达标准客户端范围，不承载业务权限。\n\n管理台网页走 Casdoor OpenID Connect 登录（Authorization Code + PKCE S256），由服务端建立不透明会话 Cookie；退出登录通过 RP-Initiated Logout 回到 Casdoor，Casdoor 亦通过 OIDC Back-Channel Logout 通知撤销本地会话。\n\n## 授权\n\n身份由 Casdoor 认证；业务授权由唯一策略决策点 Open Policy Agent（OPA）判定。项目成员、角色与设备范围保存在项目 SQLite，由管理台「成员与权限」维护；会话与 Bearer token 共用同一策略执行路径。OPA 不可用时默认拒绝并返回 503。各端点所需的项目权限见扩展字段 `x-required-permission`。\n\n## 错误\n\n非 2xx 响应一律 RFC 9457 problem+json：`type`（可分支的错误类别 URI）、`title`（稳定简述）、`detail`（本次的具体中文说明）。\n\n## WebSocket\n\nOpenAPI 不描述 WebSocket 端点，本节即两条 WebSocket 通道的全部契约；两者均经 WSS 接入（与 HTTPS 同端口、同证书）。\n\n- 推送通道 `wss://<host>/api/v1/stream`：面向网页端与外部订阅方，公开，无需认证。查询参数 `device_id`（可选）：指定后仅推送该设备的事件。\n  连接为服务端单向推送：客户端不得发送任何帧，服务端将任何来帧视为断开信号；链路保活由传输层 ping/pong 承担。帧为 JSON 文本，形状统一为 `{\"type\": \"<事件类型>\", \"payload\": {...}}`：\n  - `door.update`——喷头现态变化；payload 为该设备的完整现态（与 `GET /doors` 单台结果同构）；\n  - `device.update`——设备在场或档案变化；payload 为精简档案（device_id、name、online、retired）加 `at` 时间戳。\n  推送为尽力而为：服务端队列满时丢弃事件，断线窗口内的状态不随事件补发。恢复职责在客户端——重连后先调用 `GET /doors` 取全量现态，此后以推送为准。\n- 设备通道 `wss://<host>/gateway/device`：设备端拨入专用，路径冻结；帧结构带帧级协议版本，JSON Schema 见仓库 `protocol/schema/*.json`。",
-  "version": "0.10.0"
+  "description": "浴室中控系统的对外 API。\n\n## 认证\n\n账号与凭据统一由 Casdoor 管理。公开访问限于 `GET /api/v1/devices`（精简清单）、`GET /api/v1/doors`、`GET /ota/manifest`、`GET /api/v1/ota/releases/{version}/download`、OIDC 登录/回调/注销与后端注销端点、`/healthz` 及 `/problems/{problem_code}`；`POST /api/v1/devices/enroll` 使用设备注册令牌。其余 API 端点要求 `Authorization: Bearer <Casdoor access token>` 或管理台服务端会话 Cookie；`GET /api/v1/auth/me` 仅要求已认证身份。\n\n外部调用方在 Casdoor 通过 OAuth 2.0 客户端凭据或授权码流程取得 access token，请求令牌时以 RFC 8707 `resource=https://shower.example.test` 指定本 API 为受众；OAuth `scope` 仅表达标准客户端范围，不承载业务权限。\n\n管理台网页走 Casdoor OpenID Connect 登录（Authorization Code + PKCE S256），由服务端建立不透明会话 Cookie；退出登录通过 RP-Initiated Logout 回到 Casdoor，Casdoor 亦通过 OIDC Back-Channel Logout 通知撤销本地会话。\n\n## 授权\n\n身份由 Casdoor 认证；业务授权由唯一策略决策点 Open Policy Agent（OPA）判定。项目成员、角色与设备范围保存在项目 SQLite，由管理台「成员与权限」维护；会话与 Bearer token 共用同一策略执行路径。OPA 不可用时默认拒绝并返回 503。各端点所需权限见扩展字段 `x-required-permission`，资源范围见 `x-resource-scope`（`global` / `fleet` / `device` / `device-filter`）。\n\n## 错误\n\n非 2xx 响应一律 RFC 9457 problem+json：`type`（可分支的错误类别 URI）、`title`（稳定简述）、`detail`（本次的具体中文说明）。\n\n## WebSocket\n\nOpenAPI 不描述 WebSocket 端点，本节即两条 WebSocket 通道的全部契约；两者均经 WSS 接入（与 HTTPS 同端口、同证书）。\n\n- 推送通道 `wss://<host>/api/v1/stream`：面向网页端与外部订阅方，公开，无需认证。查询参数 `device_id`（可选）：指定后仅推送该设备的事件。\n  连接为服务端单向推送：客户端不得发送任何帧，服务端将任何来帧视为断开信号；链路保活由传输层 ping/pong 承担。帧为 JSON 文本，形状统一为 `{\"type\": \"<事件类型>\", \"payload\": {...}}`：\n  - `door.update`——喷头现态变化；payload 为该设备的完整现态（与 `GET /doors` 单台结果同构）；\n  - `device.update`——设备在场或档案变化；payload 为精简档案（device_id、name、online、retired）加 `at` 时间戳。\n  推送为尽力而为：服务端队列满时丢弃事件，断线窗口内的状态不随事件补发。恢复职责在客户端——重连后先调用 `GET /doors` 取全量现态，此后以推送为准。\n- 设备通道 `wss://<host>/gateway/device`：设备端拨入专用，路径冻结；帧结构带帧级协议版本，JSON Schema 见仓库 `protocol/schema/*.json`。",
+  "version": "0.11.0"
  },
  "paths": {
   "/api/v1/doors": {
@@ -156,7 +156,8 @@
       }
      }
     },
-    "x-required-permission": "session:write"
+    "x-required-permission": "session:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/settle": {
@@ -255,7 +256,8 @@
       }
      }
     },
-    "x-required-permission": "session:write"
+    "x-required-permission": "session:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/enroll": {
@@ -409,7 +411,8 @@
       "ntu-shower-auth": []
      }
     ],
-    "x-required-permission": "device:write"
+    "x-required-permission": "device:write",
+    "x-resource-scope": "fleet"
    }
   },
   "/api/v1/devices/{device_id}/photo": {
@@ -498,7 +501,8 @@
       }
      }
     },
-    "x-required-permission": "device:photo"
+    "x-required-permission": "device:photo",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}": {
@@ -597,7 +601,8 @@
       }
      }
     },
-    "x-required-permission": "device:write"
+    "x-required-permission": "device:write",
+    "x-resource-scope": "device"
    },
    "get": {
     "tags": [
@@ -674,7 +679,8 @@
       }
      }
     },
-    "x-required-permission": "device:read"
+    "x-required-permission": "device:read",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/exec": {
@@ -773,7 +779,8 @@
       }
      }
     },
-    "x-required-permission": "device:write"
+    "x-required-permission": "device:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/capture": {
@@ -862,7 +869,8 @@
       }
      }
     },
-    "x-required-permission": "device:write"
+    "x-required-permission": "device:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/restart-app": {
@@ -951,7 +959,8 @@
       }
      }
     },
-    "x-required-permission": "device:write"
+    "x-required-permission": "device:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/clock-set": {
@@ -1050,7 +1059,8 @@
       }
      }
     },
-    "x-required-permission": "device:write"
+    "x-required-permission": "device:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/restart-bath": {
@@ -1139,7 +1149,8 @@
       }
      }
     },
-    "x-required-permission": "device:write"
+    "x-required-permission": "device:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/reboot": {
@@ -1228,7 +1239,8 @@
       }
      }
     },
-    "x-required-permission": "device:write"
+    "x-required-permission": "device:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/ui-dump": {
@@ -1317,7 +1329,8 @@
       }
      }
     },
-    "x-required-permission": "device:write"
+    "x-required-permission": "device:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/ui-touch": {
@@ -1416,7 +1429,8 @@
       }
      }
     },
-    "x-required-permission": "device:write"
+    "x-required-permission": "device:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/ui-key": {
@@ -1515,7 +1529,8 @@
       }
      }
     },
-    "x-required-permission": "device:write"
+    "x-required-permission": "device:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/ui-input": {
@@ -1614,7 +1629,8 @@
       }
      }
     },
-    "x-required-permission": "device:write"
+    "x-required-permission": "device:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/link-events": {
@@ -1708,7 +1724,8 @@
       }
      }
     },
-    "x-required-permission": "device:read"
+    "x-required-permission": "device:read",
+    "x-resource-scope": "device-filter"
    }
   },
   "/api/v1/devices/{device_id}/logs": {
@@ -1796,7 +1813,8 @@
       }
      }
     },
-    "x-required-permission": "device:read"
+    "x-required-permission": "device:read",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/logs/history": {
@@ -1900,7 +1918,8 @@
       }
      }
     },
-    "x-required-permission": "device:read"
+    "x-required-permission": "device:read",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/logs/live": {
@@ -2020,7 +2039,8 @@
       }
      }
     },
-    "x-required-permission": "device:read"
+    "x-required-permission": "device:read",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/freelist": {
@@ -2109,7 +2129,8 @@
       }
      }
     },
-    "x-required-permission": "freelist:read"
+    "x-required-permission": "freelist:read",
+    "x-resource-scope": "device"
    },
    "put": {
     "tags": [
@@ -2206,7 +2227,8 @@
       }
      }
     },
-    "x-required-permission": "freelist:write"
+    "x-required-permission": "freelist:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/hold": {
@@ -2315,7 +2337,8 @@
       }
      }
     },
-    "x-required-permission": "device:write"
+    "x-required-permission": "device:write",
+    "x-resource-scope": "device"
    },
    "get": {
     "tags": [
@@ -2422,7 +2445,8 @@
       }
      }
     },
-    "x-required-permission": "device:read"
+    "x-required-permission": "device:read",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/resume": {
@@ -2531,7 +2555,8 @@
       }
      }
     },
-    "x-required-permission": "device:write"
+    "x-required-permission": "device:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/config/spec": {
@@ -2589,7 +2614,8 @@
       "ntu-shower-auth": []
      }
     ],
-    "x-required-permission": "config:read"
+    "x-required-permission": "config:read",
+    "x-resource-scope": "global"
    }
   },
   "/api/v1/config": {
@@ -2647,7 +2673,8 @@
       "ntu-shower-auth": []
      }
     ],
-    "x-required-permission": "config:read"
+    "x-required-permission": "config:read",
+    "x-resource-scope": "fleet"
    },
    "put": {
     "tags": [
@@ -2713,7 +2740,8 @@
       "ntu-shower-auth": []
      }
     ],
-    "x-required-permission": "config:write"
+    "x-required-permission": "config:write",
+    "x-resource-scope": "fleet"
    }
   },
   "/api/v1/devices/{device_id}/config": {
@@ -2782,7 +2810,8 @@
       }
      }
     },
-    "x-required-permission": "config:read"
+    "x-required-permission": "config:read",
+    "x-resource-scope": "device"
    },
    "put": {
     "tags": [
@@ -2879,7 +2908,8 @@
       }
      }
     },
-    "x-required-permission": "config:write"
+    "x-required-permission": "config:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/ota/releases/{version}/download": {
@@ -3020,7 +3050,8 @@
       }
      }
     },
-    "x-required-permission": "ota:write"
+    "x-required-permission": "ota:write",
+    "x-resource-scope": "global"
    }
   },
   "/api/v1/ota/releases/{version}": {
@@ -3090,7 +3121,8 @@
       }
      }
     },
-    "x-required-permission": "ota:write"
+    "x-required-permission": "ota:write",
+    "x-resource-scope": "global"
    }
   },
   "/api/v1/ota/releases": {
@@ -3151,7 +3183,8 @@
       "ntu-shower-auth": []
      }
     ],
-    "x-required-permission": "ota:read"
+    "x-required-permission": "ota:read",
+    "x-resource-scope": "global"
    },
    "post": {
     "tags": [
@@ -3227,7 +3260,8 @@
       "ntu-shower-auth": []
      }
     ],
-    "x-required-permission": "ota:write"
+    "x-required-permission": "ota:write",
+    "x-resource-scope": "global"
    }
   },
   "/api/v1/ota/installs": {
@@ -3321,7 +3355,8 @@
       }
      }
     },
-    "x-required-permission": "ota:read"
+    "x-required-permission": "ota:read",
+    "x-resource-scope": "device-filter"
    }
   },
   "/ota/manifest": {
@@ -3462,7 +3497,8 @@
       }
      }
     },
-    "x-required-permission": "bridge:write"
+    "x-required-permission": "bridge:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/bridge/close": {
@@ -3551,7 +3587,8 @@
       }
      }
     },
-    "x-required-permission": "bridge:write"
+    "x-required-permission": "bridge:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/bridge": {
@@ -3640,7 +3677,8 @@
       }
      }
     },
-    "x-required-permission": "bridge:write"
+    "x-required-permission": "bridge:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/audit/calls": {
@@ -3734,7 +3772,8 @@
       }
      }
     },
-    "x-required-permission": "audit:read"
+    "x-required-permission": "audit:read",
+    "x-resource-scope": "fleet"
    }
   },
   "/api/v1/audit/commands": {
@@ -3828,7 +3867,8 @@
       }
      }
     },
-    "x-required-permission": "audit:read"
+    "x-required-permission": "audit:read",
+    "x-resource-scope": "device-filter"
    }
   },
   "/api/v1/audit/job-runs": {
@@ -3922,7 +3962,8 @@
       }
      }
     },
-    "x-required-permission": "audit:read"
+    "x-required-permission": "audit:read",
+    "x-resource-scope": "device-filter"
    }
   },
   "/api/v1/jobs/status": {
@@ -3970,7 +4011,8 @@
       "ntu-shower-auth": []
      }
     ],
-    "x-required-permission": "job:read"
+    "x-required-permission": "job:read",
+    "x-resource-scope": "global"
    }
   },
   "/api/v1/devices/{device_id}/water/open": {
@@ -4069,7 +4111,8 @@
       }
      }
     },
-    "x-required-permission": "water:write"
+    "x-required-permission": "water:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/water/close": {
@@ -4168,7 +4211,8 @@
       }
      }
     },
-    "x-required-permission": "water:write"
+    "x-required-permission": "water:write",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/devices/{device_id}/water": {
@@ -4257,7 +4301,8 @@
       }
      }
     },
-    "x-required-permission": "water:read"
+    "x-required-permission": "water:read",
+    "x-resource-scope": "device"
    }
   },
   "/api/v1/auth/login": {
@@ -4522,7 +4567,8 @@
       "ntu-shower-auth": []
      }
     ],
-    "x-required-permission": "access:read"
+    "x-required-permission": "access:read",
+    "x-resource-scope": "global"
    }
   },
   "/api/v1/auth/users": {
@@ -4609,7 +4655,8 @@
       }
      }
     },
-    "x-required-permission": "access:read"
+    "x-required-permission": "access:read",
+    "x-resource-scope": "global"
    }
   },
   "/api/v1/auth/roles": {
@@ -4660,7 +4707,8 @@
       "ntu-shower-auth": []
      }
     ],
-    "x-required-permission": "access:read"
+    "x-required-permission": "access:read",
+    "x-resource-scope": "global"
    },
    "post": {
     "tags": [
@@ -4735,7 +4783,8 @@
       "ntu-shower-auth": []
      }
     ],
-    "x-required-permission": "access:write"
+    "x-required-permission": "access:write",
+    "x-resource-scope": "global"
    }
   },
   "/api/v1/auth/roles/{role_id}": {
@@ -4833,7 +4882,8 @@
       }
      }
     },
-    "x-required-permission": "access:write"
+    "x-required-permission": "access:write",
+    "x-resource-scope": "global"
    },
    "delete": {
     "tags": [
@@ -4912,7 +4962,8 @@
       }
      }
     },
-    "x-required-permission": "access:write"
+    "x-required-permission": "access:write",
+    "x-resource-scope": "global"
    }
   },
   "/api/v1/auth/members": {
@@ -4963,7 +5014,8 @@
       "ntu-shower-auth": []
      }
     ],
-    "x-required-permission": "access:read"
+    "x-required-permission": "access:read",
+    "x-resource-scope": "global"
    },
    "post": {
     "tags": [
@@ -5038,7 +5090,8 @@
       "ntu-shower-auth": []
      }
     ],
-    "x-required-permission": "access:write"
+    "x-required-permission": "access:write",
+    "x-resource-scope": "global"
    }
   },
   "/api/v1/auth/members/{member_id}": {
@@ -5126,7 +5179,8 @@
       }
      }
     },
-    "x-required-permission": "access:write"
+    "x-required-permission": "access:write",
+    "x-resource-scope": "global"
    },
    "delete": {
     "tags": [
@@ -5195,7 +5249,8 @@
       }
      }
     },
-    "x-required-permission": "access:write"
+    "x-required-permission": "access:write",
+    "x-resource-scope": "global"
    }
   },
   "/healthz": {
@@ -6539,8 +6594,7 @@
     "properties": {
      "all_devices": {
       "type": "boolean",
-      "title": "All Devices",
-      "default": false
+      "title": "All Devices"
      },
      "device_ids": {
       "items": {
@@ -6551,6 +6605,10 @@
      }
     },
     "type": "object",
+    "required": [
+     "all_devices",
+     "device_ids"
+    ],
     "title": "DeviceScopeView",
     "description": "成员设备范围：全部设备或显式设备集合。"
    },
@@ -7294,11 +7352,7 @@
       "title": "Permissions"
      },
      "device_scope": {
-      "items": {
-       "type": "string"
-      },
-      "type": "array",
-      "title": "Device Scope"
+      "$ref": "#/components/schemas/DeviceScopeView"
      },
      "client_id": {
       "anyOf": [
@@ -7370,7 +7424,8 @@
     "required": [
      "subject_type",
      "subject_id",
-     "username"
+     "username",
+     "device_scope"
     ],
     "title": "MemberCreateInput",
     "description": "新增项目成员。"
@@ -7389,6 +7444,9 @@
      }
     },
     "type": "object",
+    "required": [
+     "device_scope"
+    ],
     "title": "MemberUpdateInput",
     "description": "更新成员角色与设备范围。"
    },
@@ -7544,10 +7602,6 @@
      "label": {
       "type": "string",
       "title": "Label"
-     },
-     "device_bound": {
-      "type": "boolean",
-      "title": "Device Bound"
      }
     },
     "type": "object",
@@ -7555,8 +7609,7 @@
      "key",
      "resource_type",
      "action",
-     "label",
-     "device_bound"
+     "label"
     ],
     "title": "PermissionView",
     "description": "项目权限目录条目。"
@@ -7850,6 +7903,10 @@
       "type": "string",
       "title": "Description"
      },
+     "is_system": {
+      "type": "boolean",
+      "title": "Is System"
+     },
      "permissions": {
       "items": {
        "type": "string"
@@ -7863,10 +7920,11 @@
      "id",
      "name",
      "description",
+     "is_system",
      "permissions"
     ],
     "title": "RoleView",
-    "description": "项目角色及其权限键。"
+    "description": "项目角色及其权限键；系统角色由权限目录动态展开。"
    },
    "ScheduledAction": {
     "properties": {

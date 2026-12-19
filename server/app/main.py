@@ -171,6 +171,7 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
         # 服务先于应用启动）。在此执行一次探活：数据库无法打开或不可写时立即失败，不延后至首个请求。
         _app.state.database = Database(settings.effective_database_url)
         await run_in_threadpool(_probe_database, _app.state.database)
+        await run_with_session(auth_access.ensure_system_roles)
         await run_with_session(auth_access.ensure_bootstrap_admin, settings.bootstrap_admin_subject)
         # 间隔任务统一装配：各模块只提供「一轮做什么」，生命周期集中在这一个对象上。
         background.interval("power", power_service.TICK_INTERVAL_S, power_service.tick_once)
@@ -210,9 +211,13 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
         description=(
             "浴室中控系统的对外 API。\n\n"
             "## 认证\n\n"
-            "账号与凭据统一由 Casdoor 管理。除公开端点（设备清单、/doors、"
-            "/devices/enroll、/healthz、OIDC 登录、授权回调与注销端点）外，API 端点要求 "
-            "`Authorization: Bearer <Casdoor access token>`。\n\n"
+            "账号与凭据统一由 Casdoor 管理。公开访问限于 `GET /api/v1/devices`（精简清单）、"
+            "`GET /api/v1/doors`、`GET /ota/manifest`、"
+            "`GET /api/v1/ota/releases/{version}/download`、OIDC 登录/回调/注销与"
+            "后端注销端点、`/healthz` 及 `/problems/{problem_code}`；"
+            "`POST /api/v1/devices/enroll` 使用设备注册令牌。其余 API 端点要求 "
+            "`Authorization: Bearer <Casdoor access token>` 或管理台服务端会话 Cookie；"
+            "`GET /api/v1/auth/me` 仅要求已认证身份。\n\n"
             "外部调用方在 Casdoor 通过 OAuth 2.0 客户端凭据或授权码流程取得 access token，"
             f"请求令牌时以 RFC 8707 `resource={settings.oidc_resource}` 指定本 API 为受众；"
             "OAuth `scope` 仅表达标准客户端范围，不承载业务权限。\n\n"
@@ -223,7 +228,8 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
             "身份由 Casdoor 认证；业务授权由唯一策略决策点 Open Policy Agent（OPA）判定。"
             "项目成员、角色与设备范围保存在项目 SQLite，由管理台「成员与权限」维护；"
             "会话与 Bearer token 共用同一策略执行路径。OPA 不可用时默认拒绝并返回 503。"
-            "各端点所需的项目权限见扩展字段 `x-required-permission`。\n\n"
+            "各端点所需权限见扩展字段 `x-required-permission`，资源范围见 "
+            "`x-resource-scope`（`global` / `fleet` / `device` / `device-filter`）。\n\n"
             "## 错误\n\n"
             "非 2xx 响应一律 RFC 9457 problem+json：`type`（可分支的错误类别 URI）、"
             "`title`（稳定简述）、`detail`（本次的具体中文说明）。\n\n"

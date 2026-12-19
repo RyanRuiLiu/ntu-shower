@@ -40,12 +40,13 @@ from app.db.deps import get_db
 from app.db.session import run_with_session
 from app.modules.auth import access, crud, oidc
 from app.modules.auth.dependencies import caller as caller_guard
-from app.modules.auth.dependencies import require_permission
+from app.modules.auth.dependencies import require_global
 from app.modules.auth.directory import DirectoryUnavailableError, get_casdoor_directory
 from app.modules.auth.models import SubjectType
 from app.modules.auth.permissions import PERMISSION_DEFINITIONS, Permission
 from app.modules.auth.schemas import (
     BackchannelLogoutResult,
+    DeviceScopeView,
     DirectoryUserView,
     MemberCreateInput,
     MemberUpdateInput,
@@ -228,7 +229,7 @@ def me(current: Caller = Security(caller_guard)) -> MeView:
         name=current["name"],
         roles=current["roles"],
         permissions=current["permissions"],
-        device_scope=current["device_scope"],
+        device_scope=DeviceScopeView(**current["device_scope"]),
         client_id=current["client_id"],
     )
 
@@ -238,6 +239,7 @@ def _role_view(role: access.RoleFacts) -> RoleView:
         id=role.id,
         name=role.name,
         description=role.description,
+        is_system=role.is_system,
         permissions=list(role.permissions),
     )
 
@@ -279,7 +281,7 @@ def _access_problem(exc: Exception) -> ApiProblemError:
 @router.get(
     "/permissions",
     response_model=list[PermissionView],
-    dependencies=[Security(require_permission(Permission.ACCESS_READ))],
+    dependencies=[Security(require_global(Permission.ACCESS_READ))],
     summary="项目权限目录",
     responses=problem_responses(401, 403),
 )
@@ -291,7 +293,6 @@ def list_permissions() -> list[PermissionView]:
             resource_type=definition.resource_type,
             action=definition.action,
             label=definition.label,
-            device_bound=definition.device_bound,
         )
         for definition in PERMISSION_DEFINITIONS.values()
     ]
@@ -300,7 +301,7 @@ def list_permissions() -> list[PermissionView]:
 @router.get(
     "/users",
     response_model=list[DirectoryUserView],
-    dependencies=[Security(require_permission(Permission.ACCESS_READ))],
+    dependencies=[Security(require_global(Permission.ACCESS_READ))],
     summary="搜索 Casdoor 用户目录",
     responses=problem_responses(401, 403, 422, 503),
 )
@@ -318,7 +319,7 @@ def search_directory_users(
 @router.get(
     "/roles",
     response_model=list[RoleView],
-    dependencies=[Security(require_permission(Permission.ACCESS_READ))],
+    dependencies=[Security(require_global(Permission.ACCESS_READ))],
     summary="项目角色清单",
     responses=problem_responses(401, 403),
 )
@@ -351,7 +352,7 @@ def _audit_access(current: Caller, event: str, message: str, **fields: object) -
 )
 def create_role(
     payload: RoleInput,
-    current: Caller = Security(require_permission(Permission.ACCESS_WRITE)),
+    current: Caller = Security(require_global(Permission.ACCESS_WRITE)),
     session: Session = Depends(get_db),
 ) -> RoleView:
     try:
@@ -383,7 +384,7 @@ def create_role(
 def update_role(
     role_id: int,
     payload: RoleInput,
-    current: Caller = Security(require_permission(Permission.ACCESS_WRITE)),
+    current: Caller = Security(require_global(Permission.ACCESS_WRITE)),
     session: Session = Depends(get_db),
 ) -> RoleView:
     try:
@@ -415,7 +416,7 @@ def update_role(
 )
 def delete_role(
     role_id: int,
-    current: Caller = Security(require_permission(Permission.ACCESS_WRITE)),
+    current: Caller = Security(require_global(Permission.ACCESS_WRITE)),
     session: Session = Depends(get_db),
 ) -> Response:
     try:
@@ -429,7 +430,7 @@ def delete_role(
 @router.get(
     "/members",
     response_model=list[MemberView],
-    dependencies=[Security(require_permission(Permission.ACCESS_READ))],
+    dependencies=[Security(require_global(Permission.ACCESS_READ))],
     summary="项目成员清单",
     responses=problem_responses(401, 403),
 )
@@ -445,7 +446,7 @@ def list_members(session: Session = Depends(get_db)) -> list[MemberView]:
 )
 def create_member(
     payload: MemberCreateInput,
-    current: Caller = Security(require_permission(Permission.ACCESS_WRITE)),
+    current: Caller = Security(require_global(Permission.ACCESS_WRITE)),
     session: Session = Depends(get_db),
 ) -> MemberView:
     try:
@@ -484,7 +485,7 @@ def create_member(
 def update_member(
     member_id: int,
     payload: MemberUpdateInput,
-    current: Caller = Security(require_permission(Permission.ACCESS_WRITE)),
+    current: Caller = Security(require_global(Permission.ACCESS_WRITE)),
     session: Session = Depends(get_db),
 ) -> MemberView:
     try:
@@ -519,7 +520,7 @@ def update_member(
 )
 def delete_member(
     member_id: int,
-    current: Caller = Security(require_permission(Permission.ACCESS_WRITE)),
+    current: Caller = Security(require_global(Permission.ACCESS_WRITE)),
     session: Session = Depends(get_db),
 ) -> Response:
     try:

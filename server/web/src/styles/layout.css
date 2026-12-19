@@ -139,6 +139,21 @@
   gap: var(--sp-4);
 }
 
+/* 名单页/工作台的双栏工作区：上方全宽名单，下方左表单/详情、右操作或角色面板。
+   沿用旧版用户页的列宽约束与 1200px 折叠断点，页面不再自行定义同类网格。 */
+.workspace-split {
+  display: grid;
+  grid-template-columns: minmax(300px, 420px) minmax(0, 1fr);
+  gap: var(--sp-4);
+  align-items: start;
+}
+
+@media (max-width: 1200px) {
+  .workspace-split {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* 整页状态块（加载/错误）：普通页装载时占满顶栏之下的剩余高度，块内内容
    垂直居中——与工具型页（flush 定高）形态一致，加载不再孤零零顶在内容区顶部。
    窄屏顶栏行数不定，退为固定高度的居中块 */

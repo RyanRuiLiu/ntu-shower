@@ -5,7 +5,9 @@
 所有授权判定统一发送给 OPA，默认拒绝。
 
 - `caller`：要求已认证并加载项目主体事实，不单独做权限判定。
-- `require_permission`：端点级 PEP 守卫，构造资源与动作并调用 OPA。
+- `require_global`：全局资源端点 PEP 守卫。
+- `require_fleet`：全队设备资源端点 PEP 守卫。
+- `require_device`：单台设备资源端点 PEP 守卫，从路径参数读取 `device_id`。
 - `device_query_filter`：带 `device_id` 过滤参数的端点 PEP 守卫。
 - `optional_caller`：带凭据时解析，无凭据时匿名。
 - `require_trusted_online_device`：设备面写路径要求设备存在、已信任且在线。
@@ -100,7 +102,6 @@ def _build_caller(
     client_id: str | None,
 ) -> Caller:
     facts = access.load_subject_facts(session, subject_type, subject)
-    device_scope = ["*"] if facts.all_devices else list(facts.device_ids)
     return {
         "subject": facts.subject_id,
         "subject_type": facts.subject_type.value,
@@ -108,7 +109,10 @@ def _build_caller(
         "name": name or username,
         "roles": list(facts.roles),
         "permissions": [permission.value for permission in facts.permissions],
-        "device_scope": device_scope,
+        "device_scope": {
+            "all_devices": facts.all_devices,
+            "device_ids": list(facts.device_ids),
+        },
         "client_id": client_id,
     }
 
@@ -189,8 +193,8 @@ def _subject_input(caller_info: Caller) -> dict[str, Any]:
         "roles": list(caller_info["roles"]),
         "permissions": permissions,
         "device_scope": {
-            "all": "*" in scope,
-            "device_ids": [device_id for device_id in scope if device_id != "*"],
+            "all_devices": scope["all_devices"],
+            "device_ids": list(scope["device_ids"]),
         },
     }
 
@@ -216,6 +220,10 @@ def _authorize(
     return caller_info
 
 
+def _device_resource(resource_type: str, device_id: str) -> dict[str, Any]:
+    return {"type": resource_type, "scope": "device", "device_id": device_id}
+
+
 def authorize_device(
     caller_info: Caller,
     permission: Permission,
@@ -225,45 +233,59 @@ def authorize_device(
     definition = get_definition(permission)
     return _authorize(
         caller_info,
-        resource={
-            "type": definition.resource_type,
-            "id": device_id,
-            "device_id": device_id,
-        },
+        resource=_device_resource(definition.resource_type, device_id),
         action=definition.action,
         permission=permission,
     )
 
 
-def require_permission(
-    permission: Permission,
-    *,
-    device_bound: bool | None = None,
-) -> Callable[..., Caller]:
-    """构造端点级 PEP 守卫：按权限定义的资源与动作调用 OPA。"""
+def _guard(permission: Permission, scope: str) -> Callable[..., Caller]:
     definition = get_definition(permission)
-    bound = definition.device_bound if device_bound is None else device_bound
+
+    def guard(caller_info: Caller = Depends(caller)) -> Caller:
+        return _authorize(
+            caller_info,
+            resource={"type": definition.resource_type, "scope": scope},
+            action=definition.action,
+            permission=permission,
+        )
+
+    guard._required_permission = permission  # type: ignore[attr-defined]
+    guard._required_scope = scope  # type: ignore[attr-defined]
+    return guard
+
+
+def require_global(permission: Permission) -> Callable[..., Caller]:
+    """构造全局资源 PEP 守卫。"""
+    return _guard(permission, "global")
+
+
+def require_fleet(permission: Permission) -> Callable[..., Caller]:
+    """构造全队设备资源 PEP 守卫。"""
+    return _guard(permission, "fleet")
+
+
+def require_device(permission: Permission) -> Callable[..., Caller]:
+    """构造单台设备资源 PEP 守卫，从路径参数读取 `device_id`。"""
+    definition = get_definition(permission)
 
     def guard(
         request: Request,
         caller_info: Caller = Depends(caller),
     ) -> Caller:
         path_device_id = request.path_params.get("device_id")
-        resource: dict[str, Any] = {"type": definition.resource_type}
-        if bound:
-            if isinstance(path_device_id, str) and path_device_id:
-                resource["id"] = path_device_id
-                resource["device_id"] = path_device_id
-            else:
-                resource["all_devices"] = True
+        if not isinstance(path_device_id, str) or not path_device_id:
+            msg = "require_device 只能用于包含 device_id 路径参数的路由"
+            raise RuntimeError(msg)
         return _authorize(
             caller_info,
-            resource=resource,
+            resource=_device_resource(definition.resource_type, path_device_id),
             action=definition.action,
             permission=permission,
         )
 
     guard._required_permission = permission  # type: ignore[attr-defined]
+    guard._required_scope = "device"  # type: ignore[attr-defined]
     return guard
 
 
@@ -276,12 +298,11 @@ def device_query_filter(permission: Permission) -> Callable[..., str | None]:
         caller_info: Caller = Depends(caller),
     ) -> str | None:
         normalized = device_id or None
-        resource: dict[str, Any] = {"type": definition.resource_type}
-        if normalized is None:
-            resource["all_devices"] = True
-        else:
-            resource["id"] = normalized
-            resource["device_id"] = normalized
+        resource: dict[str, Any] = (
+            {"type": definition.resource_type, "scope": "fleet"}
+            if normalized is None
+            else _device_resource(definition.resource_type, normalized)
+        )
         _authorize(
             caller_info,
             resource=resource,
@@ -291,6 +312,7 @@ def device_query_filter(permission: Permission) -> Callable[..., str | None]:
         return normalized
 
     guard._required_permission = permission  # type: ignore[attr-defined]
+    guard._required_scope = "device-filter"  # type: ignore[attr-defined]
     return guard
 
 
@@ -316,27 +338,35 @@ def _iter_api_routes(routes: Sequence[BaseRoute], prefix: str = "") -> Iterator[
 
 
 def install_route_permission_metadata(app: FastAPI) -> None:
-    """把 PEP 守卫声明的项目权限写入 OpenAPI 的 `x-required-permission`。
+    """把 PEP 守卫声明的权限与资源范围写入 OpenAPI 扩展字段。
 
-    同时写入路由对象与 OpenAPI 文档生成结果：FastAPI 的懒加载路由在生成
-    契约时从有效路由上下文读取扩展字段，直接写路由对象即可；包装 openapi
-    保证嵌套路由器场景下同一映射稳定可见。
+    `x-required-permission` 表示操作所需权限；`x-resource-scope` 表示资源范围：
+    `global`、`fleet`、`device` 或 `device-filter`（按查询参数选择 fleet/device）。
     """
-    mapping: dict[tuple[str, str], str | list[str]] = {}
+    permission_mapping: dict[tuple[str, str], str | list[str]] = {}
+    scope_mapping: dict[tuple[str, str], str | list[str]] = {}
     for path, route in _iter_api_routes(app.routes):
         required: list[str] = []
+        scopes: list[str] = []
         for dependency in _iter_dependencies(route.dependant):
             permission = getattr(dependency.call, "_required_permission", None)
             if isinstance(permission, Permission) and permission.value not in required:
                 required.append(permission.value)
+            scope = getattr(dependency.call, "_required_scope", None)
+            if isinstance(scope, str) and scope not in scopes:
+                scopes.append(scope)
         if not required:
             continue
-        value: str | list[str] = required[0] if len(required) == 1 else required
+        permission_value: str | list[str] = required[0] if len(required) == 1 else required
+        scope_value: str | list[str] = scopes[0] if len(scopes) == 1 else scopes
         extra = dict(route.openapi_extra or {})
-        extra["x-required-permission"] = value
+        extra["x-required-permission"] = permission_value
+        extra["x-resource-scope"] = scope_value
         route.openapi_extra = extra
         for method in route.methods or ():
-            mapping[(path, method.lower())] = value
+            key = (path, method.lower())
+            permission_mapping[key] = permission_value
+            scope_mapping[key] = scope_value
 
     original_openapi = app.openapi
 
@@ -344,10 +374,11 @@ def install_route_permission_metadata(app: FastAPI) -> None:
         schema = original_openapi()
         paths = schema.get("paths")
         if isinstance(paths, dict):
-            for (path, method), value in mapping.items():
+            for (path, method), value in permission_mapping.items():
                 operation = paths.get(path, {}).get(method)
                 if isinstance(operation, dict):
                     operation["x-required-permission"] = value
+                    operation["x-resource-scope"] = scope_mapping[(path, method)]
         return schema
 
     app.openapi = openapi_with_permissions  # type: ignore[method-assign]
@@ -377,6 +408,8 @@ __all__: list[str] = [
     "install_route_permission_metadata",
     "oauth2_scheme",
     "optional_caller",
-    "require_permission",
+    "require_device",
+    "require_fleet",
+    "require_global",
     "require_trusted_online_device",
 ]

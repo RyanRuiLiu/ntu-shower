@@ -55,6 +55,9 @@ useEventListener(
 
 const now = useServerNow()
 const clock = computed(() => fmtTime(now.value))
+const canReadDevice = computed(
+  () => session.canAccess(['device:read']) && session.inDeviceScope(devices.deviceId),
+)
 
 // ── 设备信息浮层 ──
 // 「设备信息」是按钮而不是常驻显示：里面是排障时才看的字段。点按钮开合，
@@ -74,6 +77,7 @@ function measureInfoPos() {
 }
 
 async function toggleInfo() {
+  if (!canReadDevice.value) return
   infoOpen.value = !infoOpen.value
   if (!infoOpen.value) {
     infoPos.value = null
@@ -102,6 +106,10 @@ watch(
     if (!active) infoOpen.value = false
   },
 )
+
+watch(canReadDevice, (allowed) => {
+  if (!allowed) infoOpen.value = false
+})
 </script>
 
 <template>
@@ -158,7 +166,7 @@ watch(
         {{ stream.connected ? COPY.connected : COPY.disconnected }}
       </span>
       <span class="bar-mono">{{ clock }}</span>
-      <div v-if="session.canAccess(['device:read'])" ref="infoAnchor" class="info-anchor">
+      <div v-if="canReadDevice" ref="infoAnchor" class="info-anchor">
         <button
           type="button"
           class="btn btn-ghost btn-sm"

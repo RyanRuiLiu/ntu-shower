@@ -10,6 +10,8 @@ import uuid
 
 from tests.fake_idp import FAKE_IDP, subject_for
 
+from app.contracts import DeviceScopeFacts
+
 
 def _expand_permissions(permissions: list[str]) -> list[str]:
     from app.modules.auth.permissions import ALL_PERMISSIONS
@@ -71,7 +73,7 @@ def _ensure_devices(device_ids: list[str]) -> None:
 def seed_member_roles(
     username: str,
     roles: list[tuple[str, list[str]]],
-    device_scope: list[str] | None = None,
+    device_scope: DeviceScopeFacts | None = None,
     *,
     subject_type: str = "user",
     subject_id: str | None = None,
@@ -85,10 +87,8 @@ def seed_member_roles(
 
     kind_value, identifier = _identifier(username, subject_type, subject_id)
     kind = SubjectType(kind_value)
-    scopes = ["*"] if device_scope is None else device_scope
-    all_devices = "*" in scopes
-    device_ids = [item for item in scopes if item != "*"]
-    _ensure_devices(device_ids)
+    scope: DeviceScopeFacts = device_scope if device_scope is not None else {"all_devices": True, "device_ids": []}
+    _ensure_devices(list(scope["device_ids"]))
     database = Database(settings.effective_database_url)
     try:
         with database.new_session() as session:
@@ -116,8 +116,8 @@ def seed_member_roles(
                 username=username,
                 name=display_name or username,
                 role_ids=role_ids,
-                all_devices=all_devices,
-                device_ids=device_ids,
+                all_devices=scope["all_devices"],
+                device_ids=list(scope["device_ids"]),
             )
     finally:
         database.dispose()
@@ -126,7 +126,7 @@ def seed_member_roles(
 def seed_member(
     username: str,
     permissions: list[str],
-    device_scope: list[str] | None = None,
+    device_scope: DeviceScopeFacts | None = None,
     *,
     subject_type: str = "user",
     subject_id: str | None = None,
@@ -180,7 +180,7 @@ def seed_admin(
 def issue_access_token(
     username: str,
     permissions: list[str],
-    device_scope: list[str] | None = None,
+    device_scope: DeviceScopeFacts | None = None,
     client_id: str = "",
     *,
     subject_type: str = "user",
@@ -191,7 +191,7 @@ def issue_access_token(
     seed_member(
         username,
         permissions,
-        device_scope if device_scope is not None else ["*"],
+        device_scope,
         subject_type=subject_type,
         subject_id=subject_id,
         display_name=display_name,
@@ -214,7 +214,7 @@ def issue_access_token(
 def issue_headers(
     username: str,
     permissions: list[str],
-    device_scope: list[str] | None = None,
+    device_scope: DeviceScopeFacts | None = None,
     client_id: str = "",
     *,
     subject_type: str = "user",

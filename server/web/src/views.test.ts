@@ -114,14 +114,31 @@ function setup() {
   return { pinia, devices, session }
 }
 
+function actionsFor(permissions: string[]): string[] {
+  const actions: string[] = []
+  if (permissions.includes('session:write')) actions.push('assign', 'settle')
+  if (permissions.includes('device:photo')) actions.push('photo')
+  return actions
+}
+
 async function render(
   component: Parameters<typeof mount>[0],
   active = true,
   permissions?: string[],
+  scope: { all_devices: boolean; device_ids: string[] } = {
+    all_devices: true,
+    device_ids: [],
+  },
 ) {
-  const { pinia, session } = setup()
+  const { pinia, devices, session } = setup()
   session.active = active
   session.permissions = permissions ?? (active ? ALL_PERMISSIONS : [])
+  session.deviceScope = scope
+  devices.devices = DEVICES.map((device) => ({
+    ...device,
+    actions:
+      active && session.inDeviceScope(device.device_id) ? actionsFor(session.permissions) : [],
+  }))
   wrapper = mount(component, { global: { plugins: [pinia] } })
   await flushPromises()
   return wrapper
@@ -217,12 +234,33 @@ describe('视图冒烟测试', () => {
     expect(view.text()).not.toContain('分配 / 结算')
   })
 
+  it('设备范围外不显示当前设备操作与会话面板', async () => {
+    const view = await render(OverviewView, true, ['session:write', 'water:read', 'water:write'], {
+      all_devices: false,
+      device_ids: ['dev-b2'],
+    })
+    expect(view.text()).not.toContain('分配 / 结算')
+    expect(view.text()).not.toContain('拍照')
+    expect(view.text()).not.toContain('水控板')
+  })
+
   it('设备页显示四个面板', async () => {
     const view = await render(DevicesView)
     expect(view.text()).toContain('设备档案')
     expect(view.text()).toContain('远程命令')
     expect(view.text()).toContain('调试通道')
     expect(view.text()).toContain('设备日志')
+  })
+
+  it('设备页当前设备不在范围时提示切换设备且不请求范围外档案', async () => {
+    mocks.deviceRuntime.mockClear()
+    const view = await render(DevicesView, true, ALL_PERMISSIONS, {
+      all_devices: false,
+      device_ids: ['dev-b2'],
+    })
+    expect(view.text()).toContain('当前设备不在设备范围内')
+    expect(view.text()).not.toContain('远程命令')
+    expect(mocks.deviceRuntime).not.toHaveBeenCalledWith('dev-a1')
   })
 
   it('界面检视页不自动请求画面或树', async () => {

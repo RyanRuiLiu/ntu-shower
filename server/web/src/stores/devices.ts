@@ -55,22 +55,29 @@ export const useDevicesStore = defineStore('devices', {
      * 运维档案整表装载（admin）。未登录或已过期（401/403）清空并返回 false：
      * 管理数据的缺失不打断公开视图，登录由顶栏主动发起。
      *
-     * 设备页是唯一需要全量的视图；清单尚未到达时先补一次，调用方不再关心顺序。
+     * `deviceIds` 指定本次装载的设备；缺省时装载公开清单中的全部设备。
+     * 清单尚未到达时先补一次，调用方不再关心顺序。
      */
-    async refreshRuntime(): Promise<boolean> {
+    async refreshRuntime(deviceIds?: string[]): Promise<boolean> {
       this.runtimeStatus = 'loading'
       this.runtimeError = ''
       this.runtimeFailures = []
       try {
         if (this.devices.length === 0) await this.refresh()
-        const results = await Promise.allSettled(
-          this.devices.map((item) => api.deviceRuntime(item.device_id)),
-        )
+        const ids = deviceIds ?? this.devices.map((item) => item.device_id)
+        if (ids.length === 0) {
+          this.runtime = []
+          this.runtimeFailures = []
+          this.runtimeStatus = 'ready'
+          this.runtimeError = ''
+          return true
+        }
+        const results = await Promise.allSettled(ids.map((deviceId) => api.deviceRuntime(deviceId)))
         const records: DeviceRecord[] = []
         const failures: { device_id: string; message: string }[] = []
         let unauthorized = 0
         results.forEach((result, index) => {
-          const deviceId = this.devices[index]?.device_id ?? ''
+          const deviceId = ids[index] ?? ''
           if (result.status === 'fulfilled') {
             records.push(result.value)
             return

@@ -47,4 +47,14 @@ describe('运维档案装载', () => {
     expect(store.runtimeStatus).toBe('ready')
     expect(store.runtimeFailures).toEqual([])
   })
+
+  it('显式设备列表为空时不发起档案请求', async () => {
+    const store = useDevicesStore()
+    store.devices = LIST
+    const ok = await store.refreshRuntime([])
+    expect(ok).toBe(true)
+    expect(mocks.deviceRuntime).not.toHaveBeenCalled()
+    expect(store.runtime).toEqual([])
+    expect(store.runtimeStatus).toBe('ready')
+  })
 })

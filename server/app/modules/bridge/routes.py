@@ -31,7 +31,7 @@ from app.core.message_types import BRIDGE_CLOSE, BRIDGE_OPEN
 from app.core.problems import DEVICE_OFFLINE, ApiProblemError
 from app.db.base import utcnow
 from app.db.session import run_with_session
-from app.modules.auth.dependencies import require_permission, require_trusted_online_device
+from app.modules.auth.dependencies import require_device, require_trusted_online_device
 from app.modules.auth.permissions import Permission
 from app.modules.bridge.manager import (
     BRIDGE_BUFFER_SIZE,
@@ -49,7 +49,7 @@ router = APIRouter(tags=["bridge"])
 # 三条端点都指向一台设备：bridge:write + 对象级设备范围检查。
 admin_router = APIRouter(
     prefix="/api/v1",
-    dependencies=[Security(require_permission(Permission.BRIDGE_WRITE))],
+    dependencies=[Security(require_device(Permission.BRIDGE_WRITE))],
     tags=["bridge"],
     responses=problem_responses(401, 403, 404, 409, 422),
 )

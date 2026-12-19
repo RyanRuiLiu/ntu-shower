@@ -15,8 +15,8 @@ from pydantic import BaseModel, Field
 class DeviceScopeView(BaseModel):
     """成员设备范围：全部设备或显式设备集合。"""
 
-    all_devices: bool = False
-    device_ids: list[str] = Field(default_factory=list)
+    all_devices: bool
+    device_ids: list[str]
 
 
 class MeView(BaseModel):
@@ -28,7 +28,7 @@ class MeView(BaseModel):
     name: str
     roles: list[str]
     permissions: list[str]
-    device_scope: list[str]
+    device_scope: DeviceScopeView
     client_id: str | None = Field(description="OAuth 2.0 客户端标识（azp）；管理台会话通道为 null")
 
 
@@ -45,15 +45,15 @@ class PermissionView(BaseModel):
     resource_type: str
     action: str
     label: str
-    device_bound: bool
 
 
 class RoleView(BaseModel):
-    """项目角色及其权限键。"""
+    """项目角色及其权限键；系统角色由权限目录动态展开。"""
 
     id: int
     name: str
     description: str
+    is_system: bool
     permissions: list[str]
 
 
@@ -95,14 +95,14 @@ class MemberCreateInput(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     name: str = Field(default="", max_length=64)
     role_ids: list[int] = Field(default_factory=list)
-    device_scope: DeviceScopeView = Field(default_factory=DeviceScopeView)
+    device_scope: DeviceScopeView
 
 
 class MemberUpdateInput(BaseModel):
     """更新成员角色与设备范围。"""
 
     role_ids: list[int] = Field(default_factory=list)
-    device_scope: DeviceScopeView = Field(default_factory=DeviceScopeView)
+    device_scope: DeviceScopeView
 
 
 __all__: list[str] = [

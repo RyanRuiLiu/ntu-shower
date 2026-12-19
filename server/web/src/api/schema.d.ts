@@ -1803,13 +1803,10 @@ export interface components {
          * @description 成员设备范围：全部设备或显式设备集合。
          */
         DeviceScopeView: {
-            /**
-             * All Devices
-             * @default false
-             */
+            /** All Devices */
             all_devices: boolean;
             /** Device Ids */
-            device_ids?: string[];
+            device_ids: string[];
         };
         /**
          * DeviceUiKeyRequest
@@ -2161,8 +2158,7 @@ export interface components {
             roles: string[];
             /** Permissions */
             permissions: string[];
-            /** Device Scope */
-            device_scope: string[];
+            device_scope: components["schemas"]["DeviceScopeView"];
             /**
              * Client Id
              * @description OAuth 2.0 客户端标识（azp）；管理台会话通道为 null
@@ -2190,7 +2186,7 @@ export interface components {
             name: string;
             /** Role Ids */
             role_ids?: number[];
-            device_scope?: components["schemas"]["DeviceScopeView"];
+            device_scope: components["schemas"]["DeviceScopeView"];
         };
         /**
          * MemberUpdateInput
@@ -2199,7 +2195,7 @@ export interface components {
         MemberUpdateInput: {
             /** Role Ids */
             role_ids?: number[];
-            device_scope?: components["schemas"]["DeviceScopeView"];
+            device_scope: components["schemas"]["DeviceScopeView"];
         };
         /**
          * MemberView
@@ -2285,8 +2281,6 @@ export interface components {
             action: string;
             /** Label */
             label: string;
-            /** Device Bound */
-            device_bound: boolean;
         };
         /**
          * ProblemDetail
@@ -2442,7 +2436,7 @@ export interface components {
         };
         /**
          * RoleView
-         * @description 项目角色及其权限键。
+         * @description 项目角色及其权限键；系统角色由权限目录动态展开。
          */
         RoleView: {
             /** Id */
@@ -2451,6 +2445,8 @@ export interface components {
             name: string;
             /** Description */
             description: string;
+            /** Is System */
+            is_system: boolean;
             /** Permissions */
             permissions: string[];
         };

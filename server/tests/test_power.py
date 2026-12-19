@@ -1041,7 +1041,7 @@ def test_hold_status_requires_read_permission(client: TestClient, fresh_db: str)
 
     _seed_facts(fresh_db)
     _register_device_for_http()
-    token = issue_access_token("hold-status-ro", ["device:write"], device_scope=["*"])
+    token = issue_access_token("hold-status-ro", ["device:write"], device_scope={"all_devices": True, "device_ids": []})
 
     resp = client.get("/api/v1/devices/dev-hold/hold", headers=bearer(token))
 

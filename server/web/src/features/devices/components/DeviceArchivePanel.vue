@@ -9,16 +9,25 @@ import { promptModal } from '@/stores/modal'
 import { useDevicesStore } from '@/stores/devices'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
-import { watch } from 'vue'
+import { computed, watch } from 'vue'
 
 /**
  * 设备档案：清单、排序、重命名、信任与停用。
  *
  * 只负责"档案"这一件事；远程命令、调试通道、日志各有独立面板。
+ * 清单与档案均只请求当前成员设备范围内的设备，范围外设备不发起读取。
  */
 const devices = useDevicesStore()
 const session = useSessionStore()
 const toast = useToastStore()
+
+const canRead = computed(() => session.canAccess(['device:read']))
+const canWrite = computed(() => session.canAccess(['device:write']))
+const canReorder = computed(() => canWrite.value && session.deviceScope.all_devices)
+const scopedDevices = computed(() =>
+  devices.devices.filter((device) => session.inDeviceScope(device.device_id)),
+)
+const scopedDeviceIds = computed(() => scopedDevices.value.map((device) => device.device_id))
 
 async function patch(
   deviceId: string,
@@ -27,7 +36,7 @@ async function patch(
 ) {
   try {
     await api.patchDevice(deviceId, body)
-    await devices.refreshRuntime()
+    await devices.refreshRuntime(scopedDeviceIds.value)
     toast.show(successText, 'success')
   } catch (error) {
     toast.showError(error)
@@ -65,6 +74,7 @@ async function toggleRetired(deviceId: string) {
 
 /** 顺序只有一份（下拉、设备表、统计接口都按它排），每次调整都是"本地换位 + 整单保存"。 */
 async function moveDevice(deviceId: string, direction: 'up' | 'down') {
+  if (!canReorder.value) return
   const ids = devices.runtime.map((item) => item.device_id)
   const from = ids.indexOf(deviceId)
   const to = direction === 'up' ? from - 1 : from + 1
@@ -78,7 +88,7 @@ async function moveDevice(deviceId: string, direction: 'up' | 'down') {
     await api.saveDeviceOrder(ids)
     // 清单顺序决定两份档案的渲染顺序：只刷 runtime 会沿用旧清单顺序，行位置不动
     await devices.refresh()
-    await devices.refreshRuntime()
+    await devices.refreshRuntime(scopedDeviceIds.value)
   } catch (error) {
     toast.showError(error)
   }
@@ -90,13 +100,13 @@ async function reloadAll() {
   } catch (error) {
     toast.showError(error)
   }
-  await devices.refreshRuntime().catch(() => {})
+  await devices.refreshRuntime(scopedDeviceIds.value).catch(() => {})
 }
 
 watch(
-  () => session.canAccess(['device:read']),
-  (active) => {
-    if (active) void devices.refreshRuntime().catch(() => {})
+  [canRead, scopedDeviceIds],
+  ([active, ids]) => {
+    if (active) void devices.refreshRuntime(ids).catch(() => {})
   },
   { immediate: true },
 )
@@ -131,9 +141,10 @@ watch(
         :error-text="devices.runtimeError"
         @retry="reloadAll"
       >
-        <EmptyState v-if="!session.canAccess(['device:read'])" text="运维档案需要登录" />
+        <EmptyState v-if="!canRead" text="运维档案需要登录" />
+        <EmptyState v-else-if="scopedDevices.length === 0" text="当前设备范围内没有可用设备" />
         <EmptyState v-else-if="devices.runtime.length === 0" :text="COPY.noDevices" />
-        <div v-else class="table-scroll device-table-scroll">
+        <div v-else class="table-scroll is-tall">
           <table class="table">
             <thead>
               <tr>
@@ -144,7 +155,7 @@ watch(
                 <th>信任</th>
                 <th>设备动作</th>
                 <th>顺序</th>
-                <th class="col-actions">操作</th>
+                <th v-if="canWrite || canReorder" class="col-actions">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -184,49 +195,53 @@ watch(
                 <td class="mono">
                   {{ index + 1 }}
                 </td>
-                <td class="col-actions">
+                <td v-if="canWrite || canReorder" class="col-actions">
                   <div class="btn-row">
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-sm"
-                      aria-label="上移"
-                      title="上移"
-                      :disabled="index === 0"
-                      @click="moveDevice(device.device_id, 'up')"
-                    >
-                      <ArrowUp :size="14" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-sm"
-                      aria-label="下移"
-                      title="下移"
-                      :disabled="index === devices.runtime.length - 1"
-                      @click="moveDevice(device.device_id, 'down')"
-                    >
-                      <ArrowDown :size="14" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-sm"
-                      @click="rename(device.device_id)"
-                    >
-                      重命名
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-sm"
-                      @click="toggleTrust(device.device_id)"
-                    >
-                      {{ device.trusted ? '撤销信任' : '授予信任' }}
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-sm"
-                      @click="toggleRetired(device.device_id)"
-                    >
-                      {{ device.retired ? '恢复' : '停用' }}
-                    </button>
+                    <template v-if="canReorder">
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        aria-label="上移"
+                        title="上移"
+                        :disabled="index === 0"
+                        @click="moveDevice(device.device_id, 'up')"
+                      >
+                        <ArrowUp :size="14" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        aria-label="下移"
+                        title="下移"
+                        :disabled="index === devices.runtime.length - 1"
+                        @click="moveDevice(device.device_id, 'down')"
+                      >
+                        <ArrowDown :size="14" aria-hidden="true" />
+                      </button>
+                    </template>
+                    <template v-if="canWrite">
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        @click="rename(device.device_id)"
+                      >
+                        重命名
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        @click="toggleTrust(device.device_id)"
+                      >
+                        {{ device.trusted ? '撤销信任' : '授予信任' }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        @click="toggleRetired(device.device_id)"
+                      >
+                        {{ device.retired ? '恢复' : '停用' }}
+                      </button>
+                    </template>
                   </div>
                 </td>
               </tr>
@@ -237,11 +252,3 @@ watch(
     </div>
   </section>
 </template>
-
-<style scoped>
-/* 设备多时表内滚动：远程命令与日志面板不被推到列表底部 */
-.device-table-scroll {
-  max-height: 50vh;
-  overflow: auto;
-}
-</style>

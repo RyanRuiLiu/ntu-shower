@@ -7,7 +7,7 @@ from collections.abc import Callable
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from tests import identity
 from tests.fake_idp import FAKE_IDP, FAKE_OPA, subject_for
 
@@ -30,12 +30,12 @@ def test_permissions_catalog_requires_access_read(client: TestClient) -> None:
     unauth = client.get("/api/v1/auth/permissions")
     assert unauth.status_code == 401
 
-    headers = identity.issue_headers("no-access", ["device:read"], ["*"])
+    headers = identity.issue_headers("no-access", ["device:read"], {"all_devices": True, "device_ids": []})
     denied = client.get("/api/v1/auth/permissions", headers=headers)
     assert denied.status_code == 403
     assert denied.json()["type"].endswith("/problems/insufficient-scope")
 
-    admin = identity.issue_headers("access-admin", ["access:read"], ["*"])
+    admin = identity.issue_headers("access-admin", ["access:read"], {"all_devices": True, "device_ids": []})
     allowed = client.get("/api/v1/auth/permissions", headers=admin)
     assert allowed.status_code == 200
     catalog = allowed.json()
@@ -46,6 +46,7 @@ def test_permissions_catalog_requires_access_read(client: TestClient) -> None:
 def test_roles_lifecycle_and_conflict_mapping(client: TestClient, admin_headers: dict[str, str]) -> None:
     initial = _roles(client, admin_headers)
     admin_role = next(role for role in initial if role["name"] == "admin")
+    assert admin_role["is_system"] is True
     assert admin_role["permissions"] == [permission.value for permission in ALL_PERMISSIONS]
 
     created = client.post(
@@ -56,6 +57,7 @@ def test_roles_lifecycle_and_conflict_mapping(client: TestClient, admin_headers:
     assert created.status_code == 200
     role = created.json()
     assert role["name"] == "运维值班"
+    assert role["is_system"] is False
     assert role["description"] == "值班操作员"
     assert role["permissions"] == ["device:read", "water:read"]
 
@@ -90,6 +92,18 @@ def test_roles_lifecycle_and_conflict_mapping(client: TestClient, admin_headers:
     )
     assert rename_admin.status_code == 422
     assert rename_admin.json()["type"].endswith("/problems/validation-failed")
+
+    reduce_admin = client.put(
+        f"/api/v1/auth/roles/{admin_role['id']}",
+        headers=admin_headers,
+        json={
+            "name": "admin",
+            "description": "项目管理员",
+            "permissions": [permission.value for permission in ALL_PERMISSIONS if permission.value != "access:write"],
+        },
+    )
+    assert reduce_admin.status_code == 422
+    assert reduce_admin.json()["type"].endswith("/problems/validation-failed")
 
     delete_admin = client.delete(f"/api/v1/auth/roles/{admin_role['id']}", headers=admin_headers)
     assert delete_admin.status_code == 409
@@ -188,6 +202,18 @@ def test_members_lifecycle_device_scope_and_permission_effect(
     assert duplicate.status_code == 409
     assert duplicate.json()["type"].endswith("/problems/member-exists")
 
+    missing_scope = client.post(
+        "/api/v1/auth/members",
+        headers=admin_headers,
+        json={
+            "subject_type": "user",
+            "subject_id": subject_for("no-scope"),
+            "username": "no-scope",
+            "role_ids": [],
+        },
+    )
+    assert missing_scope.status_code == 422
+
     unknown_role = client.post(
         "/api/v1/auth/members",
         headers=admin_headers,
@@ -213,7 +239,7 @@ def test_members_lifecycle_device_scope_and_permission_effect(
     token = FAKE_IDP.access_token("observer", subject=subject_for("observer"))
     me_before = client.get("/api/v1/auth/me", headers=identity.bearer(token)).json()
     assert me_before["permissions"] == ["device:read", "config:read"]
-    assert me_before["device_scope"] == ["dev-member-1", "dev-member-2"]
+    assert me_before["device_scope"] == {"all_devices": False, "device_ids": ["dev-member-1", "dev-member-2"]}
 
     updated = client.put(
         f"/api/v1/auth/members/{member['id']}",
@@ -227,7 +253,7 @@ def test_members_lifecycle_device_scope_and_permission_effect(
 
     me_after = client.get("/api/v1/auth/me", headers=identity.bearer(token)).json()
     assert me_after["permissions"] == ["device:read", "config:read"]
-    assert me_after["device_scope"] == ["*"]
+    assert me_after["device_scope"] == {"all_devices": True, "device_ids": []}
 
     role_updated = client.put(
         f"/api/v1/auth/roles/{role['id']}",
@@ -286,7 +312,7 @@ def test_application_subject_member_can_be_registered(client: TestClient, admin_
 
 
 def test_read_only_access_operator_cannot_mutate(client: TestClient, admin_headers: dict[str, str]) -> None:
-    reader = identity.issue_headers("access-reader", ["access:read"], ["*"])
+    reader = identity.issue_headers("access-reader", ["access:read"], {"all_devices": True, "device_ids": []})
 
     assert client.get("/api/v1/auth/roles", headers=reader).status_code == 200
     assert client.get("/api/v1/auth/members", headers=reader).status_code == 200
@@ -427,6 +453,15 @@ def test_ensure_bootstrap_admin_creates_idempotent_admin(fresh_db: str) -> None:
             facts = access.load_subject_facts(session, SubjectType.USER, subject)
             assert facts is not None
             assert facts.permissions == tuple(permission.value for permission in ALL_PERMISSIONS)
+            admin_role = session.scalar(select(ProjectRole).where(ProjectRole.name == "admin"))
+            assert admin_role is not None
+            assert admin_role.is_system is True
+            assert (
+                session.scalar(
+                    select(ProjectRolePermission.id).where(ProjectRolePermission.role_id == admin_role.id).limit(1)
+                )
+                is None
+            )
     finally:
         database.dispose()
 
@@ -434,5 +469,5 @@ def test_ensure_bootstrap_admin_creates_idempotent_admin(fresh_db: str) -> None:
 def test_admin_headers_seed_all_device_access(client: TestClient, admin_headers: dict[str, str]) -> None:
     me = client.get("/api/v1/auth/me", headers=admin_headers).json()
     assert me["subject"] == subject_for("admin")
-    assert me["device_scope"] == ["*"]
+    assert me["device_scope"] == {"all_devices": True, "device_ids": []}
     assert me["permissions"] == [permission.value for permission in ALL_PERMISSIONS]

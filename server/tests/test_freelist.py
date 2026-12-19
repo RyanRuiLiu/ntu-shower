@@ -175,7 +175,7 @@ def test_read_scope_can_read_but_not_write(client: TestClient, fresh_db: str, mo
     from tests.identity import bearer, issue_access_token
 
     _stub_action(monkeypatch, result=_readable())
-    headers = bearer(issue_access_token("freelist-reader", ["freelist:read"], device_scope=["*"]))
+    headers = bearer(issue_access_token("freelist-reader", ["freelist:read"], {"all_devices": True, "device_ids": []}))
 
     assert client.get(f"/api/v1/devices/{DEVICE}/freelist", headers=headers).status_code == 200
     put = client.put(f"/api/v1/devices/{DEVICE}/freelist", headers=headers, json={"students": []})
@@ -188,7 +188,7 @@ def test_write_scope_can_write_but_not_read(client: TestClient, fresh_db: str, m
     from tests.identity import bearer, issue_access_token
 
     _stub_action(monkeypatch, sent=[])
-    headers = bearer(issue_access_token("freelist-writer", ["freelist:write"], device_scope=["*"]))
+    headers = bearer(issue_access_token("freelist-writer", ["freelist:write"], {"all_devices": True, "device_ids": []}))
 
     assert client.put(f"/api/v1/devices/{DEVICE}/freelist", headers=headers, json={"students": []}).status_code == 200
     get = client.get(f"/api/v1/devices/{DEVICE}/freelist", headers=headers)

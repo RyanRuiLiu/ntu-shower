@@ -5,6 +5,7 @@ import { useServerNow } from '@/composables/useServerNow'
 import { PLACEHOLDER } from '@/shared/constants'
 import { fmtDateTime, fmtDuration, fmtTime } from '@/shared/time'
 import { useToastStore } from '@/stores/toast'
+import { useDevicesStore } from '@/stores/devices'
 import { useSessionStore } from '@/stores/session'
 import { useWaterStore } from '@/stores/water'
 import { DOOR_STATE_LABELS } from '../utils/doorState'
@@ -63,6 +64,7 @@ const STATE_BADGES: Record<string, string> = {
   paused: 'badge-orange',
 }
 
+const devices = useDevicesStore()
 const session = useSessionStore()
 const water = useWaterStore()
 const toast = useToastStore()
@@ -75,9 +77,13 @@ const fields = computed(() => FIELDS[props.door.state] ?? [])
 const stateLabel = computed(() => STATE_LABELS[props.door.state] ?? props.door.state)
 const stateBadge = computed(() => STATE_BADGES[props.door.state] ?? '')
 
-/** 水控状态读取与直控分别按 Scope 显示，访客与默认普通用户不渲染水控行。 */
-const canReadWater = computed(() => session.canAccess(['water:read']))
-const canWriteWater = computed(() => session.canAccess(['water:write']))
+/** 水控状态读取与直控要求相应权限且当前设备在成员设备范围内。 */
+const canReadWater = computed(
+  () => session.canAccess(['water:read']) && session.inDeviceScope(devices.deviceId),
+)
+const canWriteWater = computed(
+  () => session.canAccess(['water:write']) && session.inDeviceScope(devices.deviceId),
+)
 const found = computed(() => water.doorFor(props.door.door_no))
 const pending = ref<'' | 'open' | 'close'>('')
 const authEnabled = computed(() => canAuthorize(found.value?.door.status))

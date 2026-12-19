@@ -50,7 +50,12 @@ from app.core.tokens import extract_bearer, hash_token
 from app.db.base import utcnow
 from app.db.deps import get_db
 from app.db.session import run_with_session
-from app.modules.auth.dependencies import device_query_filter, optional_caller, require_permission
+from app.modules.auth.dependencies import (
+    device_query_filter,
+    optional_caller,
+    require_device,
+    require_fleet,
+)
 from app.modules.auth.permissions import Permission, allowed_actions
 from app.modules.device import crud, schemas, service
 from app.modules.device.commands import reject_overloaded
@@ -126,19 +131,19 @@ def enroll_device(
 #: 因此按"路径是否包含 {device_id}"划分。
 admin_router = APIRouter(
     prefix="/api/v1/devices",
-    dependencies=[Security(require_permission(Permission.DEVICE_WRITE))],
+    dependencies=[Security(require_fleet(Permission.DEVICE_WRITE))],
     tags=["devices-admin"],
     responses=problem_responses(401, 403, 422),
 )
 device_router = APIRouter(
     prefix="/api/v1/devices",
-    dependencies=[Security(require_permission(Permission.DEVICE_WRITE))],
+    dependencies=[Security(require_device(Permission.DEVICE_WRITE))],
     tags=["devices-admin"],
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 device_read_router = APIRouter(
     prefix="/api/v1/devices",
-    dependencies=[Security(require_permission(Permission.DEVICE_READ))],
+    dependencies=[Security(require_device(Permission.DEVICE_READ))],
     tags=["devices-admin"],
     responses=problem_responses(401, 403, 404, 422),
 )
@@ -206,9 +211,10 @@ def list_devices(
     # 权限在循环外取一次：匿名调用没有身份，取不到就是空表，actions 随后由作用域否决
     permissions = identity["permissions"] if identity is not None else []
     for record in service.list_devices(session):
-        in_scope = identity is not None and (
-            "*" in identity["device_scope"] or record["device_id"] in identity["device_scope"]
-        )
+        in_scope = False
+        if identity is not None:
+            scope = identity["device_scope"]
+            in_scope = scope["all_devices"] or record["device_id"] in scope["device_ids"]
         items.append(
             {
                 **service.to_summary(record),
@@ -353,7 +359,7 @@ async def capture_screen(device_id: str) -> CommandOutcome:
 
 @router.post(
     "/devices/{device_id}/photo",
-    dependencies=[Security(require_permission(Permission.DEVICE_PHOTO))],
+    dependencies=[Security(require_device(Permission.DEVICE_PHOTO))],
     summary="摄像头拍照",
     responses=problem_responses(401, 403, 404, 409),
 )

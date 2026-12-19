@@ -33,7 +33,7 @@ from fastapi import APIRouter, Security
 from app.contracts import CommandOutcome
 from app.core import actions
 from app.core.errors import problem_responses
-from app.modules.auth.dependencies import require_permission
+from app.modules.auth.dependencies import require_device
 from app.modules.auth.permissions import Permission
 from app.modules.device.dependencies import device_action
 from app.modules.water.schemas import WaterDoorRequest
@@ -52,7 +52,7 @@ router = APIRouter(
 
 @router.post(
     "/{device_id}/water/open",
-    dependencies=[Security(require_permission(Permission.WATER_WRITE))],
+    dependencies=[Security(require_device(Permission.WATER_WRITE))],
     summary="授权出水",
 )
 async def open_valve(device_id: str, req: WaterDoorRequest) -> CommandOutcome:
@@ -67,7 +67,7 @@ async def open_valve(device_id: str, req: WaterDoorRequest) -> CommandOutcome:
 
 @router.post(
     "/{device_id}/water/close",
-    dependencies=[Security(require_permission(Permission.WATER_WRITE))],
+    dependencies=[Security(require_device(Permission.WATER_WRITE))],
     summary="断水",
 )
 async def close_valve(device_id: str, req: WaterDoorRequest) -> CommandOutcome:
@@ -82,7 +82,7 @@ async def close_valve(device_id: str, req: WaterDoorRequest) -> CommandOutcome:
 
 @router.get(
     "/{device_id}/water",
-    dependencies=[Security(require_permission(Permission.WATER_READ))],
+    dependencies=[Security(require_device(Permission.WATER_READ))],
     summary="读板配置与状态",
 )
 async def read_status(device_id: str) -> CommandOutcome:

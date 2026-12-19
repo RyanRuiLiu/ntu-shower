@@ -101,12 +101,3 @@ function cancel() {
     </div>
   </dialog>
 </template>
-
-<style scoped>
-.modal-message {
-  color: var(--text-secondary);
-  font-size: var(--fs-body);
-  margin-bottom: var(--sp-4);
-  white-space: pre-line;
-}
-</style>

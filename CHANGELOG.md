@@ -6,6 +6,27 @@
 > 0.6.3 直接升到 0.6.5（提交 d9e29d2），该节原为一次记档性条目。其内容已并入
 > 下方 0.6.5 的 Fixed；不保留一个没有对应版本状态的版本号。
 
+## [0.11.0] - 2026-12-19
+
+### Added
+
+- **系统角色模型**：内置 `admin` 角色改为系统角色，权限不落库、按权限目录动态展开，新增权限自动生效；`RoleView` 增加 `is_system`，系统角色不可修改或删除，权限始终由当前权限目录动态展开。新增数据库迁移 `c3f4a91b2e70` 标记系统角色并清理其冗余权限行。
+- **资源范围契约**：受保护路由显式声明 `global`、`fleet`、`device` 或 `device-filter` 资源范围；OpenAPI 为受保护操作同时标注 `x-required-permission` 与 `x-resource-scope`。
+- **成员与权限页改版**：采用上方成员名单、下方成员表单/详情与角色维护的双栏工作区；成员与角色表格限高内滚；新增成员详情只读态、角色详情/编辑面板、自定义角色“全部权限”全选与半选状态。
+
+### Changed
+
+- **设备范围表示统一（BREAKING CHANGE）**：`/api/v1/auth/me` 的 `device_scope` 改为与成员接口一致的 `{all_devices, device_ids}`；PEP 主体事实与 OPA 输入统一使用 `device_scope.all_devices` 与 `device_scope.device_ids`，移除通配数组表示。
+- **OPA 输入契约升级（BREAKING CHANGE）**：`resource` 必须显式提供 `scope`（`global` / `fleet` / `device`）与设备标识；缺失或非法范围默认拒绝。OPA 仓库策略与测试同步升级。
+- **权限目录去除设备绑定标记**：删除 `PermissionDefinition.device_bound` 与 `PermissionView.device_bound`；全局元数据接口（如 `/api/v1/config/spec`）使用全局守卫，全局配置读写使用全队守卫，设备配置使用单设备守卫；审计调用列表使用全队守卫。
+- **管理台设备范围消费**：概览会话与拍照面板改用 `/api/v1/devices` 返回的服务端 `actions`；水控、设备信息、设备档案加载、设备页与界面检视统一检查当前设备是否在主体设备范围内；设备档案只请求范围内设备，写操作入口按权限显示。
+- **前端设计系统复用**：将 `.grid-3`、`.grow`、`.stack`、表格限高内滚修饰类与双栏 `.workspace-split` 提取为全局共享样式；移除成员与权限页私有样式及 `AppModal.vue` 中未定义的设计令牌。
+
+### Fixed
+
+- 修正 `docs/architecture.md` 中“查看类接口公开”的过时表述，明确列出公开接口、设备注册通道与需认证接口；同步更新 ADR-0031 与运行手册。
+- 导出 OpenAPI 的工具补齐 `OPA_URL` 与 `CASDOOR_ORGANIZATION` 占位配置，避免本地与 CI 导出契约失败。
+
 ## [0.10.0] - 2026-12-19
 
 ### Added

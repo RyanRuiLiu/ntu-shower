@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.contracts import HoldSource
 from app.core.errors import problem_responses
 from app.db.deps import get_db
-from app.modules.auth.dependencies import require_permission
+from app.modules.auth.dependencies import require_device
 from app.modules.auth.permissions import Permission
 from app.modules.power import service
 from app.modules.power.schemas import HoldStatus, ResumeResult
@@ -29,7 +29,7 @@ router = APIRouter(
 
 @router.post(
     "/{device_id}/hold",
-    dependencies=[Security(require_permission(Permission.DEVICE_WRITE))],
+    dependencies=[Security(require_device(Permission.DEVICE_WRITE))],
     summary="今晚延长服务（hold）",
 )
 def hold_device(device_id: str, session: Session = Depends(get_db)) -> HoldStatus:
@@ -43,7 +43,7 @@ def hold_device(device_id: str, session: Session = Depends(get_db)) -> HoldStatu
 
 @router.get(
     "/{device_id}/hold",
-    dependencies=[Security(require_permission(Permission.DEVICE_READ))],
+    dependencies=[Security(require_device(Permission.DEVICE_READ))],
     summary="今晚延长服务状态",
 )
 def hold_status(device_id: str, session: Session = Depends(get_db)) -> HoldStatus:
@@ -53,7 +53,7 @@ def hold_status(device_id: str, session: Session = Depends(get_db)) -> HoldStatu
 
 @router.post(
     "/{device_id}/resume",
-    dependencies=[Security(require_permission(Permission.DEVICE_WRITE))],
+    dependencies=[Security(require_device(Permission.DEVICE_WRITE))],
     summary="恢复常规电源计划",
 )
 async def resume_device(device_id: str) -> ResumeResult:

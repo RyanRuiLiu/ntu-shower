@@ -237,12 +237,6 @@ onMounted(reload)
   overflow-x: auto;
 }
 
-.grid-3 {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
-  gap: var(--sp-3);
-}
-
 .check-line.release-force {
   margin-bottom: var(--sp-3);
 }

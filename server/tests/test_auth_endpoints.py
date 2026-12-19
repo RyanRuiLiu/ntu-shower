@@ -132,7 +132,7 @@ def test_callback_completes_login_and_creates_server_session(client: TestClient,
         "name": "Ryan Liu",
         "roles": ["admin"],
         "permissions": ALL_PERMISSION_KEYS,
-        "device_scope": ["*"],
+        "device_scope": {"all_devices": True, "device_ids": []},
         "client_id": None,
     }
 
@@ -155,7 +155,7 @@ def test_callback_without_project_membership_ignores_group_claims(client: TestCl
         "name": "Ryan Liu",
         "roles": [],
         "permissions": [],
-        "device_scope": [],
+        "device_scope": {"all_devices": False, "device_ids": []},
         "client_id": None,
     }
     assert client.get("/api/v1/devices").status_code == 200
@@ -165,7 +165,7 @@ def test_callback_without_project_membership_ignores_group_claims(client: TestCl
 
 
 def test_callback_project_permission_grants_single_action(client: TestClient, fresh_db: str) -> None:
-    identity.seed_member(USER, ["session:write"], ["*"])
+    identity.seed_member(USER, ["session:write"], {"all_devices": True, "device_ids": []})
 
     _, _, callback = _login(client)
 
@@ -174,7 +174,7 @@ def test_callback_project_permission_grants_single_action(client: TestClient, fr
     assert me.status_code == 200
     body = me.json()
     assert body["permissions"] == ["session:write"]
-    assert body["device_scope"] == ["*"]
+    assert body["device_scope"] == {"all_devices": True, "device_ids": []}
     assert client.get("/api/v1/devices").status_code == 200
     denied = client.get("/api/v1/config")
     assert denied.status_code == 403
@@ -188,7 +188,7 @@ def test_callback_combines_multiple_project_roles_in_catalog_order(client: TestC
             ("sessions-operator", ["session:write"]),
             ("water-observer", ["water:read", "water:write"]),
         ],
-        ["*"],
+        {"all_devices": True, "device_ids": []},
     )
 
     _, _, callback = _login(client)
@@ -199,7 +199,7 @@ def test_callback_combines_multiple_project_roles_in_catalog_order(client: TestC
     body = me.json()
     assert body["roles"] == ["sessions-operator", "water-observer"]
     assert body["permissions"] == ["session:write", "water:read", "water:write"]
-    assert body["device_scope"] == ["*"]
+    assert body["device_scope"] == {"all_devices": True, "device_ids": []}
 
 
 def test_session_permission_changes_apply_without_relogin(client: TestClient, fresh_db: str) -> None:
@@ -212,7 +212,7 @@ def test_session_permission_changes_apply_without_relogin(client: TestClient, fr
     assert client.get("/api/v1/auth/me").json()["permissions"] == []
     assert client.get("/api/v1/config").status_code == 403
 
-    identity.seed_member(USER, ["config:read"], ["*"])
+    identity.seed_member(USER, ["config:read"], {"all_devices": True, "device_ids": []})
     assert client.get("/api/v1/auth/me").json()["permissions"] == ["config:read"]
     assert client.get("/api/v1/config").status_code == 200
 
@@ -230,8 +230,8 @@ def test_session_authorization_sends_project_facts_to_opa(client: TestClient, fr
     assert input_doc["subject"]["id"] == ADMIN_SUBJECT
     assert input_doc["subject"]["type"] == "user"
     assert input_doc["subject"]["roles"] == ["admin"]
-    assert input_doc["subject"]["device_scope"] == {"all": True, "device_ids": []}
-    assert input_doc["resource"] == {"type": "config", "all_devices": True}
+    assert input_doc["subject"]["device_scope"] == {"all_devices": True, "device_ids": []}
+    assert input_doc["resource"] == {"type": "config", "scope": "fleet"}
     assert input_doc["action"] == "read"
 
 

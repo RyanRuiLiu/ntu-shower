@@ -20,7 +20,7 @@ from fastapi import APIRouter, Security
 from app.contracts import CommandOutcome
 from app.core import actions, outcomes
 from app.core.errors import problem_responses
-from app.modules.auth.dependencies import require_permission
+from app.modules.auth.dependencies import require_device
 from app.modules.auth.permissions import Permission
 from app.modules.device.dependencies import DEVICE_ACTION_TIMEOUT_S, device_action
 from app.modules.freelist.schemas import FreelistRequest, FreelistView
@@ -37,7 +37,7 @@ router = APIRouter(
 
 @router.get(
     "/{device_id}/freelist",
-    dependencies=[Security(require_permission(Permission.FREELIST_READ))],
+    dependencies=[Security(require_device(Permission.FREELIST_READ))],
     summary="读免费名单",
 )
 async def read_freelist(device_id: str) -> FreelistView:
@@ -61,7 +61,7 @@ async def read_freelist(device_id: str) -> FreelistView:
 
 @router.put(
     "/{device_id}/freelist",
-    dependencies=[Security(require_permission(Permission.FREELIST_WRITE))],
+    dependencies=[Security(require_device(Permission.FREELIST_WRITE))],
     summary="完整替换免费名单",
 )
 async def write_freelist(device_id: str, req: FreelistRequest) -> CommandOutcome:

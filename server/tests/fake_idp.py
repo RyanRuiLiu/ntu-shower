@@ -308,14 +308,19 @@ class FakeOPA:
             for permission in permissions
         ):
             return False
-        if resource.get("all_devices"):
-            return bool(scope.get("all"))
-        device_id = resource.get("device_id")
-        if not device_id:
+        resource_scope = resource.get("scope")
+        if resource_scope == "global":
             return True
-        if scope.get("all"):
-            return True
-        return device_id in scope.get("device_ids", [])
+        if resource_scope == "fleet":
+            return bool(scope.get("all_devices"))
+        if resource_scope == "device":
+            device_id = resource.get("device_id")
+            if not isinstance(device_id, str) or not device_id:
+                return False
+            if scope.get("all_devices"):
+                return True
+            return device_id in scope.get("device_ids", [])
+        return False
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
         if urlsplit(str(request.url)).path != "/v1/data/ntu_shower/authz/allow":

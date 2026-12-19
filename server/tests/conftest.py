@@ -249,12 +249,17 @@ def admin_headers(fresh_db: str) -> dict[str, str]:
     from tests import identity
 
     _ = fresh_db
-    return identity.issue_headers(ADMIN_USER, ["*"], ["*"], display_name="测试管理员")
+    return identity.issue_headers(
+        ADMIN_USER,
+        ["*"],
+        {"all_devices": True, "device_ids": []},
+        display_name="测试管理员",
+    )
 
 
 @pytest.fixture
 def ops_headers(fresh_db: str) -> dict[str, str]:
-    """用户面调用方：session:write 与 device:photo 权限，设备范围通配。
+    """用户面调用方：session:write 与 device:photo 权限，全部设备范围。
 
     同时登记一台已受信设备 dev-test-0001：用户面操作类接口的鉴权链要求设备
     存在且已受信，需要现成目标的用例直接使用常量 TRUSTED_DEVICE_ID。
@@ -285,7 +290,7 @@ def ops_headers(fresh_db: str) -> dict[str, str]:
     return identity.issue_headers(
         OPS_USER,
         ["session:write", "device:photo"],
-        ["*"],
+        {"all_devices": True, "device_ids": []},
         client_id="测试客户端",
         display_name="测试用",
     )

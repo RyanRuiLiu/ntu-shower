@@ -320,6 +320,13 @@ class ReleaseRecord(TypedDict):
     created_at: str
 
 
+class DeviceScopeFacts(TypedDict):
+    """主体设备范围：全部设备或显式设备标识集合。"""
+
+    all_devices: bool
+    device_ids: list[str]
+
+
 class Caller(TypedDict):
     """一次请求的调用方信息。
 
@@ -333,7 +340,7 @@ class Caller(TypedDict):
     name: str
     roles: list[str]
     permissions: list[str]
-    device_scope: list[str]
+    device_scope: DeviceScopeFacts
     client_id: str | None
     """OAuth 2.0 客户端标识（azp）；管理台会话通道为 None。"""
 
@@ -372,6 +379,7 @@ __all__: list[str] = [
     "DeviceCaps",
     "DeviceLogKind",
     "DeviceRecord",
+    "DeviceScopeFacts",
     "DeviceSummary",
     "DoorState",
     "DoorView",

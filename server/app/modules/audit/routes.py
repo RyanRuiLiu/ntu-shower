@@ -15,7 +15,7 @@ from app.contracts import ActorKind
 from app.core.errors import problem_responses
 from app.db.deps import get_db
 from app.modules.audit.schemas import CommandAuditRecord, JobRun
-from app.modules.auth.dependencies import device_query_filter, require_permission
+from app.modules.auth.dependencies import device_query_filter, require_fleet
 from app.modules.auth.permissions import Permission
 from app.persistence import audit as command_audit
 from app.persistence.api_calls import ApiCallRecord
@@ -30,7 +30,7 @@ admin_router = APIRouter(
 
 @admin_router.get(
     "/audit/calls",
-    dependencies=[Security(require_permission(Permission.AUDIT_READ, device_bound=True))],
+    dependencies=[Security(require_fleet(Permission.AUDIT_READ))],
     summary="接口调用审计",
 )
 def list_calls(

@@ -6,6 +6,7 @@ import SessionActions from '../components/SessionActions.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import StateViews from '@/components/StateViews.vue'
 import { COPY } from '@/shared/copy'
+import { useDevicesStore } from '@/stores/devices'
 import { useDoorsStore } from '@/stores/doors'
 import { useSessionStore } from '@/stores/session'
 import { KPI_STATES } from '../utils/doorState'
@@ -19,6 +20,11 @@ import { KPI_STATES } from '../utils/doorState'
  */
 const doors = useDoorsStore()
 const session = useSessionStore()
+const devices = useDevicesStore()
+const showSessionActions = computed(() => {
+  const actions = devices.currentDevice?.actions ?? []
+  return actions.some((action) => action === 'assign' || action === 'settle' || action === 'photo')
+})
 
 const cards = computed(() => {
   const counts: Record<string, number> = { total: doors.doors.length }
@@ -59,9 +65,7 @@ function retry() {
         <DoorCard v-for="door in sorted" :key="door.door_no" :door="door" />
       </div>
 
-      <SessionActions
-        v-if="session.canAccess(['session:write']) || session.canAccess(['device:photo'])"
-      />
+      <SessionActions v-if="showSessionActions" />
 
       <JobsBoard v-if="session.canAccess(['job:read'])" />
     </StateViews>
