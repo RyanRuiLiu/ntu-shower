@@ -317,6 +317,6 @@ class A11yService :
         private const val TAG = "A11yService"
 
         /** 剪贴板条目标签。 */
-        private const val CLIPBOARD_LABEL = "ntushower"
+        private const val CLIPBOARD_LABEL = "ntu-shower"
     }
 }

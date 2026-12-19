@@ -22,10 +22,10 @@ from joserfc.jwt import JWTClaimsRegistry
 from app.core.config import settings
 from app.modules.auth.permissions import parse_scope_claim
 
-#: 管理台服务端会话 Cookie 名称。
-SESSION_COOKIE_NAME = "ntu_session"
-#: Authlib OIDC 授权事务 Cookie 名称（state、nonce、PKCE verifier 与回跳路径）。
-OIDC_TX_COOKIE_NAME = "ntu_oidc_tx"
+#: 管理台服务端会话 Cookie 名称；`__Host-` 前缀要求 Secure、Path=/ 且不设 Domain。
+SESSION_COOKIE_NAME = "__Host-ntu-shower-session"
+#: Authlib OIDC 授权事务 Cookie 名称（state、nonce、PKCE verifier 与回跳路径）；前缀约束同上。
+OIDC_TX_COOKIE_NAME = "__Host-ntu-shower-oidc-tx"
 #: 授权事务 Cookie 有效期（秒）。
 OIDC_TX_MAX_AGE_S = 600
 

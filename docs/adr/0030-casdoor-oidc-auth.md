@@ -15,7 +15,7 @@ access token 访问 API。
 - **唯一身份中心**：Casdoor 管理账号、口令、授权与令牌签发；本服务数据库只保存服务端会话与
   后端注销防重放记录。
 - **管理台登录**：采用 OpenID Connect Authorization Code + PKCE（S256）流程（OIDC Core 1.0、RFC 7636），客户端使用 Authlib；本服务仅保留 `OIDC_ISSUER`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET`，回调地址、注销回跳地址与 API resource 由 `PUBLIC_BASE_URL` 推导。
-- **服务端会话**：登录回调建立不透明会话 Cookie（`ntu_session`），`web_sessions` 只保存令牌 SHA-256 摘要；Cookie 使用 HttpOnly、SameSite=Lax，HTTPS 部署带 Secure；空闲超时 30 天、滑动续期阈值 1 天、绝对超时 90 天均由服务端强制。Authlib 授权事务使用独立签名 Cookie（`ntu_oidc_tx`，有效期 600 秒），签名密钥为 `SESSION_SECRET`。
+- **服务端会话**：登录回调建立不透明会话 Cookie（`__Host-ntu-shower-session`），`web_sessions` 只保存令牌 SHA-256 摘要；Cookie 使用 HttpOnly、SameSite=Lax、Secure、Path=/ 且不设 Domain（`__Host-` 前缀，draft-ietf-httpbis-rfc6265bis §4.1.3.2）；空闲超时 30 天、滑动续期阈值 1 天、绝对超时 90 天均由服务端强制。Authlib 授权事务使用独立签名 Cookie（`__Host-ntu-shower-oidc-tx`，有效期 600 秒），签名密钥为 `SESSION_SECRET`。
 - **注销**：本地删除会话后走 RP-Initiated Logout（携带 `id_token_hint` 与 `client_id`）；Casdoor 的 OIDC Back-Channel Logout 通知发送至 `/api/v1/auth/backchannel-logout`，本服务按 Back-Channel Logout 1.0 校验签名、`iss`、`aud`、`iat`、`jti`、`events`，拒绝含 `nonce` 的令牌，按 `jti` 防重放并按 `sub`/`sid` 撤销会话。
 - **外部调用方**：持 Casdoor 签发的 access token，以 `Authorization: Bearer` 访问；本服务按发现文档与 JWKS 本地校验签名、`iss`、`aud`（等于 `PUBLIC_BASE_URL`）、`exp`、`iat` 与 `tokenType`；`scope` 声明同时承载动作 scope 与设备作用域（`device:*` 或 `device:<device_id>`）；令牌请求以 RFC 8707 `resource` 参数指定 API 受众。
 - **准入与权限**：管理台操作员准入由 Casdoor 应用权限控制；会话通道的 scopes 与 device_scope 视为通配 `*`；公开只读接口、设备网关凭据、学生浴室账密对与 `/api/v1/doors` 保持不变。

@@ -8,7 +8,7 @@ import org.junit.Test
 class ShellChannelTest {
 
     private val marker = "__DONE_123__"
-    private val pidFile = "/data/local/tmp/ntushower-command-123.pid"
+    private val pidFile = "/data/local/tmp/ntu-shower-command-123.pid"
 
     @Test
     fun `wrapped command survives utf8 round trip`() {
@@ -41,8 +41,8 @@ class ShellChannelTest {
         val wrapped = ShellChannel("test").wrap("sleep 99", marker, pidFile)
 
         assertTrue("命令该放进子 shell 后台执行，才拿得到 pid", wrapped.startsWith("( sleep 99 ) < /dev/null &"))
-        assertTrue("pid 该落到本次命令专属的文件", wrapped.contains("echo \$__ntu > $pidFile"))
-        assertTrue("退出码该与标记同行输出，否则成败读不出来", wrapped.contains("echo $marker\$__ntu_rc"))
+        assertTrue("pid 该落到本次命令专属的文件", wrapped.contains("echo \$__ntu_shower_pid > $pidFile"))
+        assertTrue("退出码该与标记同行输出，否则成败读不出来", wrapped.contains("echo $marker\$__ntu_shower_rc"))
         assertTrue("该以换行收尾，否则常驻 shell 不会执行它", wrapped.endsWith("\n"))
     }
 

@@ -95,7 +95,7 @@ object RootShell {
      * 自己的约定，清扫也归它。首次拉起时 control 通道顺带完成 su 授权。
      */
     fun cleanupAbandonedPidFiles() {
-        control.exec("rm -f /data/local/tmp/ntushower-*.pid")
+        control.exec("rm -f /data/local/tmp/ntu-shower-*.pid")
     }
 
     /** 销毁三条常驻通道。下次使用时各自重新拉起。 */

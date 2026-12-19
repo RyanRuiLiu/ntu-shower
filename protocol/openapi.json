@@ -70,7 +70,7 @@
     "operationId": "devices_assign",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "sessions:write"
       ]
      }
@@ -170,7 +170,7 @@
     "operationId": "devices_settle",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "sessions:write"
       ]
      }
@@ -408,7 +408,7 @@
     },
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:write"
       ]
      }
@@ -425,7 +425,7 @@
     "operationId": "devices_photo",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:photo"
       ]
      }
@@ -515,7 +515,7 @@
     "operationId": "devices_update",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:write"
       ]
      }
@@ -613,7 +613,7 @@
     "operationId": "devices_get",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:read"
       ]
      }
@@ -693,7 +693,7 @@
     "operationId": "devices_exec",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:write"
       ]
      }
@@ -793,7 +793,7 @@
     "operationId": "devices_capture",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:write"
       ]
      }
@@ -883,7 +883,7 @@
     "operationId": "devices_restart_app",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:write"
       ]
      }
@@ -973,7 +973,7 @@
     "operationId": "devices_clock_set",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:write"
       ]
      }
@@ -1073,7 +1073,7 @@
     "operationId": "devices_restart_bath",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:write"
       ]
      }
@@ -1163,7 +1163,7 @@
     "operationId": "devices_reboot",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:write"
       ]
      }
@@ -1253,7 +1253,7 @@
     "operationId": "devices_ui_dump",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:write"
       ]
      }
@@ -1343,7 +1343,7 @@
     "operationId": "devices_ui_touch",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:write"
       ]
      }
@@ -1443,7 +1443,7 @@
     "operationId": "devices_ui_key",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:write"
       ]
      }
@@ -1543,7 +1543,7 @@
     "operationId": "devices_ui_input",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:write"
       ]
      }
@@ -1643,7 +1643,7 @@
     "operationId": "devices_link_events_list",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:read"
       ]
      }
@@ -1738,7 +1738,7 @@
     "operationId": "devices_logs_get",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:read"
       ]
      }
@@ -1827,7 +1827,7 @@
     "operationId": "devices_logs_history_list",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:read"
       ]
      }
@@ -1932,7 +1932,7 @@
     "operationId": "devices_logs_live_get",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:read"
       ]
      }
@@ -2053,7 +2053,7 @@
     "operationId": "devices_freelist_get",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "freelist:read"
       ]
      }
@@ -2141,7 +2141,7 @@
     "operationId": "devices_freelist_put",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "freelist:write"
       ]
      }
@@ -2241,7 +2241,7 @@
     "operationId": "power_hold",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:write"
       ]
      }
@@ -2349,7 +2349,7 @@
     "operationId": "power_hold_status",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:read"
       ]
      }
@@ -2459,7 +2459,7 @@
     "operationId": "power_resume",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "devices:write"
       ]
      }
@@ -2611,7 +2611,7 @@
     },
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "config:read"
       ]
      }
@@ -2670,7 +2670,7 @@
     },
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "config:read"
       ]
      }
@@ -2737,7 +2737,7 @@
     },
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "config:write"
       ]
      }
@@ -2754,7 +2754,7 @@
     "operationId": "device_config_get",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "config:read"
       ]
      }
@@ -2822,7 +2822,7 @@
     "operationId": "device_config_put",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "config:write"
       ]
      }
@@ -2973,7 +2973,7 @@
     "operationId": "ota_release_rearm",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "ota:write"
       ]
      }
@@ -3064,7 +3064,7 @@
     "operationId": "ota_release_delete",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "ota:write"
       ]
      }
@@ -3180,7 +3180,7 @@
     },
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "ota:read"
       ]
      }
@@ -3257,7 +3257,7 @@
     },
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "ota:write"
       ]
      }
@@ -3274,7 +3274,7 @@
     "operationId": "ota_installs_list",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "ota:read"
       ]
      }
@@ -3421,7 +3421,7 @@
     "operationId": "bridge_open",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "bridge:write"
       ]
      }
@@ -3511,7 +3511,7 @@
     "operationId": "bridge_close",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "bridge:write"
       ]
      }
@@ -3601,7 +3601,7 @@
     "operationId": "bridge_status",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "bridge:write"
       ]
      }
@@ -3691,7 +3691,7 @@
     "operationId": "audit_calls_list",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "audit:read"
       ]
      }
@@ -3786,7 +3786,7 @@
     "operationId": "audit_commands_list",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "audit:read"
       ]
      }
@@ -3881,7 +3881,7 @@
     "operationId": "audit_job_runs_list",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "audit:read"
       ]
      }
@@ -4008,7 +4008,7 @@
     },
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "jobs:read"
       ]
      }
@@ -4025,7 +4025,7 @@
     "operationId": "water_open",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "water:write"
       ]
      }
@@ -4125,7 +4125,7 @@
     "operationId": "water_close",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "water:write"
       ]
      }
@@ -4225,7 +4225,7 @@
     "operationId": "water_status",
     "security": [
      {
-      "ntu_shower_auth": [
+      "ntu-shower-auth": [
        "water:read"
       ]
      }
@@ -4513,7 +4513,7 @@
     },
     "security": [
      {
-      "ntu_shower_auth": []
+      "ntu-shower-auth": []
      }
     ]
    }
@@ -7005,7 +7005,7 @@
    }
   },
   "securitySchemes": {
-   "ntu_shower_auth": {
+   "ntu-shower-auth": {
     "type": "oauth2",
     "description": "Casdoor 签发的 OAuth 2.0 access token。请求令牌时以 RFC 8707 resource 参数指定 `PUBLIC_BASE_URL` 作为 API 受众；scope 另可携带 `device:*` 或 `device:<device_id>`。",
     "flows": {

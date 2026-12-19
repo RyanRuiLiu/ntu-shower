@@ -127,7 +127,7 @@ class ShellChannel(private val name: String) {
         }
         val stamp = System.nanoTime()
         val marker = "__DONE_${stamp}_${UUID.randomUUID().toString().take(8)}__"
-        val pidFile = "/data/local/tmp/ntushower-$name-$stamp.pid"
+        val pidFile = "/data/local/tmp/ntu-shower-$name-$stamp.pid"
         val input = requireNotNull(stdin) { "root shell stdin unavailable after ensureShell" }
         return try {
             // 使用 write(ByteArray) 而非 writeBytes(String)。
@@ -193,13 +193,13 @@ class ShellChannel(private val name: String) {
      * 会读取**后续命令**的输入，导致后续每条命令均需等待完整超时。
      *
      * 退出码与标记由同一次 echo 输出，二者必然位于同一行。`$?` 必须紧跟对应命令
-     * （此处中间包含一步 `rm`，因此先存入 `__ntu_rc`），附加至标记后，"读取标记"与
+     * （此处中间包含一步 `rm`，因此先存入 `__ntu_shower_rc`），附加至标记后，"读取标记"与
      * "获取退出码"成为同一操作。曾采用分两行输出的实现，真机上被 `head -c` 截断：该命令
      * 输出不含结尾换行，标记与内容拼接，退出码行随之错位，无法判断成功与否。
      */
     internal fun wrap(command: String, marker: String, pidFile: String): String =
-        "( $command ) < /dev/null & __ntu=\$!; echo \$__ntu > $pidFile; " +
-            "wait \$__ntu; __ntu_rc=\$?; rm -f $pidFile; echo $marker\$__ntu_rc\n"
+        "( $command ) < /dev/null & __ntu_shower_pid=\$!; echo \$__ntu_shower_pid > $pidFile; " +
+            "wait \$__ntu_shower_pid; __ntu_shower_rc=\$?; rm -f $pidFile; echo $marker\$__ntu_shower_rc\n"
 
     /**
      * 终止超时命令。

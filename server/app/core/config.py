@@ -113,10 +113,5 @@ class Settings(BaseSettings):
         """API 资源标识（RFC 8707 resource 参数，即 access token 的 aud）。"""
         return self.public_base_url.rstrip("/")
 
-    @property
-    def cookie_secure(self) -> bool:
-        """对外基址为 HTTPS 时，会话与 OIDC 事务 Cookie 加 Secure 属性。"""
-        return self.public_base_url.startswith("https://")
-
 
 settings = Settings()

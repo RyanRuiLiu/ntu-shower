@@ -26,7 +26,7 @@ from app.db.base import utcnow
 from app.db.session import Database
 from app.modules.auth import oidc
 from app.modules.auth.models import LogoutTokenJti, WebSession
-from app.modules.auth.oidc import SESSION_COOKIE_NAME
+from app.modules.auth.oidc import OIDC_TX_COOKIE_NAME, SESSION_COOKIE_NAME
 from app.modules.device import crud as devices
 
 USER = "ryan"
@@ -75,7 +75,17 @@ def test_login_redirects_to_casdoor_with_pkce(client: TestClient, fresh_db: str)
     assert len(query["code_challenge"][0]) == 43
     assert query["state"] != query["nonce"]
     assert resp.cookies.get(SESSION_COOKIE_NAME) is None
-    assert resp.cookies.get("ntu_oidc_tx")
+    assert resp.cookies.get(OIDC_TX_COOKIE_NAME)
+    assert OIDC_TX_COOKIE_NAME.startswith("__Host-")
+    tx_cookie = next(
+        value for value in resp.headers.get_list("set-cookie") if value.startswith(f"{OIDC_TX_COOKIE_NAME}=")
+    )
+    tx_cookie_lower = tx_cookie.lower()
+    assert "httponly" in tx_cookie_lower
+    assert "samesite=lax" in tx_cookie_lower
+    assert "path=/" in tx_cookie_lower
+    assert "secure" in tx_cookie_lower
+    assert "domain=" not in tx_cookie_lower
 
 
 def test_callback_completes_login_and_creates_server_session(client: TestClient, fresh_db: str) -> None:
@@ -88,11 +98,13 @@ def test_callback_completes_login_and_creates_server_session(client: TestClient,
     set_cookie = next(
         value for value in callback.headers.get_list("set-cookie") if value.startswith(f"{SESSION_COOKIE_NAME}=")
     )
+    assert SESSION_COOKIE_NAME.startswith("__Host-")
     assert "HttpOnly" in set_cookie
     assert "SameSite=lax" in set_cookie
     assert "Path=/" in set_cookie
     assert f"Max-Age={settings.session_absolute_s}" in set_cookie
     assert "Secure" in set_cookie
+    assert "Domain=" not in set_cookie
 
     rows = _sessions()
     assert len(rows) == 1
@@ -127,7 +139,7 @@ def test_callback_derives_identity_when_profile_claims_are_absent(client: TestCl
     assert me.json()["name"] == "fallback-user"
 
 
-def test_callback_omits_secure_cookie_when_public_base_url_is_http(
+def test_callback_always_sets_secure_host_prefix_cookie(
     client: TestClient, fresh_db: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "public_base_url", "http://shower.example.test")
@@ -138,7 +150,9 @@ def test_callback_omits_secure_cookie_when_public_base_url_is_http(
     set_cookie = next(
         value for value in callback.headers.get_list("set-cookie") if value.startswith(f"{SESSION_COOKIE_NAME}=")
     )
-    assert "Secure" not in set_cookie
+    assert "Secure" in set_cookie
+    assert "Path=/" in set_cookie
+    assert "Domain=" not in set_cookie
 
 
 def test_callback_rejects_external_or_malformed_next(client: TestClient, fresh_db: str) -> None:

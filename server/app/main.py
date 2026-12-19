@@ -327,7 +327,7 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
         session_cookie=OIDC_TX_COOKIE_NAME,
         max_age=OIDC_TX_MAX_AGE_S,
         same_site="lax",
-        https_only=settings.cookie_secure,
+        https_only=True,
     )
 
     # 限流在最外层：在会话解析、审计与业务逻辑之前拒绝超限请求。add_middleware

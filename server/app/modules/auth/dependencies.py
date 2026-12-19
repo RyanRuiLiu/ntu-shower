@@ -59,7 +59,7 @@ oauth2_scheme = OAuth2(
             "scopes": _OAUTH_SCOPES,
         },
     },
-    scheme_name="ntu_shower_auth",
+    scheme_name="ntu-shower-auth",
     description=(
         "Casdoor 签发的 OAuth 2.0 access token。请求令牌时以 RFC 8707 resource 参数指定 "
         "`PUBLIC_BASE_URL` 作为 API 受众；scope 另可携带 `device:*` 或 `device:<device_id>`。"

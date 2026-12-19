@@ -1,7 +1,7 @@
 """认证路由：Casdoor OIDC 登录、回调、注销、后端注销通知与当前调用方身份视图。
 
 管理台使用 Authorization Code + PKCE（S256）登录 Casdoor，成功后由服务端创建
-不透明会话 Cookie（`ntu_session`），库内保存令牌摘要。退出登录删除本地会话并通过
+不透明会话 Cookie（`__Host-ntu-shower-session`），库内保存令牌摘要。退出登录删除本地会话并通过
 RP-Initiated Logout 跳转 Casdoor；Casdoor 通过 OIDC Back-Channel Logout 通知撤销本地会话。
 """
 
@@ -119,7 +119,7 @@ async def callback(request: Request) -> RedirectResponse:
         cookie_token,
         max_age=settings.session_absolute_s,
         httponly=True,
-        secure=settings.cookie_secure,
+        secure=True,
         samesite="lax",
         path="/",
     )
@@ -151,7 +151,7 @@ async def logout(request: Request) -> RedirectResponse:
     response.delete_cookie(
         oidc.SESSION_COOKIE_NAME,
         path="/",
-        secure=settings.cookie_secure,
+        secure=True,
         httponly=True,
         samesite="lax",
     )
