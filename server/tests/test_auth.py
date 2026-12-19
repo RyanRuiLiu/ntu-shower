@@ -40,6 +40,7 @@ def _create(
     return crud.create_session(
         session,
         subject=subject,
+        client_id="ntu-shower-test",
         username="ryan",
         name="Ryan Liu",
         sid=sid,
@@ -65,10 +66,17 @@ def test_session_store_hashes_token_and_resolves(session: Session) -> None:
     row = session.scalar(select(WebSession))
     assert row is not None
     assert row.token_hash == tokens.hash_token(token)
+    assert row.client_id == "ntu-shower-test"
     assert token not in row.token_hash
     info = crud.resolve_session(session, token, now=NOW + timedelta(minutes=5))
     assert info is not None
-    assert (info.subject, info.username, info.name, info.sid) == ("ryanliu/ryan", "ryan", "Ryan Liu", "sid-1")
+    assert (info.subject, info.client_id, info.username, info.name, info.sid) == (
+        "ryanliu/ryan",
+        "ntu-shower-test",
+        "ryan",
+        "Ryan Liu",
+        "sid-1",
+    )
     assert not hasattr(row, "groups")
     assert crud.resolve_session(session, None, now=NOW) is None
     assert crud.resolve_session(session, "unknown-token", now=NOW) is None

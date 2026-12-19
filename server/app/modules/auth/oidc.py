@@ -128,10 +128,10 @@ class TokenVerifier:
                 response.raise_for_status()
                 data = response.json()
         except (httpx2.HTTPError, ValueError) as exc:
-            msg = f"无法获取 Casdoor 元数据：{url}"
+            msg = f"无法获取身份服务元数据：{url}"
             raise VerificationUnavailableError(msg) from exc
         if not isinstance(data, dict):
-            msg = f"Casdoor 元数据不是 JSON 对象：{url}"
+            msg = f"身份服务元数据不是 JSON 对象：{url}"
             raise VerificationUnavailableError(msg)
         return cast(dict[str, Any], data)
 
@@ -140,11 +140,11 @@ class TokenVerifier:
         metadata = self._fetch_json(discovery_url)
         issuer = metadata.get("issuer")
         if not isinstance(issuer, str) or issuer != self.issuer:
-            msg = "Casdoor 发现文档的 issuer 与 OIDC_ISSUER 不一致"
+            msg = "身份服务发现文档的 issuer 与 OIDC_ISSUER 不一致"
             raise VerificationUnavailableError(msg)
         jwks_uri = metadata.get("jwks_uri")
         if not isinstance(jwks_uri, str) or not jwks_uri:
-            msg = "Casdoor 发现文档缺少 jwks_uri"
+            msg = "身份服务发现文档缺少 jwks_uri"
             raise VerificationUnavailableError(msg)
         raw_algorithms = metadata.get("id_token_signing_alg_values_supported")
         if raw_algorithms is None:
@@ -158,13 +158,13 @@ class TokenVerifier:
         else:
             algorithms = []
         if not algorithms:
-            msg = "Casdoor 未提供受支持的签名算法"
+            msg = "身份服务未提供受支持的签名算法"
             raise VerificationUnavailableError(msg)
         jwks_data = self._fetch_json(jwks_uri)
         try:
             key_set = jwk.KeySet.import_key_set(cast(Any, jwks_data))
         except JoseError as exc:
-            msg = "Casdoor JWKS 格式无效"
+            msg = "身份服务 JWKS 格式无效"
             raise VerificationUnavailableError(msg) from exc
         return key_set, tuple(dict.fromkeys(algorithms))
 
@@ -215,21 +215,28 @@ class TokenVerifier:
         if not isinstance(scope_claim, str):
             msg = "令牌 scope 声明无效"
             raise InvalidTokenError(msg)
+        client_id = _optional_str_claim(claims, "azp")
+        if not client_id:
+            msg = "令牌缺少 OAuth 客户端标识 azp"
+            raise InvalidTokenError(msg)
         subject_claim = _optional_str_claim(claims, "sub")
-        client_id = _optional_str_claim(claims, "azp") or ""
+        #: Casdoor v4.37 为 Client Credentials 生成 type=application 的合成用户，
+        #: 其 sub 是 owner/applicationName，而 azp 才是 application.ClientId。
+        #: 应用主体必须以 azp 标识；不能以 sub 是否存在判断主体类型。
+        identity_type = _optional_str_claim(claims, "type")
         preferred_username = _optional_str_claim(claims, "preferred_username")
         display_name = _optional_str_claim(claims, "name")
-        if subject_claim:
-            subject = subject_claim
-            subject_type = SubjectType.USER
-            username = preferred_username or subject.rsplit("/", 1)[-1]
-        elif client_id:
+        if identity_type == "application":
             subject = client_id
             subject_type = SubjectType.APPLICATION
             username = preferred_username or client_id
         else:
-            msg = "令牌缺少主体标识"
-            raise InvalidTokenError(msg)
+            if not subject_claim:
+                msg = "令牌缺少主体标识"
+                raise InvalidTokenError(msg)
+            subject = subject_claim
+            subject_type = SubjectType.USER
+            username = preferred_username or subject.rsplit("/", 1)[-1]
         if not username:
             msg = "令牌缺少主体标识"
             raise InvalidTokenError(msg)

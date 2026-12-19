@@ -6,6 +6,28 @@
 > 0.6.3 直接升到 0.6.5（提交 d9e29d2），该节原为一次记档性条目。其内容已并入
 > 下方 0.6.5 的 Fixed；不保留一个没有对应版本状态的版本号。
 
+## [0.12.0] - 2026-12-19
+
+### Added
+
+- **认证上下文统一**：认证层把每次请求的解析结果写入单一 `Authentication` 对象（`auth_method`、`credential_hash`、`subject_type`、`subject_id`、`username`、`name`、`client_id`）并存入 ASGI scope，审计中间件与调用方构造读取同一对象；认证方式统一为 `session`、`bearer`、`device_enrollment`、`authorization_code`、`logout_token`、`none`。
+- **审计客户端维度**：`api_calls` 增加 `client_id`（OAuth 客户端/`azp`）与 `credential_hash`（凭据摘要前 12 位），管理台 `web_sessions` 增加 `client_id` 记录登录客户端；迁移 `b7d1e4a9c2f6` 将历史 `actor_kind`/`actor` 映射到新字段。
+
+### Changed
+
+- **审计认证字段（BREAKING CHANGE）**：`api_calls` 移除 `actor_kind` 与复合 `actor` 列，替换为 `auth_method`、`credential_hash` 与独立的 `client_id`；`GET /api/v1/audit/calls` 查询参数改为 `auth_method`、`subject_type`、`subject_id`、`client_id`，响应字段同步更新。历史行按旧枚举映射（`session`→`session`、`anonymous`→`none`、`device`→`device_enrollment`、旧 `token` 按路径区分设备注册与 Bearer），行数守恒；降级有损，不恢复 `client_id` 与 `credential_hash`。
+- **审计页展示与详情排序**：接口审计调用方直接展示协议值 `subject_type`、`auth_method` 与 `client_id`，移除“用户”“会话”等中文映射；筛选同步使用原始值并支持 `subject_id`、`client_id`。详情面板字段按时间、标识、主体与客户端、认证、设备与请求、结果、载荷的固定顺序排列，表格样式沿用既有徽章与文本样式。
+- **用户可见品牌统一**：登录/注销/目录与权限页面不再显示第三方身份服务品牌，统一使用项目界面文案与“身份服务”“用户目录”等中性表述。
+
+### Fixed
+
+- **应用令牌主体识别**：按令牌 `type=application` 判定应用主体并以 `azp` 同时作为 `subject_id` 与 `client_id`；修正旧实现把 Client Credentials 令牌的 `sub`（所有者/应用名）误判为用户 UUID 的问题，普通用户令牌仍要求 `sub`，所有访问令牌要求 `azp`。
+- **凭据来源不降级**：会话 Cookie 存在时只走会话，无效会话不再继续尝试 Bearer；无效 Bearer 保留认证方式、凭据摘要与失败结果供审计。
+
+### Security
+
+- **审计凭据脱敏**：查询串与 JSON 请求/响应体中的认证凭据字段（授权码、令牌、会话、客户端密钥、设备注册令牌、注销令牌、密码等）写入审计前替换为 `[REDACTED]`；其他字段仍原文记录、不截断。该修订替代 2026-10-01/11-22 的“不脱敏”旧裁定，依据 OWASP Logging Cheat Sheet 并与 ADR-0014 同步。
+
 ## [0.11.2] - 2026-12-19
 
 ### Added

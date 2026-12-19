@@ -96,7 +96,7 @@ export const useSessionStore = defineStore('session', {
         this.ready = true
       }
     },
-    /** 跳转到 Casdoor 登录入口，携带当前哈希路由作为登录后回跳地址。 */
+    /** 跳转到身份服务登录入口，携带当前哈希路由作为登录后回跳地址。 */
     login() {
       const hash = window.location.hash
       const next = hash.startsWith('#/') ? `/${hash}` : '/'

@@ -6,11 +6,10 @@
 设备网关连接与断开事实的唯一来源是 devices 的 device_link_events，本表不重复
 记录（同一事实仅保留一处）。
 
-请求体原文采用全有或全无策略，不截断、不脱敏（2026-11-22 业主裁定维持 2026-10-01 的
-"如实记录"：审计价值在于如实，这是对 OWASP 禁记清单的显式偏离，ADR-0014 已记录；
-stdout 日志不记录这些字段）。数据量大且可重新获取的截图、照片、UI 节点树与 multipart
-上传体除外。过期记录清理与各表保留期登记在 app/infrastructure/retention.py（横切运维，不属
-HTTP 采集）。
+请求体原文采用全有或全无策略，不截断；查询串与 JSON 请求/响应体中的认证凭据
+字段按名称脱敏（OAuth 授权码、令牌、会话与密码不进入审计），其余字段如实记录。
+数据量大且可重新获取的截图、照片、UI 节点树与 multipart 上传体除外。过期记录清理与
+各表保留期登记在 app/infrastructure/retention.py（横切运维，不属 HTTP 采集）。
 
 存储位于 persistence/api_calls.py：采集归 HTTP 侧，写入数据库归持久化层，core 保持
 零向上依赖。
@@ -28,12 +27,13 @@ import json
 import re
 import time
 import uuid
-from collections.abc import Mapping
+from urllib.parse import parse_qsl, urlencode
 
 from fastapi import FastAPI
 from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.contracts import Authentication, AuthMethod
 from app.core.logging import request_id_var, trace_id_var
 from app.persistence import api_calls
 
@@ -80,36 +80,81 @@ def _scope_header(scope: Scope, name: str) -> str:
     return ""
 
 
-def _actor_of(scope: Scope) -> tuple[str, str]:
-    """判定调用方凭据方式，不记录凭据明文。
+_REDACTED = "[REDACTED]"
 
-    凭据明文写入审计等同于再次保存凭据；此处仅记录凭据方式与可关联标识：会话记录
-    依赖解析阶段写入 ASGI scope 的用户名（见 auth.dependencies.current_session），
-    Bearer 凭据记录摘要前 12 位。授权主体身份另由 `_audit_subject` 从同一解析阶段
-    写入的 `audit_subject` 读取。
-    """
-    from app.core.tokens import extract_bearer, hash_token
+#: 审计采集按名称脱敏的认证凭据字段；不依赖具体路由，覆盖 query 与 JSON 体。
+_SENSITIVE_KEYS = frozenset(
+    {
+        "authorization",
+        "code",
+        "state",
+        "token",
+        "token_hash",
+        "id_token",
+        "id_token_hint",
+        "access_token",
+        "refresh_token",
+        "client_secret",
+        "device_enroll_token",
+        "logout_token",
+        "password",
+    }
+)
 
-    username = scope.get("auth_actor")
-    if isinstance(username, str) and username:
-        return "session", username
-    token = extract_bearer(_scope_header(scope, "authorization"))
-    if token:
-        return "token", hash_token(token)[:12]
-    return "anonymous", ""
+
+def redact_query(query: str) -> str:
+    """脱敏查询串中的认证凭据字段；无需脱敏时保持原始查询串不变。"""
+    if not query:
+        return query
+    pairs = parse_qsl(query, keep_blank_values=True)
+    changed = False
+    redacted: list[tuple[str, str]] = []
+    for key, value in pairs:
+        if key.lower() in _SENSITIVE_KEYS:
+            redacted.append((key, _REDACTED))
+            changed = True
+        else:
+            redacted.append((key, value))
+    return urlencode(redacted) if changed else query
 
 
-def _audit_subject(scope: Scope) -> tuple[str, str, str, str]:
-    """读取认证阶段解析出的授权主体事实；匿名、无效凭据与未解析请求返回空串。"""
-    raw = scope.get("audit_subject")
-    if not isinstance(raw, Mapping):
-        return "", "", "", ""
+def redact_json_text(body: str) -> str:
+    """脱敏 JSON 文本中的认证凭据字段；非 JSON 或不含凭据字段时原文返回。"""
+    if not body:
+        return body
+    try:
+        parsed = json.loads(body)
+    except ValueError:
+        return body
+    changed = False
 
-    def text(key: str) -> str:
-        value = raw.get(key)
-        return value if isinstance(value, str) else ""
+    def scrub(value: object) -> object:
+        nonlocal changed
+        if isinstance(value, dict):
+            result: dict[str, object] = {}
+            for key, item in value.items():
+                if isinstance(key, str) and key.lower() in _SENSITIVE_KEYS:
+                    result[key] = _REDACTED
+                    changed = True
+                else:
+                    result[key] = scrub(item)
+            return result
+        if isinstance(value, list):
+            return [scrub(item) for item in value]
+        return value
 
-    return text("subject_type"), text("subject_id"), text("username"), text("name")
+    redacted = scrub(parsed)
+    if not changed:
+        return body
+    return json.dumps(redacted, ensure_ascii=False, separators=(",", ":"))
+
+
+def _authentication_of(scope: Scope) -> Authentication:
+    """读取认证层写入的唯一认证结果；未认证请求按 `none` 记录。"""
+    value = scope.get("authentication")
+    if isinstance(value, Authentication):
+        return value
+    return Authentication(auth_method=AuthMethod.NONE)
 
 
 def store_body(body: str) -> str:
@@ -155,7 +200,7 @@ class AuditMiddleware:
                 return {"type": "http.request", "body": body_bytes, "more_body": False}
 
             receive = replay_receive
-            request_body = store_body(body_bytes.decode(errors="replace"))
+            request_body = store_body(redact_json_text(body_bytes.decode(errors="replace")))
 
         started = time.perf_counter()
         captured = _ResponseCapture(path)
@@ -190,15 +235,14 @@ class AuditMiddleware:
         captured: _ResponseCapture,
         duration_ms: int,
     ) -> None:
-        query = (scope.get("query_string") or b"").decode("latin-1")
+        query = redact_query((scope.get("query_string") or b"").decode("latin-1"))
         # 来源 IP：uvicorn 按 FORWARDED_ALLOW_IPS 信任入口代理的 X-Forwarded-For 并重写
         # scope['client']；入口显式设置 X-Real-IP 时优先取它
         client_ip = _scope_header(scope, "x-real-ip")
         if not client_ip:
             client = scope.get("client")
             client_ip = client[0] if client else ""
-        actor_kind, actor = _actor_of(scope)
-        subject_type, subject_id, username, name = _audit_subject(scope)
+        authentication = _authentication_of(scope)
         await run_in_threadpool(
             api_calls.record,
             method=method,
@@ -206,16 +250,17 @@ class AuditMiddleware:
             query=query,
             status_code=captured.status_code,
             duration_ms=duration_ms,
-            actor_kind=actor_kind,
-            actor=actor,
-            subject_type=subject_type,
-            subject_id=subject_id,
-            username=username,
-            name=name,
+            auth_method=authentication.auth_method.value,
+            credential_hash=authentication.credential_hash or "",
+            subject_type=authentication.subject_type.value if authentication.subject_type else "",
+            subject_id=authentication.subject_id or "",
+            client_id=authentication.client_id or "",
+            username=authentication.username or "",
+            name=authentication.name or "",
             client_ip=client_ip,
             user_agent=_scope_header(scope, "user-agent"),
             request_body=request_body,
-            response_body=captured.stored_body(),
+            response_body=redact_json_text(captured.stored_body()),
             problem_type=captured.problem_type,
             detail=captured.detail,
         )

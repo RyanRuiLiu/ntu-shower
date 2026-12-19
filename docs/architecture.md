@@ -384,7 +384,7 @@ bathTime             各段累加，每次关阀时 += |inTime − now|
 |---|---|---|---|
 | 身份伪造 | 未授权设备连接网关；调用方伪造身份 | 设备身份与信任名单；Casdoor OIDC / JWT 签名校验；服务端会话；统一 PEP 与 OPA 默认拒绝；TLS | 设备标识不是第二凭据；物理接触设备后可冒用 |
 | 数据篡改 | 修改审计、会话、配置或项目授权数据 | 数据库约束；审计只追加；配置登记表校验；备份校验；权限写操作审计 | 拥有数据库写权限的运维者可以改库；审计记录不是不可抵赖证据 |
-| 否认 | 调用方否认执行过操作 | 接口审计记录授权主体（主体类型、主体标识、用户名、姓名）与凭据方式（`actor_kind`）、来源 IP、请求与结果；命令流水与后台任务通过 `trace_id` 与触发请求或自动化执行串联；角色与成员变更审计 | 单运维者环境缺少独立第三方见证；迁移前历史审计行主体字段为空，凭据摘要无法反推身份 |
+| 否认 | 调用方否认执行过操作 | 接口审计记录授权主体（`subject_type`、`subject_id`、`username`、`name`）、OAuth 客户端（`client_id`）与认证方式（`auth_method`）、凭据摘要（`credential_hash`）、来源 IP、请求与结果；命令流水与后台任务通过 `trace_id` 与触发请求或自动化执行串联；角色与成员变更审计 | 单运维者环境缺少独立第三方见证；迁移前历史审计行主体字段为空，凭据摘要无法反推身份 |
 | 信息泄露 | 日志、错误、备份或前端泄露个人信息 | 日志脱敏；错误不返回内部细节；备份完整性校验与独立令牌；访问最小权限 | 备份不提供保密性（ADR-0018）；会话 Cookie 为 HttpOnly，脚本不可读；XSS 仍可能以会话身份发请求，依赖 XSS 防护与 SameSite |
 | 拒绝服务 | 高频请求、超大上传、长连接占满 | 应用内限流；请求体上限；队列有界；连接数限制 | 单机部署；大规模流量仍可造成服务不可用；OPA 不可用时按默认拒绝处理 |
 | 权限提升 | 普通身份调用管理面；设备端命令越权 | 项目成员角色与设备范围；统一 PEP 调用 OPA；URL 不表达权限；默认拒绝；命令白名单 | 令牌或会话被窃取后拥有其主体被授予的项目权限与设备范围 |
@@ -402,7 +402,8 @@ bathTime             各段累加，每次关阀时 += |inTime − now|
   `GET /api/v1/auth/me` 要求已认证身份但不需要项目权限；其余接口均要求 Casdoor
   access token 或管理台服务端会话 Cookie，并经 OPA 判定。
 - 认证只解析身份：Casdoor 签发令牌，OAuth `scope` 不承载业务权限；用户主体为 OIDC
-  `sub`，外部应用主体为 Casdoor 应用 `clientId`。
+  `sub`，外部应用主体为令牌 `azp`（Casdoor Client Credentials 令牌的 `type` 为
+  `application`，其 `sub` 是所有者与应用名，不作为主体标识）。
 - 所有受保护端点统一经 FastAPI PEP 构造授权请求并调用 OPA Data API；OPA 是唯一
   PDP，默认拒绝；OPA 不可用、超时或响应无效时返回 `503 auth-unavailable`，不回退
   到其他判断路径。
@@ -459,10 +460,15 @@ bathTime             各段累加，每次关阀时 += |inTime − now|
 ### 日志、审计与隐私
 
 - 审计覆盖身份变更、权限变更、配置变更、发布、回滚、数据修正与设备控制命令。
-- 接口审计行记录认证解析出的授权主体（`subject_type`、`subject_id`、`username`、`name`）
-  与凭据方式（`actor_kind`：`session`、`token`、`anonymous`、`device`）；匿名请求、无效凭据
-  与迁移前历史行的主体字段为空。命令流水与后台任务记录 `trace_id`：HTTP 触发的操作沿用请求
+- 接口审计行记录认证解析出的三个维度：授权主体（`subject_type`、`subject_id`、`username`、
+  `name`）、OAuth 客户端（`client_id`）与认证方式（`auth_method`：`session`、`bearer`、
+  `device_enrollment`、`authorization_code`、`logout_token`、`none`），并记录凭据摘要
+  （`credential_hash`，凭据摘要前 12 位，不存明文）；匿名请求、无效凭据与迁移前历史行的
+  主体字段为空，历史 `actor_kind` 已按迁移 `b7d1e4a9c2f6` 映射。管理台会话绑定登录
+  OAuth 客户端的 `client_id`。命令流水与后台任务记录 `trace_id`：HTTP 触发的操作沿用请求
   trace-id，无 HTTP 来源的后台任务生成新的 trace-id，三类审计记录按 `trace_id` 串联。
+- 接口审计对查询串与 JSON 请求/响应体中的认证凭据字段脱敏为 `[REDACTED]`（字段清单见
+  `app/infrastructure/audit.py`）；其余字段原文记录，不截断。
 - 审计记录只追加；访问最小权限；导出记录；保留期由配置项 `audit_retention_days` 定义
   （默认值见 `app/core/config.py`）。
 - 设备端落盘文件全部有界，无需人工清理；数据库由 `infra` 的每日主机任务生成 SQLite

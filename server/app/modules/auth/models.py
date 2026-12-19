@@ -27,7 +27,8 @@ class WebSession(TimestampMixin, Base):
     """一次管理台登录对应的服务端会话。
 
     `sid` 保存 ID Token 的 `sid` 声明，用于匹配 OIDC Back-Channel Logout 令牌；
-    `id_token` 保存原始 ID Token，退出登录时作为 `id_token_hint`。
+    `client_id` 保存建立会话的 OAuth 客户端（ID Token 的 `azp`）；`id_token` 保存
+    原始 ID Token，退出登录时作为 `id_token_hint`。
     """
 
     __tablename__ = "web_sessions"
@@ -35,6 +36,7 @@ class WebSession(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     subject: Mapped[str] = mapped_column(String(128), index=True)
+    client_id: Mapped[str] = mapped_column(String(128))
     username: Mapped[str] = mapped_column(String(64))
     name: Mapped[str] = mapped_column(String(64), default="")
     sid: Mapped[str] = mapped_column(String(128), default="")

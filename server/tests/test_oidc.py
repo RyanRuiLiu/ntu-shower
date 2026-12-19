@@ -54,19 +54,53 @@ def test_access_token_identity_ignores_business_like_scope_claim() -> None:
     assert identity.client_id == "test-client"
 
 
-def test_access_token_falls_back_to_azp_for_machine_identity() -> None:
+def test_access_token_uses_azp_for_casdoor_machine_identity() -> None:
+    """Casdoor v4.37 的 Client Credentials 令牌同时带 sub（owner/应用名）与 type=application；
+    应用主体必须取 azp（application.ClientId），不能把 sub 当作用户 UUID。
+    """
     token = FAKE_IDP.access_token(
-        "ignored",
-        overrides={"sub": None, "preferred_username": None, "name": None, "azp": "tools-client"},
+        "flash-app",
+        display_name="Flash App",
+        overrides={
+            "sub": "ryanliu/flash-app",
+            "type": "application",
+            "preferred_username": "flash-app",
+            "azp": "tools-client",
+        },
     )
 
     identity = _verifier().verify_access_token(token)
 
     assert identity.subject == "tools-client"
     assert identity.subject_type is SubjectType.APPLICATION
-    assert identity.username == "tools-client"
-    assert identity.name == "tools-client"
+    assert identity.username == "flash-app"
+    assert identity.name == "Flash App"
     assert identity.client_id == "tools-client"
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"sub": "ryanliu/flash-app", "type": "application", "azp": None},
+        {"sub": None, "type": None, "azp": "tools-client"},
+        {"sub": None, "azp": None},
+    ],
+)
+def test_access_token_requires_subject_and_client_identity(overrides: dict[str, Any]) -> None:
+    token = FAKE_IDP.access_token(overrides={**overrides, "preferred_username": None, "name": None})
+
+    with pytest.raises(InvalidTokenError):
+        _verifier().verify_access_token(token)
+
+
+def test_access_token_rejects_machine_identity_without_azp() -> None:
+    token = FAKE_IDP.access_token(
+        "flash-app",
+        overrides={"sub": "ryanliu/flash-app", "type": "application", "azp": None},
+    )
+
+    with pytest.raises(InvalidTokenError):
+        _verifier().verify_access_token(token)
 
 
 def test_access_token_falls_back_from_subject() -> None:

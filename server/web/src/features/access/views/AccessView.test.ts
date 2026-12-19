@@ -223,7 +223,7 @@ describe('成员与权限页面', () => {
     })
   })
 
-  it('通过 Casdoor 目录搜索选择用户并新增成员', async () => {
+  it('通过用户目录搜索选择用户并新增成员', async () => {
     const view = await render()
 
     await view.find('#directoryKeyword').setValue('new')
@@ -254,7 +254,7 @@ describe('成员与权限页面', () => {
   })
 
   it('目录搜索失败时显示错误且不产生可选结果', async () => {
-    mocks.searchDirectoryUsers.mockRejectedValue(new Error('Casdoor 不可用'))
+    mocks.searchDirectoryUsers.mockRejectedValue(new Error('用户目录不可用'))
     const view = await render()
 
     await view.find('#directoryKeyword').setValue('nobody')
@@ -262,7 +262,7 @@ describe('成员与权限页面', () => {
     await flushPromises()
 
     const toast = useToastStore()
-    expect(toast.items.some((item) => item.message.includes('Casdoor 不可用'))).toBe(true)
+    expect(toast.items.some((item) => item.message.includes('用户目录不可用'))).toBe(true)
     expect(view.text()).toContain('未找到匹配用户')
   })
 

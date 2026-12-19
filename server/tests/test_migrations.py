@@ -118,7 +118,7 @@ def test_system_roles_migration_keeps_foreign_key_rows(tmp_path: Path, monkeypat
 def test_audit_identity_migration_preserves_history_and_downgrades(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """前序审计数据升级后保留且新列为空；降级移除新列且不丢失原有审计行。"""
+    """9f2c 迁移：前序审计数据升级后保留且新列为空；降级移除新列且不丢失原有审计行。"""
     url = f"sqlite:///{(tmp_path / 'audit-identity.db').as_posix()}"
     cfg = _config(url)
     command.upgrade(cfg, "c3f4a91b2e70")
@@ -143,7 +143,7 @@ def test_audit_identity_migration_preserves_history_and_downgrades(
                 {"now": now},
             )
 
-        command.upgrade(cfg, "head")
+        command.upgrade(cfg, "9f2c4d7e1a80")
         with engine.connect() as connection:
             api_row = connection.execute(
                 text(
@@ -169,5 +169,128 @@ def test_audit_identity_migration_preserves_history_and_downgrades(
                 connection.execute(text("SELECT trace_id FROM api_calls WHERE request_id = 'req-history'")).scalar_one()
                 == "trace-history"
             )
+    finally:
+        engine.dispose()
+
+
+def test_audit_auth_context_migration_maps_legacy_rows_and_rolls_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """b7d1：旧认证列按语义映射到 auth_method/credential_hash/client_id，web_sessions 绑定客户端；
+    降级恢复旧列与旧枚举，历史行数量守恒。"""
+    from app.core import config as config_module
+
+    monkeypatch.setattr(config_module.settings, "oidc_client_id", "migration-client")
+    url = f"sqlite:///{(tmp_path / 'audit-auth-context.db').as_posix()}"
+    cfg = _config(url)
+    command.upgrade(cfg, "9f2c4d7e1a80")
+    now = "2026-12-19 00:00:00"
+    engine = create_db_engine(url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO web_sessions (token_hash, subject, username, name, sid, id_token, last_seen_at, "
+                    "created_at, updated_at) VALUES ('hash-1', 'ryanliu/ryan', 'ryan', 'Ryan', 'sid-1', 'id-1', "
+                    ":now, :now, :now)"
+                ),
+                {"now": now},
+            )
+            legacy_rows = [
+                ("req-session", "session", "ryan", None, "/api/v1/auth/me", None),
+                ("req-session-username", "session", "", "alice", "/api/v1/auth/me", None),
+                ("req-bearer", "token", "000000000001", None, "/api/v1/devices", None),
+                ("req-enroll", "token", "000000000002", None, "/api/v1/devices/enroll", None),
+                ("req-device", "device", "devhash12345", None, "/api/v1/devices", None),
+                ("req-anonymous", "anonymous", "", None, "/api/v1/ota/releases", None),
+            ]
+            for index, (request_id, actor_kind, actor, username, path, _) in enumerate(legacy_rows, start=1):
+                connection.execute(
+                    text(
+                        "INSERT INTO api_calls (requested_at, request_id, trace_id, actor_kind, actor, subject_type, "
+                        "subject_id, username, name, method, path, query, request_body, status_code, duration_ms, "
+                        "created_at) VALUES (:now, :request_id, :trace_id, :actor_kind, :actor, NULL, NULL, :username, "
+                        "NULL, 'GET', :path, 'x=1', :body, 200, 5, :now)"
+                    ),
+                    {
+                        "now": now,
+                        "request_id": request_id,
+                        "trace_id": f"trace-{index}",
+                        "actor_kind": actor_kind,
+                        "actor": actor,
+                        "username": username,
+                        "path": path,
+                        "body": f'{{"row":"{request_id}"}}',
+                    },
+                )
+
+        command.upgrade(cfg, "head")
+        with engine.connect() as connection:
+            assert connection.execute(text("SELECT client_id FROM web_sessions")).scalar_one() == "migration-client"
+            rows = {
+                row.request_id: tuple(row)
+                for row in connection.execute(
+                    text(
+                        "SELECT request_id, auth_method, credential_hash, subject_type, subject_id, client_id, "
+                        "username, name, query, request_body, trace_id FROM api_calls ORDER BY id"
+                    )
+                ).all()
+            }
+            assert len(rows) == 6
+            assert rows["req-session"][1:] == (
+                "session",
+                None,
+                None,
+                None,
+                None,
+                "ryan",
+                None,
+                "x=1",
+                '{"row":"req-session"}',
+                "trace-1",
+            )
+            assert rows["req-session-username"][1:] == (
+                "session",
+                None,
+                None,
+                None,
+                None,
+                "alice",
+                None,
+                "x=1",
+                '{"row":"req-session-username"}',
+                "trace-2",
+            )
+            assert rows["req-bearer"][1:6] == ("bearer", "000000000001", None, None, None)
+            assert rows["req-enroll"][1:6] == ("device_enrollment", "000000000002", None, None, None)
+            assert rows["req-device"][1:6] == ("device_enrollment", "devhash12345", None, None, None)
+            assert rows["req-anonymous"][1:6] == ("none", None, None, None, None)
+
+        command.downgrade(cfg, "9f2c4d7e1a80")
+        with engine.connect() as connection:
+            api_columns = {row[1] for row in connection.execute(text("PRAGMA table_info(api_calls)"))}
+            assert {"actor_kind", "actor", "subject_type", "subject_id", "username", "name"}.issubset(api_columns)
+            assert {"auth_method", "credential_hash", "client_id"}.isdisjoint(api_columns)
+            assert "client_id" not in {row[1] for row in connection.execute(text("PRAGMA table_info(web_sessions)"))}
+            downgraded = {
+                row.request_id: tuple(row)
+                for row in connection.execute(
+                    text("SELECT request_id, actor_kind, actor, username, trace_id FROM api_calls ORDER BY id")
+                ).all()
+            }
+            assert len(downgraded) == 6
+            assert downgraded["req-session"] == ("req-session", "session", "ryan", "ryan", "trace-1")
+            assert downgraded["req-session-username"] == (
+                "req-session-username",
+                "session",
+                "alice",
+                "alice",
+                "trace-2",
+            )
+            assert downgraded["req-bearer"] == ("req-bearer", "token", "000000000001", None, "trace-3")
+            assert downgraded["req-enroll"] == ("req-enroll", "device", "000000000002", None, "trace-4")
+            assert downgraded["req-device"] == ("req-device", "device", "devhash12345", None, "trace-5")
+            assert downgraded["req-anonymous"] == ("req-anonymous", "anonymous", "", None, "trace-6")
+            assert connection.execute(text("SELECT count(*) FROM web_sessions")).scalar_one() == 1
     finally:
         engine.dispose()

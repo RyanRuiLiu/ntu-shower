@@ -25,7 +25,7 @@ from fastapi.security import OAuth2
 from sqlalchemy.orm import Session
 from starlette.routing import BaseRoute
 
-from app.contracts import Caller, DeviceRecord
+from app.contracts import Authentication, AuthMethod, Caller, DeviceRecord, SubjectType
 from app.core.config import settings
 from app.core.connections import manager
 from app.core.problems import (
@@ -38,12 +38,11 @@ from app.core.problems import (
     UNTRUSTED_DEVICE,
     ApiProblemError,
 )
-from app.core.tokens import extract_bearer
+from app.core.tokens import credential_hash, extract_bearer
 from app.db.deps import get_db
 from app.modules.auth import access, crud, oidc
 from app.modules.auth.authorizer import AuthorizationUnavailableError, get_opa_client
 from app.modules.auth.crud import SessionInfo
-from app.modules.auth.models import SubjectType
 from app.modules.auth.permissions import (
     Permission,
     get_definition,
@@ -57,7 +56,7 @@ _OAUTH_SCOPES: dict[str, str] = {
     "profile": "基础资料",
 }
 
-#: OpenAPI 安全方案：Casdoor 签发的 OAuth 2.0 access token（Bearer）。
+#: OpenAPI 安全方案：身份服务签发的 OAuth 2.0 access token（Bearer）。
 #: OAuth scope 只表达标准 OIDC 客户端范围；业务权限由项目角色与 OPA 决定。
 oauth2_scheme = OAuth2(
     flows={
@@ -74,51 +73,49 @@ oauth2_scheme = OAuth2(
     },
     scheme_name="ntu-shower-auth",
     description=(
-        "Casdoor 签发的 OAuth 2.0 access token。请求令牌时以 RFC 8707 resource 参数指定 "
+        "身份服务签发的 OAuth 2.0 access token。请求令牌时以 RFC 8707 resource 参数指定 "
         "`PUBLIC_BASE_URL` 作为 API 受众；业务权限来自项目成员角色与设备范围，不放在 scope 中。"
     ),
     auto_error=False,
 )
 
 
-def _set_audit_subject(
-    request: Request,
-    *,
-    subject_type: SubjectType,
-    subject_id: str,
-    username: str,
-    name: str,
-) -> None:
-    """把已解析的主体身份写入 ASGI scope，供审计中间件记录到接口审计行。"""
-    request.scope["audit_subject"] = {
-        "subject_type": subject_type.value,
-        "subject_id": subject_id,
-        "username": username,
-        "name": name,
-    }
+#: ASGI scope 中的统一认证结果键；认证层只写一次，审计与调用方构造读取同一对象。
+AUTHENTICATION_SCOPE_KEY = "authentication"
 
 
-def apply_session_identity(request: Request, info: SessionInfo) -> None:
-    """把解析出的服务端会话身份写入 ASGI scope，供审计中间件记录。"""
-    request.scope["auth_actor"] = info.username
-    _set_audit_subject(
-        request,
+def set_authentication(request: Request, authentication: Authentication) -> None:
+    """把本次请求的认证结果写入 ASGI scope，供审计中间件与后续依赖读取。"""
+    request.scope[AUTHENTICATION_SCOPE_KEY] = authentication
+
+
+def _session_authentication(
+    info: SessionInfo | None,
+    credential_digest: str,
+) -> Authentication:
+    if info is None:
+        return Authentication(
+            auth_method=AuthMethod.SESSION,
+            credential_hash=credential_digest,
+        )
+    return Authentication(
+        auth_method=AuthMethod.SESSION,
+        credential_hash=credential_digest,
         subject_type=SubjectType.USER,
         subject_id=info.subject,
         username=info.username,
         name=info.name or info.username,
+        client_id=info.client_id,
     )
 
 
 def current_session(request: Request, session: Session = Depends(get_db)) -> SessionInfo | None:
-    """解析管理台服务端会话；无 Cookie、令牌无效或已过期均返回 None。
-
-    有效会话将操作者用户名写入 ASGI scope 的 `auth_actor`，并把用户主体身份写入
-    `audit_subject`，供审计中间件记录。
-    """
-    info = crud.resolve_session(session, request.cookies.get(oidc.SESSION_COOKIE_NAME))
-    if info is not None:
-        apply_session_identity(request, info)
+    """解析管理台服务端会话；无 Cookie 返回 None，无效或过期会话记录尝试结果后返回 None。"""
+    cookie = request.cookies.get(oidc.SESSION_COOKIE_NAME)
+    if cookie is None:
+        return None
+    info = crud.resolve_session(session, cookie)
+    set_authentication(request, _session_authentication(info, credential_hash(cookie)))
     return info
 
 
@@ -153,50 +150,55 @@ def _resolve(
     info: SessionInfo | None,
     authorization: str | None = None,
 ) -> Caller | None:
-    """会话 Cookie 优先，其次 Bearer access token；均缺省时返回 None。"""
+    """按唯一凭据来源解析调用方：会话 Cookie 存在时只走会话，否则解析 Bearer。
+
+    无效会话不降级尝试 Bearer；无效 Bearer 保留尝试摘要并返回 401。无凭据时
+    写入 `none` 认证结果并返回 None。
+    """
     if info is not None:
-        result = _build_caller(
+        return _build_caller(
             session,
             subject=info.subject,
             subject_type=SubjectType.USER,
             username=info.username,
             name=info.name,
-            client_id=None,
+            client_id=info.client_id,
         )
-        _set_audit_subject(
-            request,
-            subject_type=SubjectType.USER,
-            subject_id=result["subject"],
-            username=result["username"],
-            name=result["name"],
-        )
-        return result
+    if request.cookies.get(oidc.SESSION_COOKIE_NAME) is not None:
+        return None
     header = authorization if authorization is not None else request.headers.get("authorization")
     token = extract_bearer(header)
     if token is None:
+        set_authentication(request, Authentication(auth_method=AuthMethod.NONE))
         return None
+    digest = credential_hash(token)
+    set_authentication(request, Authentication(auth_method=AuthMethod.BEARER, credential_hash=digest))
     try:
         identity = oidc.verify_access_token(token)
     except oidc.InvalidTokenError as exc:
         raise ApiProblemError(INVALID_TOKEN) from exc
     except oidc.VerificationUnavailableError as exc:
         raise ApiProblemError(AUTH_UNAVAILABLE) from exc
-    result = _build_caller(
+    set_authentication(
+        request,
+        Authentication(
+            auth_method=AuthMethod.BEARER,
+            credential_hash=digest,
+            subject_type=identity.subject_type,
+            subject_id=identity.subject,
+            username=identity.username,
+            name=identity.name,
+            client_id=identity.client_id,
+        ),
+    )
+    return _build_caller(
         session,
         subject=identity.subject,
         subject_type=identity.subject_type,
         username=identity.username,
         name=identity.name,
-        client_id=identity.client_id or None,
+        client_id=identity.client_id,
     )
-    _set_audit_subject(
-        request,
-        subject_type=result["subject_type"],
-        subject_id=result["subject"],
-        username=result["username"],
-        name=result["name"],
-    )
-    return result
 
 
 def optional_caller(

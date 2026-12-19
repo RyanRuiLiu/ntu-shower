@@ -2,7 +2,7 @@
 /**
  * 成员与权限：项目角色、权限目录、成员角色分配与设备范围维护。
  *
- * 身份由 Casdoor 认证，成员以 Casdoor 用户 id 或应用 clientId（subject_id）登记；
+ * 身份由统一身份服务提供，成员以用户 id 或应用 clientId（subject_id）登记；
  * 角色权限与设备范围保存在项目数据库，最终授权由服务端 OPA 策略判定。
  * 成员名单位于上方，下方双栏分别承载成员表单/详情与角色维护；表格限高内滚，
  * 编辑不在表格行内展开。
@@ -449,7 +449,7 @@ async function saveMember() {
     } else if (subjectType.value === 'user') {
       const user = selectedUser.value
       if (!user) {
-        toast.showFailure('请先搜索并选择 Casdoor 用户')
+        toast.showFailure('请先搜索并选择用户')
         return
       }
       await api.createMember({
@@ -701,14 +701,14 @@ onMounted(reload)
                     v-model="subjectType"
                     @change="onSubjectTypeChange"
                   >
-                    <option value="user">Casdoor 用户</option>
-                    <option value="application">Casdoor 应用（clientId）</option>
+                    <option value="user">用户</option>
+                    <option value="application">应用（clientId）</option>
                   </select>
                 </div>
 
                 <template v-if="subjectType === 'user'">
                   <div class="field">
-                    <label for="directoryKeyword">搜索 Casdoor 用户</label>
+                    <label for="directoryKeyword">搜索用户</label>
                     <div class="field-row">
                       <input
                         id="directoryKeyword"
@@ -746,7 +746,7 @@ onMounted(reload)
                     找到 {{ directoryResults.length }} 个用户
                   </p>
                   <div v-if="directoryResults.length > 0" class="field">
-                    <div class="choice-list" role="listbox" aria-label="Casdoor 用户搜索结果">
+                    <div class="choice-list" role="listbox" aria-label="用户搜索结果">
                       <button
                         v-for="user in directoryResults"
                         :key="user.id"

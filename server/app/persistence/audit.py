@@ -21,7 +21,7 @@ from typing import Any
 from sqlalchemy import JSON, ForeignKey, Index, Integer, String, Text, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from app.contracts import ActorKind, CommandAuditRecord, CommandStatus, JobOutcome, SubjectType
+from app.contracts import AuthMethod, CommandAuditRecord, CommandStatus, JobOutcome, SubjectType
 from app.contracts import JobRun as JobRunView
 from app.core import outcomes, reason_codes
 from app.core.clock import format_rfc3339
@@ -293,10 +293,11 @@ def insert_api_call(
     path: str,
     status_code: int,
     duration_ms: int,
-    actor_kind: str = "",
-    actor: str = "",
+    auth_method: str = "",
+    credential_hash: str | None = None,
     subject_type: str | None = None,
     subject_id: str | None = None,
+    client_id: str | None = None,
     username: str | None = None,
     name: str | None = None,
     client_ip: str | None = None,
@@ -317,10 +318,11 @@ def insert_api_call(
             path=path,
             status_code=status_code,
             duration_ms=duration_ms,
-            actor_kind=ActorKind(actor_kind) if actor_kind else ActorKind.ANONYMOUS,
-            actor=actor,
+            auth_method=AuthMethod(auth_method) if auth_method else AuthMethod.NONE,
+            credential_hash=credential_hash,
             subject_type=SubjectType(subject_type) if subject_type else None,
             subject_id=subject_id,
+            client_id=client_id,
             username=username,
             name=name,
             client_ip=client_ip,
@@ -341,19 +343,22 @@ def insert_api_call(
 def list_api_calls(
     session: Session,
     *,
-    actor_kind: str | None = None,
+    auth_method: str | None = None,
     subject_type: str | None = None,
     subject_id: str | None = None,
+    client_id: str | None = None,
     limit: int = 100,
 ) -> list[dict[str, Any]]:
     """按时间倒序取审计行（/api/v1/audit/calls），requested_at 是 RFC 3339。"""
     stmt = select(ApiCall).order_by(ApiCall.id.desc()).limit(limit)
-    if actor_kind:
-        stmt = stmt.where(ApiCall.actor_kind == actor_kind)
+    if auth_method:
+        stmt = stmt.where(ApiCall.auth_method == auth_method)
     if subject_type:
         stmt = stmt.where(ApiCall.subject_type == subject_type)
     if subject_id:
         stmt = stmt.where(ApiCall.subject_id == subject_id)
+    if client_id:
+        stmt = stmt.where(ApiCall.client_id == client_id)
     rows = session.scalars(stmt).all()
     out: list[dict[str, Any]] = []
     for row in rows:
@@ -362,10 +367,11 @@ def list_api_calls(
                 "requested_at": format_rfc3339(row.requested_at),
                 "request_id": row.request_id,
                 "trace_id": row.trace_id,
-                "actor_kind": str(row.actor_kind),
-                "actor": row.actor,
+                "auth_method": str(row.auth_method),
+                "credential_hash": row.credential_hash,
                 "subject_type": str(row.subject_type) if row.subject_type else None,
                 "subject_id": row.subject_id,
+                "client_id": row.client_id,
                 "username": row.username,
                 "name": row.name,
                 "client_ip": row.client_ip,

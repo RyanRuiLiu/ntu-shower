@@ -56,7 +56,7 @@ class CasdoorDirectory:
         if not clean_keyword:
             return []
         if not self.issuer or not self.client_id or not self.client_secret or not self.organization:
-            msg = "Casdoor 用户目录配置不完整"
+            msg = "用户目录配置不完整"
             raise DirectoryUnavailableError(msg)
         url = f"{self.issuer}/api/get-users"
         users: dict[str, DirectoryUser] = {}
@@ -81,11 +81,11 @@ class CasdoorDirectory:
                     response.raise_for_status()
                     payload = response.json()
                     if not isinstance(payload, dict):
-                        msg = "Casdoor 用户目录响应不是 JSON 对象"
+                        msg = "用户目录响应不是 JSON 对象"
                         raise DirectoryUnavailableError(msg)
                     data = cast(dict[str, Any], payload)
                     if data.get("status") != "ok" or not isinstance(data.get("data"), list):
-                        msg = str(data.get("msg") or "Casdoor 用户目录响应无效")
+                        msg = str(data.get("msg") or "用户目录响应无效")
                         raise DirectoryUnavailableError(msg)
                     for item in cast(list[Any], data["data"]):
                         if not isinstance(item, dict):
@@ -98,7 +98,7 @@ class CasdoorDirectory:
                         display_name = raw_display if isinstance(raw_display, str) and raw_display else raw_name
                         users.setdefault(raw_id, DirectoryUser(id=raw_id, username=raw_name, name=display_name))
         except (httpx2.HTTPError, ValueError) as exc:
-            msg = f"无法查询 Casdoor 用户目录：{url}"
+            msg = f"无法查询用户目录：{url}"
             raise DirectoryUnavailableError(msg) from exc
         return list(users.values())[:_MAX_RESULTS]
 

@@ -24,8 +24,10 @@ type Row = Record<string, unknown>
 interface AuditQuery {
   deviceId: string
   limit: number
-  actorKind: string
+  authMethod: string
   subjectType: string
+  subjectId: string
+  clientId: string
 }
 
 interface Tab {
@@ -37,18 +39,11 @@ interface Tab {
   time: (row: Row) => string
 }
 
-const SUBJECT_TYPE_LABEL: Record<string, string> = { user: '用户', application: '应用' }
-const ACTOR_KIND_LABEL: Record<string, string> = {
-  session: '会话',
-  token: '令牌',
-  anonymous: '匿名',
-  device: '设备',
-}
-
 const devices = useDevicesStore()
 
 const mono = (text: unknown) => `<span class="mono">${esc(text ?? '')}</span>`
 const muted = (text: unknown) => `<span class="muted">${esc(text ?? PLACEHOLDER)}</span>`
+const badge = (text: string) => `<span class="badge">${esc(text)}</span>`
 
 function textOf(value: unknown): string {
   return typeof value === 'string' ? value : ''
@@ -58,23 +53,20 @@ function requesterCell(row: Row): string {
   const name = textOf(row.name)
   const username = textOf(row.username)
   const subjectId = textOf(row.subject_id)
-  const label =
-    name && username && name !== username ? `${name}（${username}）` : name || username || subjectId
-  const actorKind = textOf(row.actor_kind)
-  const actor = textOf(row.actor)
+  const subjectType = textOf(row.subject_type)
+  const authMethod = textOf(row.auth_method)
+  const clientId = textOf(row.client_id)
   const parts: string[] = []
-  if (label) {
-    parts.push(`<span>${esc(label)}</span>`)
-    if (row.subject_type)
-      parts.push(muted(SUBJECT_TYPE_LABEL[textOf(row.subject_type)] ?? row.subject_type))
-  } else if (actorKind === 'token' && actor) {
-    parts.push(muted('凭据摘要'), mono(actor))
-  } else if (actorKind !== 'anonymous' && actor) {
-    parts.push(mono(actor))
-  } else {
-    parts.push(muted('匿名'))
+  if (name && username && name !== username) {
+    parts.push(`<span>${esc(name)}</span>`, muted(`(${username})`))
+  } else if (name || username) {
+    parts.push(`<span>${esc(name || username)}</span>`)
+  } else if (subjectId) {
+    parts.push(mono(subjectId))
   }
-  if (actorKind && label) parts.push(mono(ACTOR_KIND_LABEL[actorKind] ?? actorKind))
+  if (subjectType) parts.push(badge(subjectType))
+  if (authMethod) parts.push(badge(authMethod))
+  if (clientId) parts.push(mono(clientId))
   if (row.client_ip) parts.push(muted(row.client_ip))
   return parts.join(' ')
 }
@@ -111,7 +103,7 @@ type TabKey = 'api' | 'command' | 'job' | 'install' | 'link'
 const TABS: Record<TabKey, Tab> = {
   api: {
     label: '接口调用',
-    title: '每一次后台请求：谁、经何种凭据、从哪个 IP、调了什么、结果如何',
+    title: '每一次后台请求：谁、经哪个 OAuth 客户端、何种认证方式、从哪个 IP、调了什么、结果如何',
     headers: ['调用方', '请求', '状态', '耗时', '问题'],
     time: (row) => String(row.requested_at ?? ''),
     cells: (row) => [
@@ -123,8 +115,10 @@ const TABS: Record<TabKey, Tab> = {
     ],
     load: (query) =>
       api.auditCalls({
-        actor_kind: query.actorKind || undefined,
+        auth_method: query.authMethod || undefined,
         subject_type: query.subjectType || undefined,
+        subject_id: query.subjectId || undefined,
+        client_id: query.clientId || undefined,
         limit: query.limit,
       }),
   },
@@ -204,8 +198,10 @@ const tab = ref<TabKey>('api')
 const rows = ref<Record<string, Row[]>>({})
 const selected = ref<Record<string, number>>({})
 const scopeAll = ref(true)
-const actorKind = ref('')
+const authMethod = ref('')
 const subjectType = ref('')
+const subjectId = ref('')
+const clientId = ref('')
 const limit = ref(50)
 const loaded = ref(new Set<TabKey>())
 const loadingKey = ref<TabKey | ''>('')
@@ -245,8 +241,10 @@ async function loadTab(key: TabKey) {
     const data = await def.load({
       deviceId,
       limit: limit.value,
-      actorKind: actorKind.value,
+      authMethod: authMethod.value,
       subjectType: subjectType.value,
+      subjectId: subjectId.value,
+      clientId: clientId.value,
     })
     if (seq !== requestSeq) return
     rows.value = { ...rows.value, [key]: data }
@@ -305,10 +303,63 @@ function onTableKeydown(event: KeyboardEvent) {
   nextRow.focus()
 }
 
+/** 详情字段顺序：时间 → 标识 → 主体与客户端 → 认证 → 设备与请求 → 结果 → 载荷；未列出的字段按响应原序追加。 */
+const DETAIL_FIELD_ORDER = [
+  'requested_at',
+  'occurred_at',
+  'applied_at',
+  'created_at',
+  'finished_at',
+  'request_id',
+  'trace_id',
+  'command_id',
+  'subject_type',
+  'subject_id',
+  'client_id',
+  'username',
+  'name',
+  'auth_method',
+  'credential_hash',
+  'client_ip',
+  'user_agent',
+  'device_id',
+  'door_no',
+  'session_id',
+  'cert_no',
+  'method',
+  'path',
+  'query',
+  'action',
+  'job',
+  'version',
+  'kind',
+  'event',
+  'status_code',
+  'status',
+  'outcome',
+  'duration_ms',
+  'threshold_s',
+  'problem_type',
+  'reason_code',
+  'reason',
+  'terminal_message',
+  'detail',
+  'params',
+  'request_body',
+  'response_body',
+  'data',
+]
+
+const DETAIL_FIELD_ORDER_INDEX = new Map(DETAIL_FIELD_ORDER.map((key, index) => [key, index]))
+
 function detailEntries(row: Row): [string, unknown][] {
-  return Object.entries(row).filter(
-    ([, value]) => value !== null && value !== undefined && value !== '',
-  )
+  return Object.entries(row)
+    .filter(([, value]) => value !== null && value !== undefined && value !== '')
+    .sort(([a], [b]) => {
+      const ai = DETAIL_FIELD_ORDER_INDEX.get(a) ?? DETAIL_FIELD_ORDER.length
+      const bi = DETAIL_FIELD_ORDER_INDEX.get(b) ?? DETAIL_FIELD_ORDER.length
+      return ai - bi
+    })
 }
 </script>
 
@@ -346,21 +397,42 @@ function detailEntries(row: Row): [string, unknown][] {
                   class="scope-select"
                   @change="reset"
                 >
-                  <option value="">全部主体</option>
-                  <option value="user">用户</option>
-                  <option value="application">应用</option>
+                  <option value="">全部 subject_type</option>
+                  <option value="user">user</option>
+                  <option value="application">application</option>
                 </select>
+                <input
+                  v-model.trim="subjectId"
+                  type="text"
+                  aria-label="主体标识"
+                  class="scope-select"
+                  placeholder="subject_id"
+                  autocomplete="off"
+                  @change="reset"
+                />
                 <select
-                  v-model="actorKind"
-                  aria-label="凭据方式"
+                  v-model="authMethod"
+                  aria-label="认证方式"
                   class="scope-select"
                   @change="reset"
                 >
-                  <option value="">全部凭据</option>
-                  <option value="session">会话</option>
-                  <option value="token">令牌</option>
-                  <option value="anonymous">匿名</option>
+                  <option value="">全部 auth_method</option>
+                  <option value="session">session</option>
+                  <option value="bearer">bearer</option>
+                  <option value="device_enrollment">device_enrollment</option>
+                  <option value="authorization_code">authorization_code</option>
+                  <option value="logout_token">logout_token</option>
+                  <option value="none">none</option>
                 </select>
+                <input
+                  v-model.trim="clientId"
+                  type="text"
+                  aria-label="客户端标识"
+                  class="scope-select"
+                  placeholder="client_id"
+                  autocomplete="off"
+                  @change="reset"
+                />
               </template>
               <select
                 v-else

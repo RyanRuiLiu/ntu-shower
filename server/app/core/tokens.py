@@ -12,6 +12,8 @@ import hashlib
 import secrets
 
 TOKEN_BYTES = 32
+#: 审计凭据摘要保留的十六进制前缀长度：足以跨请求关联，不足以还原或冒用凭据。
+CREDENTIAL_HASH_CHARS = 12
 
 
 def generate_token() -> str:
@@ -24,6 +26,11 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def credential_hash(credential: str) -> str:
+    """审计用凭据关联摘要：只保留哈希前缀，不保存凭据明文。"""
+    return hash_token(credential)[:CREDENTIAL_HASH_CHARS]
+
+
 def extract_bearer(header: str | None) -> str | None:
     """从 `Authorization: Bearer <token>` 中取出令牌；格式不符返回 None。"""
     if not header:
@@ -34,4 +41,11 @@ def extract_bearer(header: str | None) -> str | None:
     return value.strip()
 
 
-__all__: list[str] = ["TOKEN_BYTES", "extract_bearer", "generate_token", "hash_token"]
+__all__: list[str] = [
+    "CREDENTIAL_HASH_CHARS",
+    "TOKEN_BYTES",
+    "credential_hash",
+    "extract_bearer",
+    "generate_token",
+    "hash_token",
+]

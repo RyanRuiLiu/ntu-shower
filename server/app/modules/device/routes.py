@@ -30,7 +30,7 @@ import hmac
 from fastapi import APIRouter, Depends, Query, Request, Security
 from sqlalchemy.orm import Session
 
-from app.contracts import Caller, CommandOutcome, DeviceLogKind
+from app.contracts import Authentication, AuthMethod, Caller, CommandOutcome, DeviceLogKind
 from app.core import actions
 from app.core.clock import now_rfc3339
 from app.core.config import settings
@@ -46,7 +46,7 @@ from app.core.problems import (
     ApiProblemError,
 )
 from app.core.protocol import as_int
-from app.core.tokens import extract_bearer, hash_token
+from app.core.tokens import credential_hash, extract_bearer, hash_token
 from app.db.base import utcnow
 from app.db.deps import get_db
 from app.db.session import run_with_session
@@ -55,6 +55,7 @@ from app.modules.auth.dependencies import (
     optional_caller,
     require_device,
     require_fleet,
+    set_authentication,
 )
 from app.modules.auth.permissions import Permission, allowed_actions
 from app.modules.device import crud, schemas, service
@@ -100,6 +101,13 @@ def enroll_device(
         凭据明文只出现在本次响应；服务端以哈希后常量时间比较，不暴露时序。
     """
     claim = extract_bearer(request.headers.get("authorization"))
+    set_authentication(
+        request,
+        Authentication(
+            auth_method=AuthMethod.DEVICE_ENROLLMENT,
+            credential_hash=credential_hash(claim) if claim else None,
+        ),
+    )
     configured = settings.device_enroll_token
     if not configured or claim is None or not hmac.compare_digest(hash_token(claim), hash_token(configured)):
         raise ApiProblemError(INVALID_DEVICE_CLAIM, "注册令牌缺失或无效")

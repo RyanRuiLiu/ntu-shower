@@ -23,6 +23,7 @@ class SessionInfo:
     """有效服务端会话的只读视图。"""
 
     subject: str
+    client_id: str
     username: str
     name: str
     sid: str
@@ -42,6 +43,7 @@ def create_session(
     db: Session,
     *,
     subject: str,
+    client_id: str,
     username: str,
     name: str,
     sid: str,
@@ -56,6 +58,7 @@ def create_session(
         WebSession(
             token_hash=hash_token(token),
             subject=subject,
+            client_id=client_id,
             username=username,
             name=name,
             sid=sid,
@@ -88,6 +91,7 @@ def resolve_session(db: Session, token: str | None, *, now: datetime | None = No
         db.commit()
     return SessionInfo(
         subject=row.subject,
+        client_id=row.client_id,
         username=row.username,
         name=row.name,
         sid=row.sid,

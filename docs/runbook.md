@@ -33,10 +33,13 @@
 三张审计表、设备端痕迹与 stdout 事件流以 `command_id` 与 `trace_id` 贯通（标准见 docs/adr/「可观测性」）：
 
 ```bash
-# ① HTTP 审计（谁、经何种凭据、何时、调了什么、结果）。管理面需具备 audit:read 权限的成员 access token
-#   可按 actor_kind、subject_type、subject_id 过滤；api_calls 不关联设备，不接受 device_id
+# ① HTTP 审计（谁、经哪个 OAuth 客户端、何种认证方式、何时、调了什么、结果）。管理面需具备 audit:read 权限的成员 access token
+#   可按 auth_method、subject_type、subject_id、client_id 过滤；api_calls 不关联设备，不接受 device_id
 curl -s -H "Authorization: Bearer <Casdoor access token>" \
   "https://ntu-shower.ryanliu.cn/api/v1/audit/calls?subject_type=user&limit=100"
+#   认证方式：session / bearer / device_enrollment / authorization_code / logout_token / none
+curl -s -H "Authorization: Bearer <Casdoor access token>" \
+  "https://ntu-shower.ryanliu.cn/api/v1/audit/calls?auth_method=bearer&client_id=<client_id>&limit=100"
 
 # ② 命令级审计（trace_id 与 ① 互通）
 curl -s -H "Authorization: Bearer <Casdoor access token>" \

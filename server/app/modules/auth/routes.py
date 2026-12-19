@@ -18,7 +18,7 @@ from fastapi.responses import RedirectResponse
 from joserfc.errors import JoseError
 from sqlalchemy.orm import Session
 
-from app.contracts import Caller
+from app.contracts import Authentication, AuthMethod, Caller, SubjectType
 from app.core.config import settings
 from app.core.errors import problem_responses
 from app.core.logging import log_event
@@ -36,13 +36,13 @@ from app.core.problems import (
     VALIDATION_FAILED,
     ApiProblemError,
 )
+from app.core.tokens import credential_hash
 from app.db.deps import get_db
 from app.db.session import run_with_session
 from app.modules.auth import access, crud, oidc
-from app.modules.auth.dependencies import apply_session_identity, require_global
 from app.modules.auth.dependencies import caller as caller_guard
+from app.modules.auth.dependencies import require_global, set_authentication
 from app.modules.auth.directory import DirectoryUnavailableError, get_casdoor_directory
-from app.modules.auth.models import SubjectType
 from app.modules.auth.permissions import PERMISSION_DEFINITIONS, Permission
 from app.modules.auth.schemas import (
     BackchannelLogoutResult,
@@ -79,6 +79,7 @@ def _claims_options() -> dict[str, dict[str, Any]]:
     return {
         "iss": {"essential": True, "value": settings.oidc_issuer.strip().rstrip("/")},
         "aud": {"essential": True, "value": settings.oidc_client_id},
+        "azp": {"essential": True, "value": settings.oidc_client_id},
         "sub": {"essential": True},
         "exp": {"essential": True},
     }
@@ -93,14 +94,14 @@ def _claim_str(userinfo: Mapping[str, Any], name: str) -> str:
     "/login",
     status_code=302,
     response_class=RedirectResponse,
-    summary="跳转至 Casdoor 登录",
+    summary="跳转至身份服务登录",
     responses={**_REDIRECT_302, **problem_responses(422, 503)},
 )
 async def login(
     request: Request,
     next_path: str | None = Query(default=None, alias="next", description="登录成功后的站内回跳路径"),
 ) -> RedirectResponse:
-    """生成 state、nonce 与 PKCE（S256）后重定向至 Casdoor 授权端点。"""
+    """生成 state、nonce 与 PKCE（S256）后重定向至身份服务授权端点。"""
     request.session["next"] = _safe_next(next_path)
     try:
         return cast(RedirectResponse, await oidc.oauth.casdoor.authorize_redirect(request, settings.oidc_redirect_uri))
@@ -112,12 +113,18 @@ async def login(
     "/callback",
     status_code=302,
     response_class=RedirectResponse,
-    summary="Casdoor OIDC 授权回调",
+    summary="OIDC 授权回调",
     responses={**_REDIRECT_302, **problem_responses(401, 503)},
 )
 async def callback(request: Request) -> RedirectResponse:
     """校验 state 与 ID Token，建立服务端会话并回到站内路径。"""
     next_path = _safe_next(request.session.pop("next", None))
+    code = request.query_params.get("code")
+    code_digest = credential_hash(code) if code else None
+    set_authentication(
+        request,
+        Authentication(auth_method=AuthMethod.AUTHORIZATION_CODE, credential_hash=code_digest),
+    )
     try:
         token = await oidc.oauth.casdoor.authorize_access_token(request, claims_options=_claims_options())
     except (AuthlibBaseError, JoseError) as exc:
@@ -129,8 +136,11 @@ async def callback(request: Request) -> RedirectResponse:
     if not isinstance(userinfo, Mapping) or not isinstance(id_token, str) or not id_token:
         raise ApiProblemError(INVALID_TOKEN, "OIDC 授权响应缺少 ID Token")
     subject = _claim_str(userinfo, "sub")
+    client_id = _claim_str(userinfo, "azp")
     if not subject:
         raise ApiProblemError(INVALID_TOKEN, "ID Token 缺少主体标识")
+    if client_id != settings.oidc_client_id:
+        raise ApiProblemError(INVALID_TOKEN, "ID Token 的 azp 与管理台客户端不一致")
     display_name = _claim_str(userinfo, "name")
     username = _claim_str(userinfo, "preferred_username") or display_name or subject.rsplit("/", 1)[-1]
     name = display_name or username
@@ -139,10 +149,23 @@ async def callback(request: Request) -> RedirectResponse:
     cookie_token = await run_with_session(
         crud.create_session,
         subject=subject,
+        client_id=client_id,
         username=username,
         name=name,
         sid=sid,
         id_token=id_token,
+    )
+    set_authentication(
+        request,
+        Authentication(
+            auth_method=AuthMethod.AUTHORIZATION_CODE,
+            credential_hash=code_digest,
+            subject_type=SubjectType.USER,
+            subject_id=subject,
+            username=username,
+            name=name,
+            client_id=client_id,
+        ),
     )
     response = RedirectResponse(url=next_path, status_code=302)
     response.set_cookie(
@@ -158,10 +181,31 @@ async def callback(request: Request) -> RedirectResponse:
 
 
 def _logout_session(session: Session, request: Request, cookie_token: str | None) -> str | None:
-    """线程池内解析待注销会话并写入审计主体身份，再删除会话返回 id_token_hint。"""
+    """线程池内解析待注销会话并写入会话认证结果，再删除会话返回 id_token_hint。"""
+    if cookie_token is None:
+        return None
+    digest = credential_hash(cookie_token)
+    set_authentication(
+        request,
+        Authentication(
+            auth_method=AuthMethod.SESSION,
+            credential_hash=digest,
+        ),
+    )
     info = crud.resolve_session(session, cookie_token)
     if info is not None:
-        apply_session_identity(request, info)
+        set_authentication(
+            request,
+            Authentication(
+                auth_method=AuthMethod.SESSION,
+                credential_hash=digest,
+                subject_type=SubjectType.USER,
+                subject_id=info.subject,
+                username=info.username,
+                name=info.name or info.username,
+                client_id=info.client_id,
+            ),
+        )
     return crud.pop_session(session, cookie_token)
 
 
@@ -169,11 +213,11 @@ def _logout_session(session: Session, request: Request, cookie_token: str | None
     "/logout",
     status_code=302,
     response_class=RedirectResponse,
-    summary="退出登录并跳转至 Casdoor 注销",
+    summary="退出登录并跳转至身份服务注销",
     responses={**_REDIRECT_302, **problem_responses(503)},
 )
 async def logout(request: Request) -> RedirectResponse:
-    """删除本地会话并携带 id_token_hint 重定向至 Casdoor 注销端点。"""
+    """删除本地会话并携带 id_token_hint 重定向至身份服务注销端点。"""
     id_token = await run_with_session(_logout_session, request, request.cookies.get(oidc.SESSION_COOKIE_NAME))
     try:
         response = cast(
@@ -204,11 +248,17 @@ async def logout(request: Request) -> RedirectResponse:
     responses=problem_responses(400, 422, 503),
 )
 def backchannel_logout(
+    request: Request,
     response: Response,
-    logout_token: str | None = Form(default=None, description="Casdoor 签发的 OIDC logout_token"),
+    logout_token: str | None = Form(default=None, description="身份服务签发的 OIDC logout_token"),
     session: Session = Depends(get_db),
 ) -> BackchannelLogoutResult:
     """按 OIDC Back-Channel Logout 1.0 校验注销令牌并撤销匹配的本地会话。"""
+    digest = credential_hash(logout_token) if logout_token else None
+    set_authentication(
+        request,
+        Authentication(auth_method=AuthMethod.LOGOUT_TOKEN, credential_hash=digest),
+    )
     if not logout_token:
         raise ApiProblemError(INVALID_LOGOUT_TOKEN, "缺少 logout_token")
     try:
@@ -217,6 +267,14 @@ def backchannel_logout(
         raise ApiProblemError(INVALID_LOGOUT_TOKEN, "logout_token 无效") from exc
     except oidc.VerificationUnavailableError as exc:
         raise ApiProblemError(AUTH_UNAVAILABLE) from exc
+    set_authentication(
+        request,
+        Authentication(
+            auth_method=AuthMethod.LOGOUT_TOKEN,
+            credential_hash=digest,
+            client_id=settings.oidc_client_id,
+        ),
+    )
     if not crud.consume_logout_jti(session, claims.jti, claims.expires_at):
         raise ApiProblemError(INVALID_LOGOUT_TOKEN, "logout_token 重复使用")
     crud.revoke_sessions(session, subject=claims.subject, sid=claims.session_id)
@@ -312,17 +370,18 @@ def list_permissions() -> list[PermissionView]:
     "/users",
     response_model=list[DirectoryUserView],
     dependencies=[Security(require_global(Permission.ACCESS_READ))],
-    summary="搜索 Casdoor 用户目录",
+    summary="搜索用户目录",
+    description="服务端代理查询用户目录，返回稳定用户 id 供成员登记。",
     responses=problem_responses(401, 403, 422, 503),
 )
 def search_directory_users(
     keyword: str = Query(default="", max_length=64, description="用户名、显示名或邮箱关键词"),
 ) -> list[DirectoryUserView]:
-    """服务端代理查询 Casdoor 用户目录，返回稳定用户 id 供成员登记。"""
+    """服务端代理查询用户目录，返回稳定用户 id 供成员登记。"""
     try:
         users = get_casdoor_directory().search_users(keyword)
     except DirectoryUnavailableError as exc:
-        raise ApiProblemError(AUTH_UNAVAILABLE, "Casdoor 用户目录暂不可用") from exc
+        raise ApiProblemError(AUTH_UNAVAILABLE, "用户目录暂不可用") from exc
     return [DirectoryUserView(id=user.id, username=user.username, name=user.name) for user in users]
 
 

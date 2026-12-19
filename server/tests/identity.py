@@ -217,7 +217,7 @@ def issue_access_token(
             username,
             client_id=client_id or username,
             display_name=display_name,
-            overrides={"sub": None},
+            overrides={"sub": f"ryanliu/{username}", "type": "application"},
         )
     return FAKE_IDP.access_token(
         username,

@@ -980,8 +980,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 跳转至 Casdoor 登录
-         * @description 生成 state、nonce 与 PKCE（S256）后重定向至 Casdoor 授权端点。
+         * 跳转至身份服务登录
+         * @description 生成 state、nonce 与 PKCE（S256）后重定向至身份服务授权端点。
          */
         get: operations["auth_login"];
         put?: never;
@@ -1000,7 +1000,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Casdoor OIDC 授权回调
+         * OIDC 授权回调
          * @description 校验 state 与 ID Token，建立服务端会话并回到站内路径。
          */
         get: operations["auth_callback"];
@@ -1020,8 +1020,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 退出登录并跳转至 Casdoor 注销
-         * @description 删除本地会话并携带 id_token_hint 重定向至 Casdoor 注销端点。
+         * 退出登录并跳转至身份服务注销
+         * @description 删除本地会话并携带 id_token_hint 重定向至身份服务注销端点。
          */
         get: operations["auth_logout"];
         put?: never;
@@ -1100,8 +1100,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 搜索 Casdoor 用户目录
-         * @description 服务端代理查询 Casdoor 用户目录，返回稳定用户 id 供成员登记。
+         * 搜索用户目录
+         * @description 服务端代理查询用户目录，返回稳定用户 id 供成员登记。
          */
         get: operations["auth_users_list"];
         put?: never;
@@ -1229,22 +1229,12 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
-         * ActorKind
-         * @description 调用方凭据方式，与 api_calls.actor_kind 对应。
-         *
-         *     token 是 Casdoor access token（Bearer），session 是管理台服务端会话，device 是
-         *     设备网关，anonymous 是未带标识的调用。凭据方式与授权主体类型（`SubjectType`）
-         *     是两个维度：同一主体可以经会话或令牌两种凭据调用。
-         * @enum {string}
-         */
-        ActorKind: "device" | "anonymous" | "token" | "session";
-        /**
          * ApiCallRecord
          * @description 一行调用审计（`GET /audit/calls` 的行）。
          *
-         *     列即 api_call 表的列；可空字段对应"本行没有该事实"（如匿名调用没有 actor）。
-         *     `request_body` 与 `response_body` 为 JSON 体原文（经负责人决定按原样写入数据库），数据量大
-         *     响应为占位说明（见 infrastructure/audit.store_body）。
+         *     列即 api_call 表的列；可空字段对应"本行没有该事实"（如匿名调用没有主体）。
+         *     `request_body` 与 `response_body` 为 JSON 体；认证凭据字段在采集阶段脱敏，数据量
+         *     过大的响应为占位说明（见 infrastructure/audit.store_body）。
          */
         ApiCallRecord: {
             /** Requested At */
@@ -1253,14 +1243,16 @@ export interface components {
             request_id: string;
             /** Trace Id */
             trace_id: string;
-            /** Actor Kind */
-            actor_kind: string;
-            /** Actor */
-            actor: string;
+            /** Auth Method */
+            auth_method: string;
+            /** Credential Hash */
+            credential_hash: string | null;
             /** Subject Type */
             subject_type: string | null;
             /** Subject Id */
             subject_id: string | null;
+            /** Client Id */
+            client_id: string | null;
             /** Username */
             username: string | null;
             /** Name */
@@ -1301,6 +1293,15 @@ export interface components {
             password: string;
         };
         /**
+         * AuthMethod
+         * @description 请求使用的认证方式，与 api_calls.auth_method 对应。
+         *
+         *     与授权主体类型（`SubjectType`）和 OAuth 客户端（`client_id`）互相独立：
+         *     网页会话、OAuth Bearer、设备注册 claim、OIDC 登录回调与后端注销令牌各成一种方式。
+         * @enum {string}
+         */
+        AuthMethod: "session" | "bearer" | "device_enrollment" | "authorization_code" | "logout_token" | "none";
+        /**
          * BackchannelLogoutResult
          * @description OIDC Back-Channel Logout 的受理回执。
          */
@@ -1315,7 +1316,7 @@ export interface components {
         Body_auth_backchannel_logout: {
             /**
              * Logout Token
-             * @description Casdoor 签发的 OIDC logout_token
+             * @description 身份服务签发的 OIDC logout_token
              */
             logout_token?: string | null;
         };
@@ -1883,7 +1884,7 @@ export interface components {
         };
         /**
          * DirectoryUserView
-         * @description Casdoor 用户目录条目；`id` 为稳定主体标识。
+         * @description 用户目录条目；`id` 为稳定主体标识。
          */
         DirectoryUserView: {
             /** Id */
@@ -5150,12 +5151,14 @@ export interface operations {
     audit_calls_list: {
         parameters: {
             query?: {
-                /** @description 按凭据方式过滤 */
-                actor_kind?: components["schemas"]["ActorKind"] | null;
+                /** @description 按认证方式过滤 */
+                auth_method?: components["schemas"]["AuthMethod"] | null;
                 /** @description 按授权主体类型过滤 */
                 subject_type?: components["schemas"]["SubjectType"] | null;
                 /** @description 按授权主体标识过滤 */
                 subject_id?: string | null;
+                /** @description 按 OAuth 客户端标识过滤 */
+                client_id?: string | null;
                 limit?: number;
             };
             header?: never;
@@ -5579,7 +5582,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 认证或权限服务暂不可用：无法获取 Casdoor 元数据、公钥或 OPA 授权判定结果 */
+            /** @description 认证或权限服务暂不可用：无法获取 OIDC 元数据、公钥或 OPA 授权判定结果 */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5615,7 +5618,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 认证或权限服务暂不可用：无法获取 Casdoor 元数据、公钥或 OPA 授权判定结果 */
+            /** @description 认证或权限服务暂不可用：无法获取 OIDC 元数据、公钥或 OPA 授权判定结果 */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5642,7 +5645,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 认证或权限服务暂不可用：无法获取 Casdoor 元数据、公钥或 OPA 授权判定结果 */
+            /** @description 认证或权限服务暂不可用：无法获取 OIDC 元数据、公钥或 OPA 授权判定结果 */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5693,7 +5696,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 认证或权限服务暂不可用：无法获取 Casdoor 元数据、公钥或 OPA 授权判定结果 */
+            /** @description 认证或权限服务暂不可用：无法获取 OIDC 元数据、公钥或 OPA 授权判定结果 */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5819,7 +5822,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 认证或权限服务暂不可用：无法获取 Casdoor 元数据、公钥或 OPA 授权判定结果 */
+            /** @description 认证或权限服务暂不可用：无法获取 OIDC 元数据、公钥或 OPA 授权判定结果 */
             503: {
                 headers: {
                     [name: string]: unknown;

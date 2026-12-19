@@ -34,18 +34,19 @@ OCCUPIED_STATES = frozenset({DoorState.WAITING, DoorState.BATHING, DoorState.PAU
 ASSIGNABLE_STATES = frozenset({DoorState.FREE, DoorState.SELECTED})
 
 
-class ActorKind(StrEnum):
-    """调用方凭据方式，与 api_calls.actor_kind 对应。
+class AuthMethod(StrEnum):
+    """请求使用的认证方式，与 api_calls.auth_method 对应。
 
-    token 是 Casdoor access token（Bearer），session 是管理台服务端会话，device 是
-    设备网关，anonymous 是未带标识的调用。凭据方式与授权主体类型（`SubjectType`）
-    是两个维度：同一主体可以经会话或令牌两种凭据调用。
+    与授权主体类型（`SubjectType`）和 OAuth 客户端（`client_id`）互相独立：
+    网页会话、OAuth Bearer、设备注册 claim、OIDC 登录回调与后端注销令牌各成一种方式。
     """
 
-    DEVICE = "device"
-    ANONYMOUS = "anonymous"
-    TOKEN = "token"
     SESSION = "session"
+    BEARER = "bearer"
+    DEVICE_ENROLLMENT = "device_enrollment"
+    AUTHORIZATION_CODE = "authorization_code"
+    LOGOUT_TOKEN = "logout_token"
+    NONE = "none"
 
 
 class SubjectType(StrEnum):
@@ -53,6 +54,37 @@ class SubjectType(StrEnum):
 
     USER = "user"
     APPLICATION = "application"
+
+
+@dataclass(frozen=True)
+class Authentication:
+    """一次请求的认证结果；认证层写入 ASGI scope，审计与调用方构造读取同一对象。
+
+    主体字段只在认证成功后填写；无效凭据保留尝试的认证方式与凭据摘要，主体与
+    `client_id` 留空。OAuth 应用主体没有独立于 `client_id` 的身份。
+    """
+
+    auth_method: AuthMethod
+    credential_hash: str | None = None
+    subject_type: SubjectType | None = None
+    subject_id: str | None = None
+    username: str | None = None
+    name: str | None = None
+    client_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if (self.subject_type is None) != (self.subject_id is None):
+            msg = "subject_type 与 subject_id 必须同时存在或同时为空"
+            raise ValueError(msg)
+        if self.subject_type is not None and self.client_id is None:
+            msg = "已认证主体必须带 OAuth 客户端标识"
+            raise ValueError(msg)
+        if self.subject_type is SubjectType.APPLICATION and self.subject_id != self.client_id:
+            msg = "Application 主体的 subject_id 必须等于 client_id"
+            raise ValueError(msg)
+        if self.subject_type is not None and not self.username:
+            msg = "已认证主体必须带用户名快照"
+            raise ValueError(msg)
 
 
 class LinkEvent(StrEnum):
@@ -351,7 +383,7 @@ class Caller(TypedDict):
     permissions: list[str]
     device_scope: DeviceScopeFacts
     client_id: str | None
-    """OAuth 2.0 客户端标识（azp）；管理台会话通道为 None。"""
+    """OAuth 2.0 客户端标识（访问令牌 `azp`）；管理台会话绑定其登录客户端。"""
 
 
 #: 各楼浴室 App 配置不同（2026-11-23 生产体检：六楼占用上限 30 分钟、其余 20 分钟），
@@ -379,8 +411,9 @@ class DeviceCaps:
 __all__: list[str] = [
     "ASSIGNABLE_STATES",
     "OCCUPIED_STATES",
-    "ActorKind",
     "AssignedSource",
+    "AuthMethod",
+    "Authentication",
     "Caller",
     "CommandAuditRecord",
     "CommandOutcome",

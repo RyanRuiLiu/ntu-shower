@@ -25,6 +25,16 @@
 > 无效凭据与迁移前历史行为空，历史行不重写。job_runs 新增 `trace_id`；桥接与设备自动化
 > 执行器在任务上下文中传递 trace-id，无 HTTP 来源的后台任务生成新 32 位十六进制值，
 > 使 api_calls、command_audits 与 job_runs 可按 trace_id 串联。
+>
+> 后记 2026-12-19（审计认证上下文迁移）：`api_calls` 的 `actor_kind`/`actor` 两列替换为
+> 正交维度：主体（`subject_type`、`subject_id`、`username`、`name`）、OAuth 客户端
+> （`client_id`）、认证方式（`auth_method`：`session`、`bearer`、`device_enrollment`、
+> `authorization_code`、`logout_token`、`none`）与凭据摘要（`credential_hash`）；
+> `web_sessions` 增加 `client_id` 绑定登录客户端。认证层把解析结果写入单一
+> `Authentication` 对象并存入 ASGI scope，审计只读取该对象。查询串与 JSON 请求/响应体中的
+> 认证凭据字段按 OWASP Logging Cheat Sheet 的禁记清单脱敏为 `[REDACTED]`（替代 2026-10-01、
+> 2026-11-22 的“不脱敏”旧裁定）；其余字段仍原文记录、不截断。迁移 `b7d1e4a9c2f6` 将历史行
+> 按旧枚举映射并保持行数；降级恢复旧列但有损（`client_id` 与 `credential_hash` 不保留）。
 
 本条目汇总该领域的有效决策；原始讨论、实测与取舍见相关代码注释与 Git 历史。
 
@@ -43,13 +53,15 @@
   服务端错误直接写入数据表，属于 OWASP 要求记录的事件类别）。
   不记录静态资源与 /healthz；发布上传的 APK 二进制体不写入数据库（本体已存 ota_releases，
   审计行记版本与大小即完整事实）。
-- **如实记录、不脱敏、不截断**（2026-10-01 用户决定，覆盖同日早先的脱敏决定）：
-  本系统是单运维者工具，审计的价值就在于如实——调用方令牌、身份、来源 IP、
-  User-Agent、请求体原文**全文写入数据库**；`device.exec` 的输出（不可重现的运维事实）
-  随命令审计落 `data` 列。媒体（截图/拍照的 base64）与可重取的 `ui.dump` XML
-  仍不写入数据库，这是体积与时效的权衡，并非脱敏。stdout 日志不写身份、学号、口令与令牌；两者分工见 `docs/architecture.md` 的安全章节。
-  2026-11-22 复议维持：对 OWASP 禁记清单的**显式偏离**（口令与令牌明文在审计表
-  可查）——业主裁定审计的价值在于如实，脱敏会使审计失去意义。
+- **如实记录、凭据脱敏、不截断**（2026-12-19 修订）：本系统是单运维者工具，审计的价值在于
+  如实——身份、来源 IP、User-Agent、请求体原文**全文写入数据库**，`device.exec` 的输出
+  （不可重现的运维事实）随命令审计落 `data` 列。认证凭据字段（`authorization`、`code`、
+  `state`、`token`、`token_hash`、`id_token`、`id_token_hint`、`access_token`、
+  `refresh_token`、`client_secret`、`device_enroll_token`、`logout_token`、`password`）
+  按 OWASP Logging Cheat Sheet 的禁记项在查询串与 JSON 请求/响应体中替换为 `[REDACTED]`；
+  该修订替代 2026-10-01 与 2026-11-22 的“不脱敏”旧裁定。媒体（截图/拍照的 base64）与可重取的
+  `ui.dump` XML 不写入数据库，超出体积上限的体写入占位说明而不截断。stdout 日志不写身份、
+  学号、口令与令牌；两者分工见 `docs/architecture.md` 的安全章节。
 - **两个审计分类的分工**：`api_call`（接口调用）记"每一次后台请求——谁、从哪个
   IP、调了什么、结果如何"；`command_audit`（命令流水）记"每条发到设备的命令——
   参数、结果、设备回报"。**必要分开**：命令是"先登记、结果异步回填"的两段式
@@ -61,7 +73,8 @@
   中文 `message` 分开——改文案不能破坏检索；属性只收标量。不写文件、不做轮转，
   归档是运行环境的职责。
 - **HTTP 与命令的关联**：W3C `traceparent`（调用方带就沿用其 trace-id，否则生成），
-  响应回 `X-Request-ID`；问题响应经 `X-Problem-Type` 头把 RFC 9457 type 带进审计行。
+  响应回 `X-Request-ID`；问题响应的 type/detail 从 RFC 9457 响应体官方字段读取
+  （`X-Problem-Type` 头已删除）。
   命令派发时将 trace_id 写入 `command_audit`，跨层查询一次 SQL 即可获得全链路信息。
 - **保留期执行而不是声明**：审计两表（`api_call` 与 `command_audit`）按
   `audit_retention_days`（默认 90 天）由每日任务删除——审计是滚动窗口；**业务

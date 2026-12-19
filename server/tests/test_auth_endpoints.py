@@ -117,6 +117,7 @@ def test_callback_completes_login_and_creates_server_session(client: TestClient,
     assert rows[0].token_hash != session_cookie
     assert len(rows[0].token_hash) == 64
     assert rows[0].subject == ADMIN_SUBJECT
+    assert rows[0].client_id == CLIENT_ID
     assert rows[0].sid == "sid-test-001"
     assert not hasattr(rows[0], "groups")
     assert session_cookie not in {rows[0].token_hash, rows[0].id_token}
@@ -133,7 +134,7 @@ def test_callback_completes_login_and_creates_server_session(client: TestClient,
         "roles": ["admin"],
         "permissions": ALL_PERMISSION_KEYS,
         "device_scope": {"all_devices": True, "device_ids": []},
-        "client_id": None,
+        "client_id": CLIENT_ID,
     }
 
 
@@ -156,7 +157,7 @@ def test_callback_without_project_membership_ignores_group_claims(client: TestCl
         "roles": [],
         "permissions": [],
         "device_scope": {"all_devices": False, "device_ids": []},
-        "client_id": None,
+        "client_id": CLIENT_ID,
     }
     assert client.get("/api/v1/devices").status_code == 200
     denied = client.get("/api/v1/config")

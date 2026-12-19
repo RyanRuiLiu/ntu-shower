@@ -124,6 +124,7 @@ class FakeCasdoor:
             "iat": now,
             "jti": uuid.uuid4().hex,
             "azp": client_id,
+            "type": "normal-user",
             "preferred_username": username,
             "scope": "openid profile",
             "tokenType": token_type,

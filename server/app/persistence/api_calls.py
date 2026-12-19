@@ -23,18 +23,19 @@ from app.persistence import audit as audit_store
 class ApiCallRecord(TypedDict):
     """一行调用审计（`GET /audit/calls` 的行）。
 
-    列即 api_call 表的列；可空字段对应"本行没有该事实"（如匿名调用没有 actor）。
-    `request_body` 与 `response_body` 为 JSON 体原文（经负责人决定按原样写入数据库），数据量大
-    响应为占位说明（见 infrastructure/audit.store_body）。
+    列即 api_call 表的列；可空字段对应"本行没有该事实"（如匿名调用没有主体）。
+    `request_body` 与 `response_body` 为 JSON 体；认证凭据字段在采集阶段脱敏，数据量
+    过大的响应为占位说明（见 infrastructure/audit.store_body）。
     """
 
     requested_at: str
     request_id: str
     trace_id: str
-    actor_kind: str
-    actor: str
+    auth_method: str
+    credential_hash: str | None
     subject_type: str | None
     subject_id: str | None
+    client_id: str | None
     username: str | None
     name: str | None
     client_ip: str | None
@@ -57,10 +58,11 @@ def record(
     query: str = "",
     status_code: int = 0,
     duration_ms: int = 0,
-    actor_kind: str = "",
-    actor: str = "",
+    auth_method: str = "",
+    credential_hash: str = "",
     subject_type: str = "",
     subject_id: str = "",
+    client_id: str = "",
     username: str = "",
     name: str = "",
     client_ip: str = "",
@@ -73,8 +75,8 @@ def record(
     """写一行 HTTP 审计。关联字段取自中间件置位的 contextvar。
 
     与命令审计以 trace_id 关联：本行与 command_audit 各带一份，查两边即得全链路。
-    `query` 是请求的查询串；`request_body` 与 `response_body` 是 JSON 体原文；
-    `detail` 是失败响应的中文说明（RFC 9457 的 detail）。
+    `query` 与 `request_body` 中的认证凭据已由中间件脱敏；`detail` 是失败响应的
+    中文说明（RFC 9457 的 detail）。
     """
     with session_scope() as session:
         audit_store.insert_api_call(
@@ -83,10 +85,11 @@ def record(
             path=path,
             status_code=status_code,
             duration_ms=duration_ms,
-            actor_kind=actor_kind,
-            actor=actor,
+            auth_method=auth_method,
+            credential_hash=credential_hash or None,
             subject_type=subject_type or None,
             subject_id=subject_id or None,
+            client_id=client_id or None,
             username=username or None,
             name=name or None,
             client_ip=client_ip or None,
@@ -103,9 +106,10 @@ def record(
 
 def list_calls(
     *,
-    actor_kind: str | None = None,
+    auth_method: str | None = None,
     subject_type: str | None = None,
     subject_id: str | None = None,
+    client_id: str | None = None,
     limit: int = 100,
 ) -> list[ApiCallRecord]:
     """按时间倒序取审计记录（/api/v1/audit/calls）。"""
@@ -114,9 +118,10 @@ def list_calls(
             "list[ApiCallRecord]",
             audit_store.list_api_calls(
                 session,
-                actor_kind=actor_kind,
+                auth_method=auth_method,
                 subject_type=subject_type,
                 subject_id=subject_id,
+                client_id=client_id,
                 limit=limit,
             ),
         )

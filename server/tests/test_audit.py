@@ -1,4 +1,4 @@
-"""审计域：/audit/calls 与 /audit/commands 只读出口、actor 原文、体入库规则与 device_id 来源。
+"""审计域：/audit/calls 与 /audit/commands 只读出口、认证上下文、体入库规则与 device_id 来源。
 
 api_call 的写入面由 core/audit 的路径前缀决定，前缀必须覆盖统一资源树全部域
 （跨域约束测试保证新增域漏登时立即失败）；device_id 的取值规则（路径段或
@@ -9,11 +9,12 @@ import io
 import json
 from contextlib import AbstractContextManager, contextmanager
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from tests import apk, frames
 from tests.conftest import ADMIN_USER
-from tests.fake_idp import subject_for
+from tests.fake_idp import CLIENT_ID, subject_for
 
 from app.core.logging import trace_id_var
 from app.db.base import utcnow
@@ -60,7 +61,7 @@ def test_audit_surface_requires_admin(client: TestClient, ops_headers: dict[str,
     assert client.get("/api/v1/audit/calls", headers=ops_headers).status_code == 403
 
 
-def test_identity_call_records_raw_actor(client: TestClient, admin_headers: dict[str, str]) -> None:
+def test_identity_call_records_bearer_identity_and_client(client: TestClient, admin_headers: dict[str, str]) -> None:
     r = client.get("/api/v1/ota/releases", headers=admin_headers)
     assert r.status_code == 200
 
@@ -68,28 +69,124 @@ def test_identity_call_records_raw_actor(client: TestClient, admin_headers: dict
     assert row["method"] == "GET"
     assert row["path"] == "/api/v1/ota/releases"
     assert row["status_code"] == 200
-    assert row["actor_kind"] == "token"
-    # 只记凭据摘要前 12 位：足够对账，不足以冒用；明文凭据不进审计
-    assert len(row["actor"]) == 12
-    assert row["actor"] != "admin-identity-0001"
+    assert row["auth_method"] == "bearer"
+    assert row["credential_hash"]
+    assert len(str(row["credential_hash"])) == 12
+    assert row["credential_hash"] != "admin-identity-0001"
+    assert row["client_id"] == "test-client"
     assert row["subject_type"] == "user"
     assert row["subject_id"] == subject_for(ADMIN_USER)
     assert row["username"] == ADMIN_USER
     assert row["name"] == "测试管理员"
     assert row["duration_ms"] >= 0
+    assert "actor" not in row
+    assert "actor_kind" not in row
 
 
 def test_anonymous_call_recorded_without_identity(client: TestClient, admin_headers: dict[str, str]) -> None:
-    """未提供标识时记为 anonymous：actor 与主体字段为空（OWASP：匿名访问同样记录；401 同样记录）。"""
+    """未提供凭据时 auth_method=none：主体、client_id、凭据摘要均为空。"""
     assert client.get("/api/v1/ota/releases").status_code == 401
 
     row = _calls(client, admin_headers)[0]
-    assert row["actor_kind"] == "anonymous"
-    assert row["actor"] == ""
+    assert row["auth_method"] == "none"
+    assert row["credential_hash"] is None
+    assert row["client_id"] is None
     assert row["subject_type"] is None
     assert row["subject_id"] is None
     assert row["username"] is None
     assert row["name"] is None
+
+
+def test_invalid_session_records_attempt_without_identity(client: TestClient, admin_headers: dict[str, str]) -> None:
+    from app.modules.auth.oidc import SESSION_COOKIE_NAME
+
+    client.cookies.set(SESSION_COOKIE_NAME, "invalid-session-token")
+    assert client.get("/api/v1/auth/me").status_code == 401
+    client.cookies.clear()
+
+    row = _calls(client, admin_headers)[0]
+    assert row["auth_method"] == "session"
+    assert len(str(row["credential_hash"])) == 12
+    assert row["credential_hash"] != "invalid-session-token"
+    assert row["client_id"] is None
+    assert row["subject_type"] is None
+    assert row["subject_id"] is None
+
+
+def test_device_enrollment_records_enrollment_method(
+    client: TestClient, admin_headers: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core import config as config_module
+
+    monkeypatch.setattr(config_module.settings, "device_enroll_token", "enroll-claim-audit-0001")
+    r = client.post(
+        "/api/v1/devices/enroll",
+        json={
+            "device_id": "dev-audit-enroll",
+            "app_version": "0.5.0",
+            "version_code": 57,
+            "os_version": "4.4.4",
+            "capabilities": ["session.assign"],
+        },
+        headers={"Authorization": "Bearer enroll-claim-audit-0001"},
+    )
+    assert r.status_code == 200
+
+    row = next(call for call in _calls(client, admin_headers) if call["path"] == "/api/v1/devices/enroll")
+    assert row["auth_method"] == "device_enrollment"
+    assert len(str(row["credential_hash"])) == 12
+    assert row["credential_hash"] != "enroll-claim-audit-0001"
+    assert row["subject_type"] is None
+    assert row["subject_id"] is None
+    assert row["client_id"] is None
+    assert "enroll-claim-audit-0001" not in str(row["response_body"])
+    assert '"token":"[REDACTED]"' in str(row["response_body"])
+
+
+def test_audit_query_redacts_credentials(client: TestClient, admin_headers: dict[str, str]) -> None:
+    assert (
+        client.get("/api/v1/ota/releases", headers=admin_headers, params={"token": "secret-query-token"}).status_code
+        == 200
+    )
+
+    row = _calls(client, admin_headers)[0]
+    assert "secret-query-token" not in str(row["query"])
+    assert "REDACTED" in str(row["query"])
+
+
+def test_redact_query_only_touches_sensitive_keys() -> None:
+    assert audit.redact_query("limit=5&code=abc&state=xyz&token=t") == (
+        "limit=5&code=%5BREDACTED%5D&state=%5BREDACTED%5D&token=%5BREDACTED%5D"
+    )
+    assert audit.redact_query("limit=5&q=a%2Bb") == "limit=5&q=a%2Bb"
+    assert audit.redact_query("") == ""
+
+
+def test_redact_json_text_scrubs_nested_credentials_and_preserves_other_bodies() -> None:
+    body = '{"device_id":"dev-1","nested":{"client_secret":"s","list":[{"access_token":"a"},{"keep":1}]}}'
+    redacted = audit.redact_json_text(body)
+    assert json.loads(redacted) == {
+        "device_id": "dev-1",
+        "nested": {"client_secret": "[REDACTED]", "list": [{"access_token": "[REDACTED]"}, {"keep": 1}]},
+    }
+    unchanged = '{ "device_id": "dev-1", "door_no": 2 }'
+    assert audit.redact_json_text(unchanged) == unchanged
+    assert audit.redact_json_text("not-json") == "not-json"
+    assert audit.redact_json_text("") == ""
+
+
+def test_invalid_bearer_records_attempt_without_trusting_claims(
+    client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    r = client.get("/api/v1/auth/me", headers={"Authorization": "Bearer unverified-token"})
+    assert r.status_code == 401
+
+    row = _calls(client, admin_headers)[0]
+    assert row["auth_method"] == "bearer"
+    assert len(str(row["credential_hash"])) == 12
+    assert row["subject_type"] is None
+    assert row["subject_id"] is None
+    assert row["client_id"] is None
 
 
 def test_session_call_records_member_identity(client: TestClient, admin_headers: dict[str, str], fresh_db: str) -> None:
@@ -104,6 +201,7 @@ def test_session_call_records_member_identity(client: TestClient, admin_headers:
         cookie_token = crud.create_session(
             session,
             subject=subject_for(ADMIN_USER),
+            client_id=CLIENT_ID,
             username=ADMIN_USER,
             name="测试管理员",
             sid="sid-audit-test",
@@ -115,8 +213,9 @@ def test_session_call_records_member_identity(client: TestClient, admin_headers:
 
     row = _calls(client, admin_headers)[0]
     assert row["path"] == "/api/v1/auth/me"
-    assert row["actor_kind"] == "session"
-    assert row["actor"] == ADMIN_USER
+    assert row["auth_method"] == "session"
+    assert len(str(row["credential_hash"])) == 12
+    assert row["client_id"] == CLIENT_ID
     assert row["subject_type"] == "user"
     assert row["subject_id"] == subject_for(ADMIN_USER)
     assert row["username"] == ADMIN_USER
@@ -225,13 +324,13 @@ def test_gateway_lifecycle_lands_in_link_events(client: TestClient, admin_header
     assert device_id_fk == device_id
 
 
-def test_calls_filter_by_actor_kind(client: TestClient, admin_headers: dict[str, str]) -> None:
-    """查询参数按列过滤：actor_kind、subject_type 与 subject_id。"""
-    client.get("/ota/manifest", headers=admin_headers, params={"device_id": "dev-filter-1", "version_code": 6})
+def test_calls_filter_by_auth_method_subject_and_client(client: TestClient, admin_headers: dict[str, str]) -> None:
+    """查询参数按列精确过滤：auth_method、subject_type、subject_id 与 client_id。"""
+    client.get("/api/v1/auth/me", headers=admin_headers)
 
-    by_actor = _calls(client, admin_headers, actor_kind="token", limit=1)
-    assert by_actor
-    assert all(row["actor_kind"] == "token" for row in by_actor)
+    by_method = _calls(client, admin_headers, auth_method="bearer", limit=1)
+    assert by_method
+    assert all(row["auth_method"] == "bearer" for row in by_method)
 
     by_subject_type = _calls(client, admin_headers, subject_type="user", limit=50)
     assert by_subject_type
@@ -241,6 +340,11 @@ def test_calls_filter_by_actor_kind(client: TestClient, admin_headers: dict[str,
     assert by_subject_id
     assert by_subject_id[0]["subject_id"] == subject_for(ADMIN_USER)
     assert _calls(client, admin_headers, subject_id="no-such-subject", limit=50) == []
+
+    by_client = _calls(client, admin_headers, client_id="test-client", limit=1)
+    assert by_client
+    assert by_client[0]["client_id"] == "test-client"
+    assert _calls(client, admin_headers, client_id="no-such-client", limit=50) == []
 
 
 def test_job_run_records_current_trace(client: TestClient, admin_headers: dict[str, str], fresh_db: str) -> None:
@@ -309,7 +413,7 @@ def test_prune_removes_only_expired_rows(client: TestClient, admin_headers: dict
             path="/api/v1/ota/releases",
             status_code=200,
             duration_ms=1,
-            actor_kind="anonymous",
+            auth_method="none",
             requested_at=utcnow() - timedelta(days=91),
         )
         fresh = ApiCall(
@@ -317,7 +421,7 @@ def test_prune_removes_only_expired_rows(client: TestClient, admin_headers: dict
             path="/api/v1/ota/releases",
             status_code=200,
             duration_ms=1,
-            actor_kind="anonymous",
+            auth_method="none",
             requested_at=utcnow(),
         )
         session.add(stale)

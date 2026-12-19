@@ -68,7 +68,7 @@ class RoleInput(BaseModel):
 
 
 class DirectoryUserView(BaseModel):
-    """Casdoor 用户目录条目；`id` 为稳定主体标识。"""
+    """用户目录条目；`id` 为稳定主体标识。"""
 
     id: str
     username: str

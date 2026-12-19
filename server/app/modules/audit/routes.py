@@ -2,7 +2,8 @@
 
 api_call（HTTP 请求）的写入在 infrastructure 层的审计中间件；command_audit（命令级）与
 job_run（后台任务的自动动作）的写入在各自的动作方。这里只暴露查询，查询本身
-也照常被审计。三张表以 trace_id 串联：接口审计记录认证解析出的主体身份与凭据方式，
+也照常被审计。三张表以 trace_id 串联：接口审计记录授权主体（subject_type、subject_id、
+username、name）、OAuth 客户端（client_id）与认证方式（auth_method）；
 命令流水与后台任务记录与触发它们的接口调用或自动化执行共用同一 trace_id。
 设备网关的连接与断开在 devices 的 link events，不在本表。
 """
@@ -12,7 +13,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Security
 from sqlalchemy.orm import Session
 
-from app.contracts import ActorKind, SubjectType
+from app.contracts import AuthMethod, SubjectType
 from app.core.errors import problem_responses
 from app.db.deps import get_db
 from app.modules.audit.schemas import CommandAuditRecord, JobRun
@@ -35,16 +36,18 @@ admin_router = APIRouter(
     summary="接口调用审计",
 )
 def list_calls(
-    actor_kind: Annotated[ActorKind | None, Query(description="按凭据方式过滤")] = None,
+    auth_method: Annotated[AuthMethod | None, Query(description="按认证方式过滤")] = None,
     subject_type: Annotated[SubjectType | None, Query(description="按授权主体类型过滤")] = None,
     subject_id: Annotated[str | None, Query(max_length=128, description="按授权主体标识过滤")] = None,
+    client_id: Annotated[str | None, Query(max_length=128, description="按 OAuth 客户端标识过滤")] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[ApiCallRecord]:
     """接口调用审计。"""
     return list_api_calls(
-        actor_kind=actor_kind.value if actor_kind else None,
+        auth_method=auth_method.value if auth_method else None,
         subject_type=subject_type.value if subject_type else None,
         subject_id=subject_id,
+        client_id=client_id,
         limit=limit,
     )
 
