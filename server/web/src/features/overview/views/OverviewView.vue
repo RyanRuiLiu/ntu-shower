@@ -59,7 +59,9 @@ function retry() {
         <DoorCard v-for="door in sorted" :key="door.door_no" :door="door" />
       </div>
 
-      <SessionActions v-if="session.canAccess(['sessions:write'])" />
+      <SessionActions
+        v-if="session.canAccess(['sessions:write']) || session.canAccess(['devices:photo'])"
+      />
 
       <JobsBoard v-if="session.canAccess(['jobs:read'])" />
     </StateViews>

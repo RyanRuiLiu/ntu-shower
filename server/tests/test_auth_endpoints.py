@@ -149,6 +149,44 @@ def test_callback_default_normal_user_has_guest_equal_scopes(client: TestClient,
     assert denied.json()["type"].endswith("/problems/insufficient-scope")
 
 
+def test_callback_sessions_group_grants_sessions_scope(client: TestClient, fresh_db: str) -> None:
+    FAKE_IDP.user = {**FAKE_IDP.user, "groups": ["normal-user", "ntu-shower-sessions"]}
+
+    _, _, callback = _login(client)
+
+    assert callback.status_code == 302
+    me = client.get("/api/v1/auth/me")
+    assert me.status_code == 200
+    assert me.json() == {
+        "username": "ryan",
+        "name": "Ryan Liu",
+        "scopes": ["sessions:write"],
+        "device_scope": ["*"],
+        "client_id": None,
+    }
+    assert client.get("/api/v1/devices").status_code == 200
+    denied = client.get("/api/v1/config")
+    assert denied.status_code == 403
+    assert denied.json()["type"].endswith("/problems/insufficient-scope")
+
+
+def test_callback_water_group_grants_water_scopes(client: TestClient, fresh_db: str) -> None:
+    FAKE_IDP.user = {**FAKE_IDP.user, "groups": ["ntu-shower-water"]}
+
+    _, _, callback = _login(client)
+
+    assert callback.status_code == 302
+    me = client.get("/api/v1/auth/me")
+    assert me.status_code == 200
+    assert me.json() == {
+        "username": "ryan",
+        "name": "Ryan Liu",
+        "scopes": ["water:read", "water:write"],
+        "device_scope": ["*"],
+        "client_id": None,
+    }
+
+
 def test_callback_derives_identity_when_profile_claims_are_absent(client: TestClient, fresh_db: str) -> None:
     FAKE_IDP.user = {"sub": "org/fallback-user", "sid": ""}
 

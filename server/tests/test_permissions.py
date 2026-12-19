@@ -12,6 +12,8 @@ from app.modules.auth.permissions import (
     ALL_SCOPES,
     SCOPE_ACTIONS,
     SCOPE_LABELS,
+    SESSIONS_GROUP,
+    WATER_GROUP,
     Scope,
     allowed_actions,
     scopes_satisfied,
@@ -104,12 +106,21 @@ def test_wildcard_grants_everything() -> None:
     assert scopes_satisfied([], []) is True
 
 
-def test_session_scopes_follow_project_admin_group() -> None:
+def test_session_scopes_follow_project_groups() -> None:
     assert ADMIN_GROUP == "ntu-shower-admin"
+    assert SESSIONS_GROUP == "ntu-shower-sessions"
+    assert WATER_GROUP == "ntu-shower-water"
     assert session_scopes_for_groups([]) == ([], [])
     assert session_scopes_for_groups(["normal-user"]) == ([], [])
+    assert session_scopes_for_groups(["unknown-group"]) == ([], [])
+    assert session_scopes_for_groups([SESSIONS_GROUP]) == (["sessions:write"], ["*"])
+    assert session_scopes_for_groups([WATER_GROUP]) == (["water:read", "water:write"], ["*"])
+    assert session_scopes_for_groups(["normal-user", SESSIONS_GROUP, WATER_GROUP]) == (
+        ["sessions:write", "water:read", "water:write"],
+        ["*"],
+    )
     assert session_scopes_for_groups([ADMIN_GROUP]) == (["*"], ["*"])
-    assert session_scopes_for_groups(["normal-user", ADMIN_GROUP]) == (["*"], ["*"])
+    assert session_scopes_for_groups(["normal-user", SESSIONS_GROUP, ADMIN_GROUP]) == (["*"], ["*"])
 
 
 def test_labels_are_complete() -> None:

@@ -94,10 +94,10 @@ function setup() {
   return { pinia, devices, session }
 }
 
-async function render(component: Parameters<typeof mount>[0], active = true) {
+async function render(component: Parameters<typeof mount>[0], active = true, scopes?: string[]) {
   const { pinia, session } = setup()
   session.active = active
-  session.scopes = active ? ['*'] : []
+  session.scopes = scopes ?? (active ? ['*'] : [])
   wrapper = mount(component, { global: { plugins: [pinia] } })
   await flushPromises()
   return wrapper
@@ -154,6 +154,30 @@ describe('视图冒烟测试', () => {
     const view = await render(OverviewView, false)
     expect(view.text()).toContain('总喷头')
     expect(view.text()).toContain('#1')
+  })
+
+  it('非管理员概览不渲染水控与分配结算面板', async () => {
+    const view = await render(OverviewView, true, [])
+    expect(view.text()).not.toContain('水控板')
+    expect(view.text()).not.toContain('分配 / 结算')
+    expect(view.text()).not.toContain('拍照')
+  })
+
+  it('分配结算权限只显示分配结算面板', async () => {
+    const view = await render(OverviewView, true, ['sessions:write'])
+    expect(view.text()).toContain('分配 / 结算')
+    expect(view.text()).toContain('分配喷头')
+    expect(view.text()).toContain('结算')
+    expect(view.text()).not.toContain('水控板')
+    expect(view.text()).not.toContain('拍照')
+  })
+
+  it('水控权限只显示水控操作面板', async () => {
+    const view = await render(OverviewView, true, ['water:read', 'water:write'])
+    expect(view.text()).toContain('水控板')
+    expect(view.text()).toContain('授权出水')
+    expect(view.text()).toContain('断水')
+    expect(view.text()).not.toContain('分配 / 结算')
   })
 
   it('设备页显示四个面板', async () => {

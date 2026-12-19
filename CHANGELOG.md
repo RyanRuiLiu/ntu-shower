@@ -6,6 +6,16 @@
 > 0.6.3 直接升到 0.6.5（提交 d9e29d2），该节原为一次记档性条目。其内容已并入
 > 下方 0.6.5 的 Fixed；不保留一个没有对应版本状态的版本号。
 
+## [0.9.2] - 2026-12-19
+
+### Added
+
+- **按功能叠加的项目权限组**：`ntu-shower-sessions` 映射到 `sessions:write`（分配与结算），`ntu-shower-water` 映射到 `water:read` 与 `water:write`（水控读写）；用户可同时加入多个组，Scope 叠加并授予全部设备作用域。
+
+### Changed
+
+- **管理台操作面按 Scope 精确显示**：拍照面板按 `devices:photo` 显示，分配结算面板按 `sessions:write` 显示，水控状态读取与直控按钮分别按 `water:read` 与 `water:write` 显示。
+
 ## [0.9.1] - 2026-12-19
 
 ### Added

@@ -10,8 +10,9 @@
 - `device_scope_guard`：校验路径中的设备位于调用方设备作用域内。
 - `require_trusted_online_device`：设备面写路径要求设备存在、已信任且在线。
 
-管理台会话通道按 Casdoor `groups` 声明映射项目权限：`ntu-shower-admin` 授予通配
-动作权限与设备作用域，默认普通组及其他未映射组不授予业务权限；令牌通道取自
+管理台会话通道按 Casdoor `groups` 声明叠加映射项目权限：`ntu-shower-admin` 授予通配
+动作权限与设备作用域，`ntu-shower-sessions` 与 `ntu-shower-water` 按组授予对应业务
+Scope 与全部设备作用域；默认普通组及其他未映射组不授予业务权限；令牌通道取自
 access token 的 scope 声明。
 """
 

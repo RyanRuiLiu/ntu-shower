@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { api } from '@/api'
 import { NEED_DEVICE } from '@/shared/copy'
 import { outcomeText } from '@/shared/outcome'
 import { useDevicesStore } from '@/stores/devices'
+import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
 
 /**
@@ -14,7 +15,10 @@ import { useToastStore } from '@/stores/toast'
  * 进行中由按钮自身表达（标签 + 禁用）。
  */
 const devices = useDevicesStore()
+const session = useSessionStore()
 const toast = useToastStore()
+const canSessions = computed(() => session.canAccess(['sessions:write']))
+const canPhoto = computed(() => session.canAccess(['devices:photo']))
 
 const doorNo = ref('')
 const certNo = ref('')
@@ -113,7 +117,7 @@ async function doPhoto() {
 
 <template>
   <div class="actions">
-    <section class="panel">
+    <section v-if="canPhoto" class="panel">
       <div class="panel-head">
         <span class="panel-title">拍照</span>
       </div>
@@ -128,7 +132,7 @@ async function doPhoto() {
       </div>
     </section>
 
-    <section class="panel">
+    <section v-if="canSessions" class="panel">
       <div class="panel-head">
         <span class="panel-title">分配 / 结算</span>
       </div>

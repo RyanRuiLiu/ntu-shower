@@ -75,8 +75,9 @@ const fields = computed(() => FIELDS[props.door.state] ?? [])
 const stateLabel = computed(() => STATE_LABELS[props.door.state] ?? props.door.state)
 const stateBadge = computed(() => STATE_BADGES[props.door.state] ?? '')
 
-/** 水控行是管理面：具有水控读取权限后才渲染，访客与默认普通用户不渲染。 */
-const admin = computed(() => session.canAccess(['water:read']))
+/** 水控状态读取与直控分别按 Scope 显示，访客与默认普通用户不渲染水控行。 */
+const canReadWater = computed(() => session.canAccess(['water:read']))
+const canWriteWater = computed(() => session.canAccess(['water:write']))
 const found = computed(() => water.doorFor(props.door.door_no))
 const pending = ref<'' | 'open' | 'close'>('')
 const authEnabled = computed(() => canAuthorize(found.value?.door.status))
@@ -100,11 +101,11 @@ function refreshWater() {
   void water.refresh().catch(() => {})
 }
 
-// 管理身份到位且本设备还没读过水控状态：拉一次
-if (admin.value && !water.at) void water.refresh()
+// 具备水控读取权限且本设备还没读过水控状态：拉一次
+if (canReadWater.value && !water.at) void water.refresh().catch(() => {})
 
 watch(
-  () => admin.value,
+  () => canReadWater.value,
   (active) => {
     if (active && !water.at) void water.refresh().catch(() => {})
   },
@@ -163,9 +164,10 @@ watch(
       </span>
     </div>
 
-    <div v-if="admin" class="door-water">
+    <div v-if="canReadWater || canWriteWater" class="door-water">
       <!-- 徽章即可重读入口：水控板状态是现场现读的硬件值，读失败点它重来 -->
       <button
+        v-if="canReadWater"
         type="button"
         class="badge badge-water"
         :title="
@@ -188,7 +190,7 @@ watch(
                 : WATER_COPY.notRead
         }}
       </button>
-      <div class="btn-row">
+      <div v-if="canWriteWater" class="btn-row">
         <button
           type="button"
           class="btn btn-sm"
@@ -210,7 +212,7 @@ watch(
       </div>
     </div>
 
-    <div v-if="admin" class="door-grid">
+    <div v-if="canReadWater" class="door-grid">
       <div class="kv door-cell">
         <span class="k">水控板授权计时</span>
         <span class="v">{{ found ? fmtDuration(found.door.allopen_s) : PLACEHOLDER }}</span>
