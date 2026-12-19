@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from tests import device_link, door_link
 from tests.test_scheduler import _frame
 
-from app.contracts import HoldSource, JobOutcome
+from app.contracts import CommandOrigin, HoldSource, JobOutcome
 from app.core import device_automation, device_clock
 from app.core.clock import format_rfc3339, parse_rfc3339
 from app.core.problems import DOOR_NOT_FREE, ApiProblemError
@@ -912,7 +912,7 @@ def test_apply_hold_defers_while_a_session_job_is_queued(fresh_db: str, monkeypa
         async def block(_context: device_automation.JobContext) -> None:
             await release.wait()
 
-        assert device_automation.submit(DEVICE, "session:test", block)
+        assert device_automation.submit(DEVICE, "session:test", block, origin=CommandOrigin.API)
         await asyncio.sleep(0)
         with session_scope() as session:
             facts = devices_service.device_facts(session, DEVICE)
@@ -1768,3 +1768,38 @@ def test_offline_devices_never_get_commands(fresh_db: str, monkeypatch: pytest.M
 
     with session_scope() as session:
         assert session.query(JobRun).count() == 0
+
+
+def test_power_tasks_declare_origin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """电源对账与帧驱动重分配分别以 power.reconcile、power.reassign 提交任务。"""
+    captured: list[tuple[str, str]] = []
+
+    def fake_submit(device_id: str, key: str, factory: object, *, origin: str) -> bool:
+        captured.append((key, origin))
+        return True
+
+    async def fake_run(
+        device_id: str,
+        key: str,
+        factory: object,
+        *,
+        timeout_s: float,
+        origin: str,
+        coalesce: bool = False,
+    ) -> None:
+        captured.append((key, origin))
+        return
+
+    monkeypatch.setattr(power, "_running", True)
+    monkeypatch.setattr(power.device_automation, "submit", fake_submit)
+    monkeypatch.setattr(power.device_automation, "run", fake_run)
+    monkeypatch.setattr(
+        power.devices_service, "list_devices", lambda _session: [{"device_id": DEVICE, "retired": False}]
+    )
+
+    power.on_frame(DEVICE)
+    asyncio.run(power.tick_once())
+    assert captured == [
+        ("power.reassign", CommandOrigin.POWER_REASSIGN),
+        ("power.reconcile", CommandOrigin.POWER_RECONCILE),
+    ]

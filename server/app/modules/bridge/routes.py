@@ -21,7 +21,7 @@ import uuid
 from fastapi import APIRouter, Security, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 
-from app.contracts import CommandStatus
+from app.contracts import CommandOrigin, CommandStatus
 from app.core import actions, outcomes, protocol, reason_codes
 from app.core.config import settings
 from app.core.connections import manager
@@ -65,7 +65,15 @@ def _bridge_audit_id() -> str:
 
 
 def _audit_start(session: Session, audit_id: str, device_id: str, action: str) -> None:
-    command_audit.insert_command(session, audit_id, device_id, action, utcnow(), trace_id=trace_id_var.get())
+    command_audit.insert_command(
+        session,
+        audit_id,
+        device_id,
+        action,
+        utcnow(),
+        trace_id=trace_id_var.get(),
+        origin=CommandOrigin.API.value,
+    )
 
 
 def _audit_end(session: Session, audit_id: str, status: str, reason_code: str, message: str) -> None:
@@ -73,7 +81,15 @@ def _audit_end(session: Session, audit_id: str, status: str, reason_code: str, m
 
 
 def _audit_session_end(session: Session, audit_id: str, device_id: str, reason: str, trace_id: str) -> None:
-    command_audit.insert_command(session, audit_id, device_id, SESSION_END_ACTION, utcnow(), trace_id=trace_id)
+    command_audit.insert_command(
+        session,
+        audit_id,
+        device_id,
+        SESSION_END_ACTION,
+        utcnow(),
+        trace_id=trace_id,
+        origin=CommandOrigin.BRIDGE_SESSION_END.value,
+    )
     command_audit.finish(session, audit_id, CommandStatus(outcomes.OK.value), "", reason, utcnow())
 
 

@@ -11,10 +11,13 @@ import pytest
 from sqlalchemy.orm import Session
 from tests import device_link
 
+from app.contracts import CommandOrigin, CommandOutcome
 from app.core import actions, outcomes, protocol, reason_codes
 from app.core.connections import manager
+from app.core.logging import command_origin_scope, command_origin_var
 from app.db.base import utcnow
 from app.modules.device import commands as service
+from app.modules.device import dependencies as device_dependencies
 from app.persistence import audit as command_audit
 
 
@@ -113,6 +116,33 @@ def test_round_trip_success(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> N
     with _svc_session() as session:
         rows = command_audit.list_commands(session, device_id="dev-roundtrip")
     assert rows[0]["status"] == "ok"
+    assert rows[0]["origin"] == "api"
+
+
+def test_command_records_execution_origin_from_context(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """命令审计来源来自执行上下文：内部任务触发时写入模块.任务标识，不改写为 api。"""
+    fake = _online(monkeypatch, "dev-origin")
+
+    async def flow() -> dict[str, Any]:
+        task = asyncio.create_task(
+            _send(
+                "dev-origin",
+                actions.CLOCK_SET,
+                {"time": "2026-11-30T00:00:00Z"},
+                timeout_s=5,
+                origin=CommandOrigin.POWER_RECONCILE,
+            )
+        )
+        await fake.wait_for_sent()
+        _resolve_ok(json.loads(fake.sent[0]))
+        return await task
+
+    result = asyncio.run(flow())
+    assert result["status"] == "ok"
+
+    with _svc_session() as session:
+        rows = command_audit.list_commands(session, device_id="dev-origin")
+    assert rows[0]["origin"] == "power.reconcile"
 
 
 def test_offline_device_times_out_with_device_offline(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -444,7 +474,9 @@ def test_rejected_command_uses_registry_wording(fresh_db: str, monkeypatch: pyte
 def test_abort_pending_closes_previous_process_commands(fresh_db: str) -> None:
     """启动时把上一进程的 pending 收尾，审计页不再永久显示进行中。"""
     with _svc_session() as session:
-        command_audit.insert_command(session, "cmd-pending", "dev-startup", "clock.set", utcnow())
+        command_audit.insert_command(
+            session, "cmd-pending", "dev-startup", "clock.set", utcnow(), origin=CommandOrigin.API
+        )
         assert command_audit.abort_pending(session, datetime(2026, 10, 28, tzinfo=UTC)) == 1
     with _svc_session() as session:
         row = command_audit.list_commands(session, device_id="dev-startup")[0]
@@ -460,7 +492,9 @@ def test_lifespan_aborts_pending_commands(fresh_db: str) -> None:
     from app.main import _abort_pending_commands
 
     with _svc_session() as session:
-        command_audit.insert_command(session, "cmd-pending-boot", "dev-boot", "clock.set", utcnow())
+        command_audit.insert_command(
+            session, "cmd-pending-boot", "dev-boot", "clock.set", utcnow(), origin=CommandOrigin.API
+        )
     asyncio.run(_abort_pending_commands())
     with _svc_session() as session:
         row = command_audit.list_commands(session, device_id="dev-boot")[0]
@@ -477,6 +511,33 @@ def _svc_session() -> AbstractContextManager[Session]:
         yield session
 
 
-async def _send(device_id: str, action: str, params: object, **kw: object) -> object:
-    """命令直调的统一入口：数据库访问在命令内部经线程池完成，调用点无需传入会话。"""
-    return await service.send_command_and_wait(device_id, action, params, **kw)
+async def _send(
+    device_id: str,
+    action: str,
+    params: object,
+    *,
+    origin: str = CommandOrigin.API,
+    **kw: object,
+) -> object:
+    """命令直调的统一入口：注入执行上下文来源，数据库访问在命令内部经线程池完成。"""
+    with command_origin_scope(origin):
+        return await service.send_command_and_wait(device_id, action, params, **kw)
+
+
+def test_device_action_declares_api_origin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """HTTP 设备动作入口在调用命令层前声明显式 api 来源，不依赖命令层默认值。"""
+    observed: list[str] = []
+
+    def fake_require(_session: Session, _device_id: str) -> None:
+        return None
+
+    async def fake_send(_device_id: str, _action: str, _params: object, *, timeout_s: float) -> CommandOutcome:
+        observed.append(command_origin_var.get())
+        return CommandOutcome(status=outcomes.OK.value, reason_code="", terminal_message="", data=None)
+
+    monkeypatch.setattr(device_dependencies, "_require_trusted", fake_require)
+    monkeypatch.setattr(device_dependencies.commands, "send_command_and_wait", fake_send)
+    result = asyncio.run(device_dependencies.device_action("dev-api-origin", actions.CAMERA_CAPTURE, {}, 5.0))
+    assert result["status"] == outcomes.OK.value
+    assert observed == ["api"]
+    assert command_origin_var.get() == ""

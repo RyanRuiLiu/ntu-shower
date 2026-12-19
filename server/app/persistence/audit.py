@@ -49,6 +49,8 @@ class CommandAudit(CreatedAtMixin, Base):
     reason_code: Mapped[str | None] = mapped_column(String(64), default=None)
     terminal_message: Mapped[str | None] = mapped_column(Text, default=None)
     trace_id: Mapped[str] = mapped_column(String(64), default="")
+    #: 命令发起来源：`api` 或内部任务的 `模块.任务` 标识；历史行为 None。
+    origin: Mapped[str | None] = mapped_column(String(64), default=None)
     #: 设备在成功时回传的数据，字段名由 core.outcomes.ACTION_DATA 登记；
     #: 与 device.command_result 帧及 CommandOutcome.data 使用同一术语。
     data: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
@@ -88,7 +90,12 @@ def insert_command(
     created_at: datetime,
     trace_id: str = "",
     params: dict[str, Any] | None = None,
+    *,
+    origin: str,
 ) -> None:
+    if not origin:
+        msg = "命令审计必须记录来源"
+        raise ValueError(msg)
     session.add(
         CommandAudit(
             command_id=command_id,
@@ -96,6 +103,7 @@ def insert_command(
             action=action,
             created_at=created_at,
             trace_id=trace_id,
+            origin=str(origin),
             params=params,
         )
     )
@@ -190,6 +198,7 @@ def list_commands(session: Session, device_id: str | None = None, limit: int = 5
                 "reason_code": row.reason_code,
                 "terminal_message": row.terminal_message,
                 "trace_id": row.trace_id or None,
+                "origin": row.origin,
                 "data": _dumps(row.data),
                 "auth_method": actor["auth_method"],
                 "subject_type": actor["subject_type"],

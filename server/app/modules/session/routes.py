@@ -17,7 +17,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Security
 
-from app.contracts import CommandOutcome
+from app.contracts import CommandOrigin, CommandOutcome
 from app.core import device_automation, outcomes, problems, reason_codes
 from app.core.config import settings
 from app.core.errors import problem_responses
@@ -61,6 +61,7 @@ async def assign(device_id: str, req: AssignRequest) -> CommandOutcome:
             f"session.assign:{uuid4().hex}",
             job,
             timeout_s=settings.assign_timeout_s,
+            origin=CommandOrigin.API,
         )
     except device_automation.QueueFullError as exc:
         raise ApiProblemError(problems.SERVER_OVERLOADED, "设备自动化队列已满，请稍后重试") from exc
@@ -87,6 +88,7 @@ async def settle(device_id: str, req: SettleRequest) -> CommandOutcome:
             f"session.settle:{uuid4().hex}",
             job,
             timeout_s=settings.settle_timeout_s,
+            origin=CommandOrigin.API,
         )
     except device_automation.QueueFullError as exc:
         raise ApiProblemError(problems.SERVER_OVERLOADED, "设备自动化队列已满，请稍后重试") from exc

@@ -137,6 +137,8 @@ def test_bridge_lifecycle_with_nonce_and_tcp_roundtrip(
     session_ends = [row for row in audit if row["action"] == "bridge.session_end"]
     assert session_ends
     assert session_ends[0]["trace_id"] in open_traces
+    assert all(row["origin"] == "api" for row in opened)
+    assert all(row["origin"] == "bridge.session_end" for row in session_ends)
     calls = client.get("/api/v1/audit/calls", headers=admin_headers, params={"limit": 500}).json()
     open_call = next(
         row

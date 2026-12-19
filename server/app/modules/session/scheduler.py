@@ -75,7 +75,7 @@ from typing import Any, Protocol
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.contracts import CommandOutcome, DeviceCaps, DoorState, JobOutcome, JobRun
+from app.contracts import CommandOrigin, CommandOutcome, DeviceCaps, DoorState, JobOutcome, JobRun
 from app.core import actions, device_automation, outcomes, problems
 from app.core.clock import now_rfc3339, parse_rfc3339, shift_rfc3339
 from app.core.logging import exc_info_text, log_event
@@ -88,6 +88,9 @@ from app.modules.config.schemas import ConfigPushNotice
 from app.modules.door import service as doors_service
 from app.modules.session import service as sessions_service
 from app.modules.session.policies import (
+    JOB_AUTO_SETTLE,
+    JOB_RENEW_SESSION,
+    JOB_RENEW_WAIT,
     JOBS,
     JOBS_BY_KEY,
     Candidate,
@@ -115,6 +118,13 @@ INTENT_WINDOW_S = 3600.0
 
 #: 二步功能：结算后需要补分配；其余功能（自动结算）无第二步，`settled` 即终态。
 _TWO_STEP_JOBS = frozenset(spec.key for spec in JOBS if spec.two_step)
+
+#: 调度器各功能的命令来源标识；与用户配置的功能键一一对应，直接写入命令审计。
+_ORIGIN_BY_JOB = {
+    JOB_RENEW_WAIT: CommandOrigin.SESSION_SCHEDULER_RENEW_WAIT,
+    JOB_RENEW_SESSION: CommandOrigin.SESSION_SCHEDULER_RENEW_SESSION,
+    JOB_AUTO_SETTLE: CommandOrigin.SESSION_SCHEDULER_AUTO_SETTLE,
+}
 
 #: 闭环终态：意图登记后出现以下任一状态即不再补分配，成功、失败或明确放弃均属于终态。
 #: `skipped` 为到点复查未通过（未执行操作，定时器重新安排），`assign-waiting` 为命令执行中
@@ -710,7 +720,12 @@ def _enqueue_settle(candidate: Candidate, job: str, threshold_s: int) -> None:
     worker.busy.add(candidate.door_no)
     settle = _SettleJob(candidate=candidate, job=job, threshold_s=threshold_s)
     key = f"session:{candidate.session_id}:{job}:{candidate.door_no}"
-    if not device_automation.submit(candidate.device_id, key, _settle_factory(settle)):
+    if not device_automation.submit(
+        candidate.device_id,
+        key,
+        _settle_factory(settle),
+        origin=_ORIGIN_BY_JOB[job],
+    ):
         worker.busy.discard(candidate.door_no)
 
 
@@ -720,7 +735,12 @@ def _enqueue_assign(job: _AssignJob) -> None:
         return
     worker.busy.add(job.door_no)
     key = f"session:{job.session_id}:{job.job}:assign:{job.door_no}"
-    if not device_automation.submit(job.device_id, key, _assign_factory(job)):
+    if not device_automation.submit(
+        job.device_id,
+        key,
+        _assign_factory(job),
+        origin=_ORIGIN_BY_JOB[job.job],
+    ):
         worker.busy.discard(job.door_no)
 
 

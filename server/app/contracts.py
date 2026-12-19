@@ -192,11 +192,29 @@ class CommandOutcome(TypedDict):
     data: JsonObject | None
 
 
+class CommandOrigin(StrEnum):
+    """命令发起来源：`api` 或内部执行任务的 `模块.任务` 标识。
+
+    与接口调用的认证主体互相独立：HTTP 请求触发的命令由 `api_calls` 关联主体，
+    系统内部任务触发的命令以这里的来源标识区分具体模块与任务。取值写入
+    `command_audits.origin`，不允许根据调用栈或查询时反推。
+    """
+
+    API = "api"
+    SESSION_SCHEDULER_RENEW_WAIT = "session.scheduler.renew_wait"
+    SESSION_SCHEDULER_RENEW_SESSION = "session.scheduler.renew_session"
+    SESSION_SCHEDULER_AUTO_SETTLE = "session.scheduler.auto_settle"
+    POWER_RECONCILE = "power.reconcile"
+    POWER_REASSIGN = "power.reassign"
+    BRIDGE_SESSION_END = "bridge.session_end"
+
+
 class CommandAuditRecord(TypedDict):
     """一行命令审计：下发、参数与设备回报（与 /audit/calls 以 trace_id 关联）。
 
     `finished_at`/`status`/`reason_code`/`terminal_message`/`data` 为空（None）
     表示命令尚未收尾——它还在等设备回报或已等待超时。
+    `origin` 为命令发起来源：`api` 或内部任务的 `模块.任务` 标识；历史行为 None。
     认证上下文（`auth_method`、`subject_type`、`subject_id`、`client_id`、
     `username`、`name`）按 `trace_id` 从关联接口调用读取，供命令流水直接展示
     发起主体；无接口调用来源的后台自动任务为 None。
@@ -212,6 +230,7 @@ class CommandAuditRecord(TypedDict):
     reason_code: str | None
     terminal_message: str | None
     trace_id: str | None
+    origin: str | None
     data: str | None
     auth_method: str | None
     subject_type: str | None

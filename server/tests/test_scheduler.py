@@ -21,7 +21,7 @@ import pytest
 from fastapi.testclient import TestClient
 from tests import device_link, door_link
 
-from app.contracts import CommandOutcome, DoorState
+from app.contracts import CommandOrigin, CommandOutcome, DoorState
 from app.core import device_automation, device_clock, outcomes, problems
 from app.core.clock import now_rfc3339, parse_rfc3339, rfc3339_ago, shift_rfc3339
 from app.core.problems import ApiProblemError, Problem
@@ -377,6 +377,23 @@ def _assign_job(door_no: int = 3) -> scheduler._AssignJob:
         session_id=WAITING.session_id,
         threshold_s=THRESHOLDS[JOB_RENEW_WAIT],
     )
+
+
+def test_queued_jobs_declare_scheduler_origin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """调度器提交的后台任务携带对应功能的模块.任务来源，命令审计据此区分具体任务。"""
+    captured: list[str] = []
+
+    def fake_submit(device_id: str, key: str, factory: object, *, origin: str) -> bool:
+        captured.append(origin)
+        return True
+
+    monkeypatch.setattr(scheduler.device_automation, "submit", fake_submit)
+    scheduler._enqueue_settle(WAITING, JOB_AUTO_SETTLE, 600)
+    scheduler._enqueue_assign(_assign_job(4))
+    assert captured == [
+        CommandOrigin.SESSION_SCHEDULER_AUTO_SETTLE,
+        CommandOrigin.SESSION_SCHEDULER_RENEW_WAIT,
+    ]
 
 
 def test_terminal_outcomes_are_recorded_on_one_path() -> None:

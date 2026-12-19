@@ -78,6 +78,9 @@
   命令派发时将 trace_id 写入 `command_audit`，跨层查询一次 SQL 即可获得全链路信息。
   命令流水查询按 `trace_id` 关联同一追踪下最新接口调用，回填发起主体与 OAuth 客户端，
   `command_audits` 不冗余保存身份列；无 HTTP 来源的后台任务没有关联接口调用。
+  命令来源在写入时经执行上下文显式记录到 `command_audits.origin`：HTTP 入口记 `api`，
+  后台任务记 `模块.任务` 稳定标识（如 `power.reconcile`、`bridge.session_end`）；来源与
+  认证主体是独立维度，不从 `trace_id` 或任务表反推，历史行为空。
 - **保留期执行而不是声明**：审计两表（`api_call` 与 `command_audit`）按
   `audit_retention_days`（默认 90 天）由每日任务删除——审计是滚动窗口；**业务
   数据（喷头状态迁移、使用会话）永久保留**，那是运营历史。OTA 发布按

@@ -16,6 +16,7 @@ from tests import apk, frames
 from tests.conftest import ADMIN_USER
 from tests.fake_idp import CLIENT_ID, subject_for
 
+from app.contracts import CommandOrigin
 from app.core.logging import trace_id_var
 from app.db.base import utcnow
 from app.infrastructure import audit, retention
@@ -370,12 +371,20 @@ def test_job_run_records_current_trace(client: TestClient, admin_headers: dict[s
 def test_commands_lists_command_audit_rows(client: TestClient, admin_headers: dict[str, str]) -> None:
     """GET /audit/commands 裸数组：命令流水，可按设备过滤。"""
     with _svc() as session:
-        command_audit.insert_command(session, "cmd-audit-1", "dev-audit-cmd", "session.assign", utcnow())
+        command_audit.insert_command(
+            session,
+            "cmd-audit-1",
+            "dev-audit-cmd",
+            "session.assign",
+            utcnow(),
+            origin=CommandOrigin.API,
+        )
 
     rows = client.get("/api/v1/audit/commands", headers=admin_headers, params={"device_id": "dev-audit-cmd"}).json()
     assert isinstance(rows, list)
     assert [row["command_id"] for row in rows] == ["cmd-audit-1"]
     assert rows[0]["device_id"] == "dev-audit-cmd"
+    assert rows[0]["origin"] == "api"
     assert rows[0]["subject_type"] is None
     assert rows[0]["username"] is None
 
@@ -384,7 +393,15 @@ def test_commands_resolve_requester_from_trace(client: TestClient, admin_headers
     """命令流水按 trace_id 回填关联接口调用的主体，后台任务无接口调用时主体为空。"""
     trace = "7a1c9e5d3b40-command-actor"
     with _svc() as session:
-        command_audit.insert_command(session, "cmd-actor", "dev-actor", "session.assign", utcnow(), trace_id=trace)
+        command_audit.insert_command(
+            session,
+            "cmd-actor",
+            "dev-actor",
+            "session.assign",
+            utcnow(),
+            trace_id=trace,
+            origin=CommandOrigin.API,
+        )
         command_audit.insert_api_call(
             session,
             method="POST",
@@ -399,11 +416,19 @@ def test_commands_resolve_requester_from_trace(client: TestClient, admin_headers
             name="Ryan",
             trace_id=trace,
         )
-        command_audit.insert_command(session, "cmd-auto", "dev-actor", "power.reconcile", utcnow())
+        command_audit.insert_command(
+            session,
+            "cmd-auto",
+            "dev-actor",
+            "power.reconcile",
+            utcnow(),
+            origin=CommandOrigin.POWER_RECONCILE,
+        )
 
     rows = client.get("/api/v1/audit/commands", headers=admin_headers, params={"device_id": "dev-actor"}).json()
     by_id = {row["command_id"]: row for row in rows}
     actor = by_id["cmd-actor"]
+    assert actor["origin"] == "api"
     assert actor["auth_method"] == "bearer"
     assert actor["subject_type"] == "user"
     assert actor["subject_id"] == subject_for(ADMIN_USER)
@@ -411,6 +436,7 @@ def test_commands_resolve_requester_from_trace(client: TestClient, admin_headers
     assert actor["username"] == "ryan"
     assert actor["name"] == "Ryan"
     automated = by_id["cmd-auto"]
+    assert automated["origin"] == "power.reconcile"
     assert automated["subject_type"] is None
     assert automated["username"] is None
 

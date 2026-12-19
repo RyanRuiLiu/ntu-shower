@@ -50,6 +50,10 @@ function textOf(value: unknown): string {
 }
 
 function requesterCell(row: Row): string {
+  const origin = textOf(row.origin)
+  if (origin && origin !== 'api') {
+    return [badge('system'), mono(origin)].join(' ')
+  }
   const name = textOf(row.name)
   const username = textOf(row.username)
   const subjectId = textOf(row.subject_id)
@@ -131,7 +135,7 @@ const TABS: Record<TabKey, Tab> = {
   },
   command: {
     label: '命令流水',
-    title: '每条发到设备的命令：发起主体、参数、结果、设备回报与关联追踪标识',
+    title: '每条发到设备的命令：发起来源、参数、结果、设备回报与关联追踪标识',
     headers: ['设备', '调用方', '动作', '参数', '状态', '原因', '耗时', '追踪'],
     time: (row) => String(row.created_at ?? ''),
     cells: (row) => {
@@ -319,7 +323,7 @@ function onTableKeydown(event: KeyboardEvent) {
   nextRow.focus()
 }
 
-/** 详情字段顺序：时间 → 标识 → 主体与客户端 → 认证 → 设备与请求 → 结果 → 载荷；未列出的字段按响应原序追加。 */
+/** 详情字段顺序：时间 → 标识与来源 → 主体与客户端 → 认证 → 设备与请求 → 结果 → 载荷；未列出的字段按响应原序追加。 */
 const DETAIL_FIELD_ORDER = [
   'requested_at',
   'occurred_at',
@@ -328,6 +332,7 @@ const DETAIL_FIELD_ORDER = [
   'finished_at',
   'request_id',
   'trace_id',
+  'origin',
   'command_id',
   'subject_type',
   'subject_id',

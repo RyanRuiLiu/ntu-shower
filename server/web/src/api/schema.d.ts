@@ -1404,6 +1404,7 @@ export interface components {
          *
          *     `finished_at`/`status`/`reason_code`/`terminal_message`/`data` 为空（None）
          *     表示命令尚未收尾——它还在等设备回报或已等待超时。
+         *     `origin` 为命令发起来源：`api` 或内部任务的 `模块.任务` 标识；历史行为 None。
          *     认证上下文（`auth_method`、`subject_type`、`subject_id`、`client_id`、
          *     `username`、`name`）按 `trace_id` 从关联接口调用读取，供命令流水直接展示
          *     发起主体；无接口调用来源的后台自动任务为 None。
@@ -1429,6 +1430,8 @@ export interface components {
             terminal_message: string | null;
             /** Trace Id */
             trace_id: string | null;
+            /** Origin */
+            origin: string | null;
             /** Data */
             data: string | null;
             /** Auth Method */

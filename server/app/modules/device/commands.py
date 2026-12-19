@@ -28,7 +28,7 @@ from app.contracts import CommandOutcome, CommandStatus
 from app.core import actions, outcomes, protocol, reason_codes
 from app.core.config import settings
 from app.core.connections import manager
-from app.core.logging import log_event, trace_id_var
+from app.core.logging import current_command_origin, log_event, trace_id_var
 from app.core.message_types import CONFIG_UPDATE, DEVICE_COMMAND
 from app.core.problems import SERVER_OVERLOADED, ApiProblemError
 from app.core.protocol import JsonObject
@@ -155,8 +155,18 @@ def _audit_insert(
     action: str,
     params: JsonObject,
     trace_id: str,
+    origin: str,
 ) -> None:
-    command_audit.insert_command(session, command_id, device_id, action, utcnow(), trace_id, params)
+    command_audit.insert_command(
+        session,
+        command_id,
+        device_id,
+        action,
+        utcnow(),
+        trace_id=trace_id,
+        origin=origin,
+        params=params,
+    )
 
 
 def _audit_finish(
@@ -184,6 +194,7 @@ async def _audited_rejection(
     action: str,
     params: JsonObject,
     outcome: CommandOutcome,
+    origin: str,
 ) -> CommandOutcome:
     """预检拒绝（能力集不含 / 通道排满）：命令未下发、没有可等的结果，登记即收尾。
 
@@ -193,7 +204,7 @@ async def _audited_rejection(
     trace_id = trace_id_var.get()
 
     def _record(session: Session) -> None:
-        _audit_insert(session, command_id, device_id, action, params, trace_id)
+        _audit_insert(session, command_id, device_id, action, params, trace_id, origin)
         _audit_finish(
             session,
             command_id,
@@ -212,6 +223,7 @@ async def _audited_timeout(
     device_id: str,
     action: str,
     params: JsonObject,
+    origin: str,
 ) -> CommandOutcome:
     """等锁与锁内预算耗尽同归这一路：命令未产生结果，审计记超时。
 
@@ -227,7 +239,7 @@ async def _audited_timeout(
     trace_id = trace_id_var.get()
 
     def _record(session: Session) -> None:
-        _audit_insert(session, command_id, device_id, action, params, trace_id)
+        _audit_insert(session, command_id, device_id, action, params, trace_id, origin)
         _audit_finish(
             session,
             command_id,
@@ -263,6 +275,7 @@ async def _send_and_wait(
     数据库访问在线程池的短会话内完成，不持有跨 await 的会话（ADR-0029）。
     """
     command_id = str(uuid.uuid4())
+    origin = current_command_origin()
     supported = await run_with_session(_supported_actions, device_id)
     # 空能力集表示设备未声明：不据此拦截，否则升级服务端会锁死在网设备
     if supported and action not in supported:
@@ -277,6 +290,7 @@ async def _send_and_wait(
                 terminal_message=f"设备不支持该操作：{action}",
                 data=None,
             ),
+            origin,
         )
 
     channel = actions.ACTION_CHANNELS[action]
@@ -303,6 +317,7 @@ async def _send_and_wait(
                 terminal_message=reason_codes.SERVER_OVERLOADED.message,
                 data=None,
             ),
+            origin,
         )
 
     _channel_waiting[key] = _channel_waiting.get(key, 0) + 1
@@ -317,11 +332,11 @@ async def _send_and_wait(
             remaining = deadline - loop.time()
             if remaining <= 0:
                 raise TimeoutError
-            return await _dispatch(command_id, device_id, action, params, remaining)
+            return await _dispatch(command_id, device_id, action, params, remaining, origin)
         finally:
             _lock_for(device_id, channel).release()
     except TimeoutError:
-        return await _audited_timeout(command_id, device_id, action, params)
+        return await _audited_timeout(command_id, device_id, action, params, origin)
     finally:
         left = _channel_waiting.get(key, 1) - 1
         if left > 0:
@@ -336,6 +351,7 @@ async def _dispatch(
     action: str,
     params: JsonObject,
     timeout_s: float,
+    origin: str,
 ) -> CommandOutcome:
     """真正下发并等结果。调用方已持有该通道的锁，同通道不会并发进来。"""
     loop = asyncio.get_running_loop()
@@ -364,7 +380,7 @@ async def _dispatch(
             },
             frame_id=command_id,
         )
-        await run_with_session(_audit_insert, command_id, device_id, action, params, trace_id)
+        await run_with_session(_audit_insert, command_id, device_id, action, params, trace_id, origin)
         if not await manager.send_to(device_id, envelope):
             log_event(
                 "WARNING",

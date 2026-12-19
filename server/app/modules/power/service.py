@@ -73,7 +73,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
-from app.contracts import CommandOutcome, HoldSource, JobOutcome
+from app.contracts import CommandOrigin, CommandOutcome, HoldSource, JobOutcome
 from app.core import actions, device_automation, device_clock, outcomes, problems, reason_codes
 from app.core.clock import format_rfc3339, parse_rfc3339
 from app.core.connections import manager
@@ -335,6 +335,7 @@ async def tick_once() -> None:
                 "power.reconcile",
                 _reconcile_factory(device_id),
                 timeout_s=RECONCILE_TIMEOUT_S,
+                origin=CommandOrigin.POWER_RECONCILE,
                 coalesce=True,
             )
         except device_automation.QueueFullError:
@@ -621,7 +622,12 @@ def on_frame(device_id: str) -> None:
     """
     if not _running:
         return
-    device_automation.submit(device_id, "power.reassign", _reassign_factory(device_id))
+    device_automation.submit(
+        device_id,
+        "power.reassign",
+        _reassign_factory(device_id),
+        origin=CommandOrigin.POWER_REASSIGN,
+    )
 
 
 def _reassign_factory(device_id: str) -> Callable[[device_automation.JobContext], Awaitable[None]]:
@@ -1049,6 +1055,7 @@ async def resume_serialized(device_id: str, *, origin: HoldSource) -> ResumeResu
             f"power.resume:{origin.value}",
             job,
             timeout_s=RECONCILE_TIMEOUT_S,
+            origin=CommandOrigin.API,
         )
     except device_automation.QueueFullError as exc:
         raise ApiProblemError(problems.SERVER_OVERLOADED, "设备自动化队列已满，请稍后重试") from exc

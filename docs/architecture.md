@@ -468,7 +468,10 @@ bathTime             各段累加，每次关阀时 += |inTime − now|
   OAuth 客户端的 `client_id`。命令流水与后台任务记录 `trace_id`：HTTP 触发的操作沿用请求
   trace-id，无 HTTP 来源的后台任务生成新的 trace-id，三类审计记录按 `trace_id` 串联。
   命令流水查询按 `trace_id` 读取同一追踪下最新接口调用的认证上下文，回填发起主体与 OAuth
-  客户端；无 HTTP 来源的后台任务没有关联接口调用，主体字段为空。
+  客户端；无 HTTP 来源的后台任务没有关联接口调用，主体字段为空。命令来源与认证主体独立：
+  `command_audits.origin` 在命令写入时由执行上下文显式记录，HTTP 入口为 `api`，后台任务
+  为 `模块.任务` 稳定标识（`power.reconcile`、`power.reassign`、`session.scheduler.*`、
+  `bridge.session_end`）；历史行为空，不按追踪标识反推来源。
 - 接口审计对查询串与 JSON 请求/响应体中的认证凭据字段脱敏为 `[REDACTED]`（字段清单见
   `app/infrastructure/audit.py`）；其余字段原文记录，不截断。
 - 审计记录只追加；访问最小权限；导出记录；保留期由配置项 `audit_retention_days` 定义

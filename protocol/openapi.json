@@ -5878,6 +5878,17 @@
       ],
       "title": "Trace Id"
      },
+     "origin": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Origin"
+     },
      "data": {
       "anyOf": [
        {
@@ -5968,6 +5979,7 @@
      "reason_code",
      "terminal_message",
      "trace_id",
+     "origin",
      "data",
      "auth_method",
      "subject_type",
@@ -5977,7 +5989,7 @@
      "name"
     ],
     "title": "CommandAuditRecord",
-    "description": "一行命令审计：下发、参数与设备回报（与 /audit/calls 以 trace_id 关联）。\n\n`finished_at`/`status`/`reason_code`/`terminal_message`/`data` 为空（None）\n表示命令尚未收尾——它还在等设备回报或已等待超时。\n认证上下文（`auth_method`、`subject_type`、`subject_id`、`client_id`、\n`username`、`name`）按 `trace_id` 从关联接口调用读取，供命令流水直接展示\n发起主体；无接口调用来源的后台自动任务为 None。"
+    "description": "一行命令审计：下发、参数与设备回报（与 /audit/calls 以 trace_id 关联）。\n\n`finished_at`/`status`/`reason_code`/`terminal_message`/`data` 为空（None）\n表示命令尚未收尾——它还在等设备回报或已等待超时。\n`origin` 为命令发起来源：`api` 或内部任务的 `模块.任务` 标识；历史行为 None。\n认证上下文（`auth_method`、`subject_type`、`subject_id`、`client_id`、\n`username`、`name`）按 `trace_id` 从关联接口调用读取，供命令流水直接展示\n发起主体；无接口调用来源的后台自动任务为 None。"
    },
    "CommandOutcome": {
     "properties": {

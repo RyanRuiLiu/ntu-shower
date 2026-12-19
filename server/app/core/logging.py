@@ -14,11 +14,13 @@ stdout 日志不记录口令、令牌、完整学号与身份标识；审计表�
 docs/architecture.md 的安全章节与 ADR-0014。
 """
 
+import contextlib
 import contextvars
 import json
 import logging
 import sys
 import traceback
+from collections.abc import Iterator
 from typing import Any
 
 from app.core.clock import now_rfc3339
@@ -33,6 +35,30 @@ SERVICE_NAME = "ntu-shower"
 #: 当前请求的关联标识：审计中间件置位，JSON 日志与审计行读它做事件关联。
 request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="")
 trace_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("trace_id", default="")
+
+#: 当前命令的发起来源：命令层写入 command_audits.origin 的唯一事实来源。
+#: 由 HTTP 动作入口、设备自动化 worker 与桥接事件入口显式置位，不在命令层推断。
+command_origin_var: contextvars.ContextVar[str] = contextvars.ContextVar("command_origin", default="")
+
+
+@contextlib.contextmanager
+def command_origin_scope(origin: str) -> Iterator[None]:
+    """在代码块内声明当前命令来源，退出时恢复外层上下文。"""
+    token = command_origin_var.set(str(origin))
+    try:
+        yield
+    finally:
+        command_origin_var.reset(token)
+
+
+def current_command_origin() -> str:
+    """读取当前命令来源；未声明的执行路径直接失败，不退回默认来源。"""
+    origin = command_origin_var.get()
+    if not origin:
+        msg = "命令下发缺少执行上下文来源"
+        raise RuntimeError(msg)
+    return origin
+
 
 #: 允许作为属性的标量类型；容器类型拒收，嵌套结构无法检索。
 _SCALARS = (str, int, float, bool)

@@ -223,6 +223,7 @@ describe('命令流水与后台任务展示', () => {
         created_at: '2026-11-30T00:00:00Z',
         finished_at: '2026-11-30T00:00:01Z',
         trace_id: 'trace-cmd-1',
+        origin: 'api',
         auth_method: 'bearer',
         subject_type: 'user',
         subject_id: 'user-1',
@@ -252,6 +253,47 @@ describe('命令流水与后台任务展示', () => {
     expect(detail.client_id).toBe('flash-app')
     expect(detail.username).toBe('ryan')
     expect(detail.trace_id).toBe('trace-cmd-1')
+    expect(detail.origin).toBe('api')
+  })
+
+  it('系统来源命令在调用方列显示 system 与 origin 标识', async () => {
+    mocks.auditCommands.mockResolvedValue([
+      {
+        command_id: 'cmd-auto-1',
+        device_id: 'dev-1',
+        action: 'clock.set',
+        params: '{"time":"2026-11-30T00:00:00Z"}',
+        status: 'ok',
+        reason_code: null,
+        created_at: '2026-11-30T00:00:00Z',
+        finished_at: '2026-11-30T00:00:01Z',
+        trace_id: 'trace-cmd-auto',
+        origin: 'power.reconcile',
+        auth_method: null,
+        subject_type: null,
+        subject_id: null,
+        client_id: null,
+        username: null,
+        name: null,
+      },
+    ])
+    const wrapper = mount(AuditView)
+    await flushPromises()
+
+    const tab = wrapper.findAll('[role="tab"]').find((item) => item.text() === '命令流水')
+    await tab?.trigger('click')
+    await flushPromises()
+
+    const tableText = wrapper.get('.audit-table').text()
+    expect(tableText).toContain('system')
+    expect(tableText).toContain('power.reconcile')
+
+    await wrapper.findAll('[data-row]')[0]?.trigger('click')
+    await flushPromises()
+    const detail = Object.fromEntries(
+      wrapper.findAll('.detail-card').map((item) => [item.get('.k').text(), item.get('.v').text()]),
+    )
+    expect(detail.origin).toBe('power.reconcile')
   })
 
   it('后台任务原因列使用统一省略包装，完整内容保留在标题与详情中', async () => {
