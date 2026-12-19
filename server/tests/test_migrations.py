@@ -12,6 +12,10 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from sqlalchemy import text
+
+from app.db.engine import create_db_engine
+from app.modules.auth.permissions import ALL_PERMISSIONS
 
 _INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
@@ -39,3 +43,73 @@ def test_check_detects_drift(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     cfg = _config(url)
     with pytest.raises(CommandError):
         command.check(cfg)
+
+
+def test_system_roles_migration_keeps_foreign_key_rows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """前序数据存在时，系统角色迁移与回滚都不得重建被外键引用的角色表。"""
+    url = f"sqlite:///{(tmp_path / 'system-roles.db').as_posix()}"
+    cfg = _config(url)
+    command.upgrade(cfg, "8b1e4c7d2f90")
+    now = "2026-12-19 00:00:00"
+    engine = create_db_engine(url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO project_roles (id, name, description, created_at, updated_at) "
+                    "VALUES (2, 'operator', '', :now, :now)"
+                ),
+                {"now": now},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO project_role_permissions (role_id, resource_type, action, created_at) "
+                    "VALUES (2, 'water', 'read', :now)"
+                ),
+                {"now": now},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO project_members "
+                    "(id, subject_type, subject_id, username, name, all_devices, created_at, updated_at) "
+                    "VALUES (1, 'user', 'subject-1', 'operator', '', 0, :now, :now)"
+                ),
+                {"now": now},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO project_member_roles (member_id, role_id, created_at) "
+                    "VALUES (1, 1, :now), (1, 2, :now)"
+                ),
+                {"now": now},
+            )
+
+        command.upgrade(cfg, "head")
+        with engine.connect() as connection:
+            roles = dict(connection.execute(text("SELECT id, is_system FROM project_roles")).all())
+            assert roles == {1: 1, 2: 0}
+            assert (
+                connection.execute(text("SELECT count(*) FROM project_role_permissions WHERE role_id = 1")).scalar_one()
+                == 0
+            )
+            assert (
+                connection.execute(text("SELECT count(*) FROM project_role_permissions WHERE role_id = 2")).scalar_one()
+                == 1
+            )
+            assert connection.execute(text("SELECT count(*) FROM project_member_roles")).scalar_one() == 2
+
+        command.downgrade(cfg, "8b1e4c7d2f90")
+        with engine.connect() as connection:
+            columns = {row[1] for row in connection.execute(text("PRAGMA table_info(project_roles)"))}
+            assert "is_system" not in columns
+            assert connection.execute(text("SELECT count(*) FROM project_roles")).scalar_one() == 2
+            assert connection.execute(
+                text("SELECT count(*) FROM project_role_permissions WHERE role_id = 1")
+            ).scalar_one() == len(ALL_PERMISSIONS)
+            assert (
+                connection.execute(text("SELECT count(*) FROM project_role_permissions WHERE role_id = 2")).scalar_one()
+                == 1
+            )
+            assert connection.execute(text("SELECT count(*) FROM project_member_roles")).scalar_one() == 2
+    finally:
+        engine.dispose()
