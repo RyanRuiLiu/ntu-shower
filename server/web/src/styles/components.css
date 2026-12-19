@@ -207,6 +207,13 @@ option {
 }
 
 /* ── 页签：分区/目标切换的通用原语 ── */
+.tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
 .tab {
   padding: 4px 10px;
   border: 1px solid transparent;
@@ -274,6 +281,84 @@ option {
   color: var(--dim);
   font-size: var(--fs-small);
   cursor: pointer;
+}
+
+/* 窄面板选择列表：与宽数据表区分，条目纵向排列，内容单行省略，不产生横向滚动。 */
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 40vh;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.choice-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: var(--sp-2) var(--sp-3);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--t-fast);
+}
+
+.choice-item:last-child {
+  border-bottom: 0;
+}
+
+.choice-item:hover {
+  background: var(--accent-bg);
+}
+
+.choice-item.is-selected {
+  background: var(--accent-bg-strong);
+}
+
+.choice-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.choice-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.choice-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.choice-title .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.choice-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+
+.choice-item .badge {
+  flex: none;
 }
 
 .field-row label {

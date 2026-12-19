@@ -180,6 +180,23 @@ watch(canReadDevice, (allowed) => {
           :style="{ '--info-left': `${infoPos.left}px`, '--info-top': `${infoPos.top}px` }"
         />
       </div>
+      <span v-if="session.active" class="bar-user">
+        <span class="bar-user-name">{{ session.name || session.username }}</span>
+        <span
+          v-if="session.name && session.name !== session.username"
+          class="bar-user-id mono"
+          :title="session.username"
+        >
+          {{ session.username }}
+        </span>
+        <span
+          v-if="session.permissions.length === 0"
+          class="badge badge-amber"
+          title="当前账号不是项目成员或尚未分配角色"
+        >
+          无项目权限
+        </span>
+      </span>
       <button type="button" class="btn btn-ghost btn-sm" @click="onIdentityButton">
         {{ session.active ? COPY.logout : COPY.login }}
       </button>

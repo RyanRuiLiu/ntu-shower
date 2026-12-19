@@ -271,6 +271,77 @@ def test_callback_derives_identity_when_profile_claims_are_absent(client: TestCl
     assert me.json()["name"] == "fallback-user"
 
 
+def test_callback_syncs_existing_member_identity(client: TestClient, fresh_db: str) -> None:
+    from app.core.config import settings
+    from app.db.session import Database
+    from app.modules.auth import access
+    from app.modules.auth.models import SubjectType
+
+    database = Database(settings.effective_database_url)
+    try:
+        with database.new_session() as session:
+            access.create_member(
+                session,
+                subject_type=SubjectType.USER,
+                subject_id=ADMIN_SUBJECT,
+                username=ADMIN_SUBJECT,
+                name="",
+                role_ids=[],
+                all_devices=True,
+                device_ids=[],
+            )
+    finally:
+        database.dispose()
+
+    _, _, callback = _login(client)
+
+    assert callback.status_code == 302
+    database = Database(settings.effective_database_url)
+    try:
+        with database.new_session() as session:
+            member = next(item for item in access.list_members(session) if item.subject_id == ADMIN_SUBJECT)
+            assert member.username == "ryan"
+            assert member.name == "Ryan Liu"
+    finally:
+        database.dispose()
+
+
+def test_callback_does_not_overwrite_display_name_with_username(client: TestClient, fresh_db: str) -> None:
+    from app.core.config import settings
+    from app.db.session import Database
+    from app.modules.auth import access
+    from app.modules.auth.models import SubjectType
+
+    database = Database(settings.effective_database_url)
+    try:
+        with database.new_session() as session:
+            access.create_member(
+                session,
+                subject_type=SubjectType.USER,
+                subject_id=ADMIN_SUBJECT,
+                username=ADMIN_SUBJECT,
+                name="Ryan Liu",
+                role_ids=[],
+                all_devices=True,
+                device_ids=[],
+            )
+    finally:
+        database.dispose()
+    FAKE_IDP.user = {**FAKE_IDP.user, "preferred_username": "ryan", "name": "ryan"}
+
+    _, _, callback = _login(client)
+
+    assert callback.status_code == 302
+    database = Database(settings.effective_database_url)
+    try:
+        with database.new_session() as session:
+            member = next(item for item in access.list_members(session) if item.subject_id == ADMIN_SUBJECT)
+            assert member.username == "ryan"
+            assert member.name == "Ryan Liu"
+    finally:
+        database.dispose()
+
+
 def test_callback_always_sets_secure_host_prefix_cookie(
     client: TestClient, fresh_db: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

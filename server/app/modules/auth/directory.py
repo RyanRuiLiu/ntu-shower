@@ -14,6 +14,8 @@ from app.core.config import settings
 
 _HTTP_TIMEOUT_S = 10.0
 _MAX_RESULTS = 20
+#: Casdoor `/api/get-users` 单次仅支持一个字段模糊过滤，按用户可见字段分别查询后合并。
+_SEARCH_FIELDS = ("name", "displayName", "email")
 
 
 class DirectoryUnavailableError(Exception):
@@ -57,6 +59,7 @@ class CasdoorDirectory:
             msg = "Casdoor 用户目录配置不完整"
             raise DirectoryUnavailableError(msg)
         url = f"{self.issuer}/api/get-users"
+        users: dict[str, DirectoryUser] = {}
         try:
             with httpx2.Client(
                 timeout=self._timeout_s,
@@ -64,39 +67,40 @@ class CasdoorDirectory:
                 follow_redirects=False,
                 auth=(self.client_id, self.client_secret),
             ) as client:
-                response = client.get(
-                    url,
-                    params={
-                        "owner": self.organization,
-                        "keyword": clean_keyword,
-                        "page": 1,
-                        "pageSize": _MAX_RESULTS,
-                    },
-                )
-                response.raise_for_status()
-                payload = response.json()
+                for field in _SEARCH_FIELDS:
+                    response = client.get(
+                        url,
+                        params={
+                            "owner": self.organization,
+                            "p": 1,
+                            "pageSize": _MAX_RESULTS,
+                            "field": field,
+                            "value": clean_keyword,
+                        },
+                    )
+                    response.raise_for_status()
+                    payload = response.json()
+                    if not isinstance(payload, dict):
+                        msg = "Casdoor 用户目录响应不是 JSON 对象"
+                        raise DirectoryUnavailableError(msg)
+                    data = cast(dict[str, Any], payload)
+                    if data.get("status") != "ok" or not isinstance(data.get("data"), list):
+                        msg = str(data.get("msg") or "Casdoor 用户目录响应无效")
+                        raise DirectoryUnavailableError(msg)
+                    for item in cast(list[Any], data["data"]):
+                        if not isinstance(item, dict):
+                            continue
+                        raw_id = item.get("id")
+                        raw_name = item.get("name")
+                        if not isinstance(raw_id, str) or not raw_id or not isinstance(raw_name, str) or not raw_name:
+                            continue
+                        raw_display = item.get("displayName")
+                        display_name = raw_display if isinstance(raw_display, str) and raw_display else raw_name
+                        users.setdefault(raw_id, DirectoryUser(id=raw_id, username=raw_name, name=display_name))
         except (httpx2.HTTPError, ValueError) as exc:
             msg = f"无法查询 Casdoor 用户目录：{url}"
             raise DirectoryUnavailableError(msg) from exc
-        if not isinstance(payload, dict):
-            msg = "Casdoor 用户目录响应不是 JSON 对象"
-            raise DirectoryUnavailableError(msg)
-        data = cast(dict[str, Any], payload)
-        if data.get("status") != "ok" or not isinstance(data.get("data"), list):
-            msg = str(data.get("msg") or "Casdoor 用户目录响应无效")
-            raise DirectoryUnavailableError(msg)
-        users: list[DirectoryUser] = []
-        for item in cast(list[Any], data["data"]):
-            if not isinstance(item, dict):
-                continue
-            raw_id = item.get("id")
-            raw_name = item.get("name")
-            if not isinstance(raw_id, str) or not raw_id or not isinstance(raw_name, str) or not raw_name:
-                continue
-            raw_display = item.get("displayName")
-            display_name = raw_display if isinstance(raw_display, str) and raw_display else raw_name
-            users.append(DirectoryUser(id=raw_id, username=raw_name, name=display_name))
-        return users
+        return list(users.values())[:_MAX_RESULTS]
 
 
 _directory: CasdoorDirectory | None = None

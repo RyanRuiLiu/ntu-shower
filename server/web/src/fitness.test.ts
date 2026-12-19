@@ -21,8 +21,8 @@ import { describe, expect, it } from 'vitest'
 const SRC = join(__dirname, '')
 const ALLOWED_BUTTON_CLASSES = [
   'btn',
-  'audit-tab',
   'tab',
+  'choice-item',
   'crumb',
   'ctx-item',
   'detail-card',

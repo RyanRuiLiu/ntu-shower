@@ -249,18 +249,47 @@ const memberDeviceIds = ref<string[]>([])
 const memberSaving = ref(false)
 let directoryRequest = 0
 
+function memberDisplayName(member: MemberView): string {
+  return member.name || member.username
+}
+
+function isSelfMember(member: MemberView): boolean {
+  return (
+    session.active &&
+    member.subject_type === session.subjectType &&
+    member.subject_id === session.subject
+  )
+}
+
+function hasSystemRole(member: MemberView): boolean {
+  return roles.value.some((role) => role.is_system && member.role_ids.includes(role.id))
+}
+
+function memberDeleteBlockReason(member: MemberView): string {
+  if (isSelfMember(member)) return '不能删除当前登录成员'
+  if (
+    hasSystemRole(member) &&
+    !members.value.some((other) => other.id !== member.id && hasSystemRole(other))
+  ) {
+    return '至少保留一名系统管理员成员'
+  }
+  return ''
+}
+
 const selectedMember = computed(
   () => members.value.find((member) => member.id === selectedMemberId.value) ?? null,
 )
 const memberPanelTitle = computed(() => {
   if (!canWrite.value) {
-    return selectedMember.value ? `成员详情「${selectedMember.value.username}」` : '成员详情'
+    return selectedMember.value
+      ? `成员详情「${memberDisplayName(selectedMember.value)}」`
+      : '成员详情'
   }
   if (memberPanelMode.value === 'edit' && selectedMember.value) {
-    return `编辑成员「${selectedMember.value.username}」`
+    return `编辑成员「${memberDisplayName(selectedMember.value)}」`
   }
   if (memberPanelMode.value === 'view' && selectedMember.value) {
-    return `成员详情「${selectedMember.value.username}」`
+    return `成员详情「${memberDisplayName(selectedMember.value)}」`
   }
   return '新增项目成员'
 })
@@ -365,6 +394,14 @@ function toggleMemberDevice(deviceId: string, checked: boolean) {
   memberDeviceIds.value = [...next]
 }
 
+function onDirectoryKeywordInput() {
+  directoryRequest += 1
+  directorySearching.value = false
+  directorySearched.value = false
+  directoryResults.value = []
+  selectedUser.value = null
+}
+
 async function searchUsers() {
   const keyword = directoryKeyword.value.trim()
   if (!keyword) {
@@ -375,6 +412,7 @@ async function searchUsers() {
   directorySearching.value = true
   directorySearched.value = false
   directoryResults.value = []
+  selectedUser.value = null
   try {
     const users = await api.searchDirectoryUsers(keyword)
     if (request !== directoryRequest) return
@@ -450,16 +488,21 @@ async function saveMember() {
 }
 
 async function removeMember(member: MemberView) {
+  const blockReason = memberDeleteBlockReason(member)
+  if (blockReason) {
+    toast.showFailure(blockReason)
+    return
+  }
   const confirmed = await confirmModal({
     title: '删除成员',
-    message: `删除成员「${member.username}」？其项目权限将立即失效。`,
+    message: `删除成员「${memberDisplayName(member)}」？其项目权限将立即失效。`,
     danger: true,
     confirmText: '删除',
   })
   if (!confirmed) return
   try {
     await api.deleteMember(member.id)
-    toast.show(`已删除成员「${member.username}」`, 'success')
+    toast.show(`已删除成员「${memberDisplayName(member)}」`, 'success')
     if (selectedMemberId.value === member.id) resetMemberForm()
     await reload()
   } catch (error) {
@@ -502,7 +545,6 @@ onMounted(reload)
               <thead>
                 <tr>
                   <th>主体</th>
-                  <th>主体标识</th>
                   <th>角色</th>
                   <th>设备范围</th>
                   <th class="col-actions">操作</th>
@@ -520,12 +562,11 @@ onMounted(reload)
                     <span class="badge badge-blue">{{
                       subjectTypeLabel[member.subject_type]
                     }}</span>
-                    <span class="mono"> {{ member.username }}</span>
-                    <span v-if="member.name && member.name !== member.username" class="muted">
-                      （{{ member.name }}）
+                    <span> {{ memberDisplayName(member) }}</span>
+                    <span v-if="member.name && member.name !== member.username" class="muted mono">
+                      （{{ member.username }}）
                     </span>
                   </td>
-                  <td class="mono" :title="member.subject_id">{{ member.subject_id }}</td>
                   <td>
                     <span v-if="member.roles.length === 0" class="muted">无角色</span>
                     <template v-else>
@@ -548,6 +589,8 @@ onMounted(reload)
                         <button
                           type="button"
                           class="btn btn-danger btn-sm"
+                          :disabled="Boolean(memberDeleteBlockReason(member))"
+                          :title="memberDeleteBlockReason(member)"
                           @click="removeMember(member)"
                         >
                           删除
@@ -592,12 +635,12 @@ onMounted(reload)
                   </span>
                 </div>
                 <div class="kv">
-                  <span class="k">用户名</span>
-                  <span class="v mono">{{ selectedMember.username }}</span>
+                  <span class="k">名称</span>
+                  <span class="v">{{ selectedMember.name || '—' }}</span>
                 </div>
                 <div class="kv">
-                  <span class="k">显示名</span>
-                  <span class="v">{{ selectedMember.name || '—' }}</span>
+                  <span class="k">用户名</span>
+                  <span class="v mono">{{ selectedMember.username }}</span>
                 </div>
                 <div class="kv">
                   <span class="k">主体标识</span>
@@ -627,7 +670,7 @@ onMounted(reload)
                   <span class="v">{{ memberPermissionSummary }}</span>
                 </div>
               </template>
-              <EmptyState v-else text="点击上方「查看」查看成员详情" />
+              <EmptyState v-else text="点击上方「查看」按钮显示成员详情" />
             </template>
 
             <form v-else @submit.prevent="saveMember">
@@ -674,6 +717,7 @@ onMounted(reload)
                         type="text"
                         placeholder="用户名、显示名或邮箱"
                         autocomplete="off"
+                        @input="onDirectoryKeywordInput"
                         @keydown.enter.prevent="searchUsers"
                       />
                       <button
@@ -687,42 +731,51 @@ onMounted(reload)
                     </div>
                   </div>
                   <p v-if="selectedUser" class="hint">
-                    已选择：<span class="mono">{{ selectedUser.username }}</span>
-                    <span class="muted">（{{ selectedUser.name || selectedUser.username }}）</span>
+                    已选择：<span>{{ selectedUser.name || selectedUser.username }}</span>
+                    <span
+                      v-if="selectedUser.name && selectedUser.name !== selectedUser.username"
+                      class="muted mono"
+                    >
+                      （{{ selectedUser.username }}）
+                    </span>
                   </p>
                   <p v-else-if="directorySearched && directoryResults.length === 0" class="hint">
                     未找到匹配用户
                   </p>
+                  <p v-else-if="directorySearched && directoryResults.length > 0" class="hint">
+                    找到 {{ directoryResults.length }} 个用户
+                  </p>
                   <div v-if="directoryResults.length > 0" class="field">
-                    <div class="table-scroll is-short">
-                      <table class="table">
-                        <thead>
-                          <tr>
-                            <th>用户</th>
-                            <th class="col-actions">操作</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <tr v-for="user in directoryResults" :key="user.id">
-                            <td>
-                              <span class="mono">{{ user.username }}</span>
-                              <span class="muted">
-                                · {{ user.name || user.username }} · {{ user.id }}
-                              </span>
-                            </td>
-                            <td class="col-actions">
-                              <button
-                                type="button"
-                                class="btn btn-sm"
-                                :class="{ 'btn-ghost': selectedUser?.id !== user.id }"
-                                @click="chooseUser(user)"
-                              >
-                                {{ selectedUser?.id === user.id ? '已选择' : '选择' }}
-                              </button>
-                            </td>
-                          </tr>
-                        </tbody>
-                      </table>
+                    <div class="choice-list" role="listbox" aria-label="Casdoor 用户搜索结果">
+                      <button
+                        v-for="user in directoryResults"
+                        :key="user.id"
+                        type="button"
+                        class="choice-item"
+                        :class="{ 'is-selected': selectedUser?.id === user.id }"
+                        role="option"
+                        :aria-selected="selectedUser?.id === user.id"
+                        @click="chooseUser(user)"
+                      >
+                        <span class="choice-main">
+                          <span class="choice-title">
+                            <span>{{ user.name || user.username }}</span>
+                            <span
+                              v-if="user.name && user.name !== user.username"
+                              class="muted mono"
+                            >
+                              {{ user.username }}
+                            </span>
+                          </span>
+                          <span class="choice-meta mono" :title="user.id">{{ user.id }}</span>
+                        </span>
+                        <span
+                          class="badge"
+                          :class="selectedUser?.id === user.id ? 'badge-blue' : ''"
+                        >
+                          {{ selectedUser?.id === user.id ? '已选择' : '选择' }}
+                        </span>
+                      </button>
                     </div>
                   </div>
                 </template>
@@ -907,8 +960,8 @@ onMounted(reload)
                 v-if="roleMode === 'idle'"
                 :text="
                   canWrite
-                    ? '点击上方「编辑」或「新建角色」维护角色权限'
-                    : '点击上方「查看」查看角色权限'
+                    ? '选择上方角色查看或编辑权限，或点击「新建角色」创建自定义角色'
+                    : '点击上方角色的「查看」按钮显示权限详情'
                 "
               />
               <template v-else>

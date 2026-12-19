@@ -251,15 +251,16 @@ class FakeCasdoor:
             return httpx2.Response(401, json={"status": "error", "msg": "unauthorized"})
         if query.get("owner") != ORG:
             return httpx2.Response(200, json={"status": "error", "msg": "organization not found"})
-        keyword = query.get("keyword", "").lower()
-        matched = [
-            item
-            for item in self.directory_users
-            if not keyword
-            or keyword in item.get("name", "").lower()
-            or keyword in item.get("displayName", "").lower()
-            or keyword in item.get("email", "").lower()
-        ]
+        matched = list(self.directory_users)
+        page = query.get("p", "")
+        page_size = query.get("pageSize", "")
+        if page and page_size:
+            field = query.get("field", "")
+            value = query.get("value", "").lower()
+            if field and value:
+                matched = [item for item in matched if value in item.get(field, "").lower()]
+            offset = (int(page) - 1) * int(page_size)
+            matched = matched[offset : offset + int(page_size)]
         return httpx2.Response(200, json={"status": "ok", "data": matched})
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:

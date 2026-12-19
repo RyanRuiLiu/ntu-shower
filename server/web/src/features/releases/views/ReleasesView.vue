@@ -132,7 +132,7 @@ onMounted(reload)
         </div>
         <div class="panel-body flush">
           <EmptyState v-if="releases.length === 0" text="暂无发布记录" />
-          <div v-else class="release-table">
+          <div v-else class="table-scroll">
             <table class="table">
               <thead>
                 <tr>
@@ -233,10 +233,6 @@ onMounted(reload)
 </template>
 
 <style scoped>
-.release-table {
-  overflow-x: auto;
-}
-
 .check-line.release-force {
   margin-bottom: var(--sp-3);
 }

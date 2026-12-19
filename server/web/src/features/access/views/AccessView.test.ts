@@ -74,6 +74,8 @@ function setup(permissions = ['access:read', 'access:write']) {
   setActivePinia(pinia)
   const session = useSessionStore()
   session.active = true
+  session.subject = 'current-subject'
+  session.subjectType = 'user'
   session.permissions = permissions
   session.deviceScope = { all_devices: true, device_ids: [] }
   const devices = useDevicesStore()
@@ -229,8 +231,10 @@ describe('成员与权限页面', () => {
     await flushPromises()
     expect(mocks.searchDirectoryUsers).toHaveBeenCalledWith('new')
     expect(view.text()).toContain('new-user')
+    expect(view.find('.choice-list').exists()).toBe(true)
+    expect(view.find('.choice-list table').exists()).toBe(false)
 
-    await buttonByText(view, '选择')!.trigger('click')
+    await view.find('.choice-item').trigger('click')
     const roleCheckbox = view.find('input[type="checkbox"][value="2"]')
     await roleCheckbox.setValue(true)
     await formById(view, '#directoryKeyword')!.trigger('submit')
@@ -300,5 +304,57 @@ describe('成员与权限页面', () => {
     expect(adminRow!.findAll('button').some((button) => button.text() === '查看')).toBe(true)
     const deleteButton = opsRow!.findAll('button').find((button) => button.text() === '删除')
     expect(deleteButton!.attributes('disabled')).toBeDefined()
+  })
+
+  it('当前登录成员禁用删除按钮并提示原因', async () => {
+    const pinia = setup()
+    const session = useSessionStore()
+    const current = MEMBERS[0]!
+    session.subject = current.subject_id
+    session.subjectType = current.subject_type
+    wrapper = mount(AccessView, { global: { plugins: [pinia] } })
+    await flushPromises()
+
+    const row = wrapper.findAll('tbody tr').find((item) => item.text().includes('ops-user'))
+    const deleteButton = row!.findAll('button').find((button) => button.text() === '删除')
+    expect(deleteButton!.attributes('disabled')).toBeDefined()
+    expect(deleteButton!.attributes('title')).toBe('不能删除当前登录成员')
+  })
+
+  it('成员列表优先显示名称并保留用户名，不再把 UUID 当名称', async () => {
+    mocks.members.mockResolvedValue([
+      {
+        ...MEMBERS[0],
+        username: 'ryan',
+        name: 'Ryan',
+        subject_id: '20058822-2904-4891-82ab-df972f7965c1',
+      },
+    ])
+    const view = await render()
+
+    const row = view.findAll('tbody tr')[0]!
+    expect(row.text()).toContain('Ryan')
+    expect(row.text()).toContain('ryan')
+    expect(row.text()).not.toContain('20058822-2904-4891-82ab-df972f7965c1')
+  })
+
+  it('最后一名系统管理员禁用删除并提示原因', async () => {
+    mocks.members.mockResolvedValue([
+      {
+        ...MEMBERS[0],
+        id: 11,
+        subject_id: 'sys-admin-subject',
+        username: 'sys-admin',
+        name: '系统管理员',
+        role_ids: [1],
+        roles: ['admin'],
+      },
+    ])
+    const view = await render()
+
+    const row = view.findAll('tbody tr').find((item) => item.text().includes('sys-admin'))
+    const deleteButton = row!.findAll('button').find((button) => button.text() === '删除')
+    expect(deleteButton!.attributes('disabled')).toBeDefined()
+    expect(deleteButton!.attributes('title')).toBe('至少保留一名系统管理员成员')
   })
 })

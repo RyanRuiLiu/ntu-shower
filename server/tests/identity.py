@@ -29,6 +29,19 @@ def _identifier(username: str, subject_type: str, subject_id: str | None) -> tup
     return kind.value, identifier
 
 
+def _purge_member(session: object, member_id: int) -> None:
+    """测试夹具清理成员行；业务删除路径的授权不变量由 API 测试单独覆盖。"""
+    from sqlalchemy import delete
+    from sqlalchemy.orm import Session
+
+    from app.modules.auth.models import ProjectMember, ProjectMemberDevice, ProjectMemberRole
+
+    assert isinstance(session, Session)
+    session.execute(delete(ProjectMemberRole).where(ProjectMemberRole.member_id == member_id))
+    session.execute(delete(ProjectMemberDevice).where(ProjectMemberDevice.member_id == member_id))
+    session.execute(delete(ProjectMember).where(ProjectMember.id == member_id))
+
+
 def remove_member(username: str, *, subject_type: str = "user", subject_id: str | None = None) -> None:
     """从当前测试数据库移除成员，保留角色定义。"""
     from app.core.config import settings
@@ -43,7 +56,8 @@ def remove_member(username: str, *, subject_type: str = "user", subject_id: str 
         with database.new_session() as session:
             for member in access.list_members(session):
                 if member.subject_type is kind and member.subject_id == identifier:
-                    access.delete_member(session, member.id)
+                    _purge_member(session, member.id)
+            session.commit()
     finally:
         database.dispose()
 
@@ -94,7 +108,7 @@ def seed_member_roles(
         with database.new_session() as session:
             for member in access.list_members(session):
                 if member.subject_type is kind and member.subject_id == identifier:
-                    access.delete_member(session, member.id)
+                    _purge_member(session, member.id)
             existing_names = {role.name for role in access.list_roles(session)}
             role_ids: list[int] = []
             for role_name, permissions in roles:
@@ -119,6 +133,7 @@ def seed_member_roles(
                 all_devices=scope["all_devices"],
                 device_ids=list(scope["device_ids"]),
             )
+            session.commit()
     finally:
         database.dispose()
 
@@ -161,7 +176,7 @@ def seed_admin(
         with database.new_session() as session:
             for member in access.list_members(session):
                 if member.subject_type is SubjectType.USER and member.subject_id == identifier:
-                    access.delete_member(session, member.id)
+                    _purge_member(session, member.id)
             admin_role = next(role for role in access.list_roles(session) if role.name == access.ADMIN_ROLE_NAME)
             access.create_member(
                 session,
@@ -173,6 +188,7 @@ def seed_admin(
                 all_devices=all_devices,
                 device_ids=[],
             )
+            session.commit()
     finally:
         database.dispose()
 

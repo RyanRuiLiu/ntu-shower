@@ -13,8 +13,8 @@ type DeviceUpdate = { device_id: string; name: string; online: boolean }
 /**
  * 实时通道：一条单向 WS，推送 door.update 与 device.update。
  *
- * 客户端不发任何帧；断线后固定间隔重连，连上的第一件事是重拉权威数据
- * （推送不含断线窗口内错过的状态）。
+ * 客户端不发任何帧；断线后固定间隔重连。首次连接不重复拉取——初始装配由 App 负责；
+ * 重连时重拉权威数据（推送不含断线窗口内错过的状态）。
  */
 export const useStreamStore = defineStore('stream', {
   state: () => ({
@@ -32,7 +32,8 @@ export const useStreamStore = defineStore('stream', {
       socket = new WebSocket(`${scheme}//${location.host}/api/v1/stream`)
       socket.onopen = () => {
         this.connected = true
-        this.syncAuthoritative()
+        if (hasConnected) this.syncAuthoritative()
+        hasConnected = true
       }
       socket.onmessage = (event) => {
         try {
@@ -87,3 +88,4 @@ export const useStreamStore = defineStore('stream', {
 let socket: WebSocket | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined
 let syncRetryTimer: ReturnType<typeof setTimeout> | undefined
+let hasConnected = false

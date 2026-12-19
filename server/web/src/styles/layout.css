@@ -95,9 +95,35 @@
 
 .bar-right {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-3);
+  justify-content: flex-end;
+  gap: var(--sp-2) var(--sp-3);
   margin-left: auto;
+}
+
+.bar-user {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  max-width: 240px;
+}
+
+.bar-user-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-small);
+  color: var(--text);
+}
+
+.bar-user-id {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-micro);
+  color: var(--muted);
 }
 
 .bar-mono {
@@ -146,6 +172,27 @@
   grid-template-columns: minmax(300px, 420px) minmax(0, 1fr);
   gap: var(--sp-4);
   align-items: start;
+}
+
+/* 右栏堆叠随左栏高度伸展，末块承载详情/编辑内容，避免页面下方留下失衡空白。 */
+.workspace-split > .stack {
+  align-self: stretch;
+}
+
+.workspace-split > .stack > .panel:last-child {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.workspace-split > .stack > .panel:last-child > .panel-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.workspace-split > .stack > .panel:last-child > .panel-body > .empty {
+  margin: auto 0;
 }
 
 @media (max-width: 1200px) {

@@ -6,6 +6,7 @@ import SessionActions from '../components/SessionActions.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import StateViews from '@/components/StateViews.vue'
 import { COPY } from '@/shared/copy'
+import { problemText } from '@/shared/outcome'
 import { useDevicesStore } from '@/stores/devices'
 import { useDoorsStore } from '@/stores/doors'
 import { useSessionStore } from '@/stores/session'
@@ -41,7 +42,15 @@ const cards = computed(() => {
 
 const sorted = computed(() => [...doors.doors].sort((a, b) => a.door_no - b.door_no))
 
-function retry() {
+async function retry() {
+  if (devices.devices.length === 0) {
+    try {
+      await devices.refresh()
+    } catch (error) {
+      doors.fail(problemText(error))
+      return
+    }
+  }
   void doors.refresh().catch(() => {})
 }
 </script>

@@ -131,9 +131,11 @@ async def callback(request: Request) -> RedirectResponse:
     subject = _claim_str(userinfo, "sub")
     if not subject:
         raise ApiProblemError(INVALID_TOKEN, "ID Token 缺少主体标识")
-    username = _claim_str(userinfo, "preferred_username") or subject.rsplit("/", 1)[-1]
-    name = _claim_str(userinfo, "name") or username
+    display_name = _claim_str(userinfo, "name")
+    username = _claim_str(userinfo, "preferred_username") or display_name or subject.rsplit("/", 1)[-1]
+    name = display_name or username
     sid = _claim_str(userinfo, "sid")
+    await run_with_session(access.sync_member_identity, SubjectType.USER, subject, username, name)
     cookie_token = await run_with_session(
         crud.create_session,
         subject=subject,
@@ -524,8 +526,13 @@ def delete_member(
     session: Session = Depends(get_db),
 ) -> Response:
     try:
-        access.delete_member(session, member_id)
-    except access.MemberNotFoundError as exc:
+        access.delete_member(
+            session,
+            member_id,
+            actor_subject_type=SubjectType(current["subject_type"]),
+            actor_subject_id=current["subject"],
+        )
+    except (access.MemberNotFoundError, access.AccessValidationError) as exc:
         raise _access_problem(exc) from exc
     _audit_access(current, "access.member-deleted", "项目成员已删除", member_id=member_id)
     return Response(status_code=204)

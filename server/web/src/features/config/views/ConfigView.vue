@@ -272,7 +272,7 @@ loadCatalog()
     >
       <section class="panel">
         <div class="panel-head">
-          <div class="cfg-tabs" role="group" aria-label="配置分区">
+          <div class="tabs" role="group" aria-label="配置分区">
             <button
               v-for="item in sections"
               :key="item.key"
@@ -285,7 +285,7 @@ loadCatalog()
               {{ item.title }}
             </button>
           </div>
-          <div v-if="sectionIsPerDevice" class="cfg-tabs" role="group" aria-label="编辑目标">
+          <div v-if="sectionIsPerDevice" class="tabs" role="group" aria-label="编辑目标">
             <button
               type="button"
               class="tab"
@@ -377,13 +377,6 @@ loadCatalog()
 </template>
 
 <style scoped>
-.cfg-tabs {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-}
-
 .cfg-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));

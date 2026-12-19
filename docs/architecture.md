@@ -81,7 +81,7 @@ URL 只表达资源，不表达权限。
 - 管理台走 Casdoor OpenID Connect Authorization Code + PKCE（S256）登录并建立服务端
   不透明会话 Cookie；会话只保存令牌摘要，空闲超时、服务端滑动续期与绝对超时由服务端
   强制。Casdoor 应用与组织只用于身份认证与用户目录查询；应用客户端凭据以 HTTP Basic
-  调用 `/api/get-users` 搜索 `CASDOOR_ORGANIZATION` 内用户并取得稳定用户 `id`。
+  调用 `/api/get-users` 按 `name`、`displayName`、`email` 分别搜索 `CASDOOR_ORGANIZATION` 内用户并合并去重，取得稳定用户 `id`。
 - 外部调用方持 Casdoor access token，以 `Authorization: Bearer` 传输；本服务按发现
   文档与 JWKS 校验 `iss`、`aud`（等于 `PUBLIC_BASE_URL`，请求令牌时以 RFC 8707
   `resource` 参数指定）、`exp`、`iat` 与 `tokenType = access-token`。用户令牌以 OIDC

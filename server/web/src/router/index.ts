@@ -13,8 +13,8 @@ import ConfigView from '@/features/config/views/ConfigView.vue'
 import AccessView from '@/features/access/views/AccessView.vue'
 
 /**
- * 导航分组。组内相邻渲染，组间一条分隔；分的是作用范围：
- * 前一组作用于当前选中的设备，后一组全局。
+ * 导航分组。组内相邻渲染，组间一条分隔；公开概览独立成组，管理页按管理对象排列：
+ * 成员与权限是管理基础，随后是设备、界面检视、配置、发布与审计。
  * 公开视图（public）对访客可见，管理视图由路由守卫拦回概览。
  */
 export const NAV_GROUPS: {
@@ -28,6 +28,13 @@ export const NAV_GROUPS: {
 }[][] = [
   [{ path: 'overview', title: '概览', public: true, permissions: [], component: OverviewView }],
   [
+    {
+      path: 'members',
+      title: '成员与权限',
+      public: false,
+      permissions: ['access:read'],
+      component: AccessView,
+    },
     {
       path: 'devices',
       title: '设备',
@@ -64,13 +71,6 @@ export const NAV_GROUPS: {
       permissions: ['audit:read'],
       flush: true,
       component: AuditView,
-    },
-    {
-      path: 'members',
-      title: '成员与权限',
-      public: false,
-      permissions: ['access:read'],
-      component: AccessView,
     },
   ],
 ]

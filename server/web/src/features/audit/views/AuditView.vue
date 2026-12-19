@@ -255,12 +255,12 @@ function detailEntries(row: Row): [string, unknown][] {
       <div class="audit-split">
         <section class="panel">
           <div class="panel-head">
-            <div class="audit-tabs" role="tablist" aria-label="审计类别">
+            <div class="tabs" role="tablist" aria-label="审计类别">
               <button
                 v-for="(def, key) in TABS"
                 :key="key"
                 type="button"
-                class="audit-tab"
+                class="tab"
                 :class="{ 'is-active': tab === key }"
                 role="tab"
                 :aria-selected="tab === key"
@@ -400,31 +400,6 @@ function detailEntries(row: Row): [string, unknown][] {
   max-width: 460px;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.audit-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-}
-
-.audit-tab {
-  padding: 4px 10px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--dim);
-  font-size: var(--fs-small);
-  cursor: pointer;
-}
-
-.audit-tab:hover {
-  color: var(--text);
-}
-
-.audit-tab.is-active {
-  background: var(--accent-bg-strong);
-  color: var(--accent);
 }
 
 .scope-select {

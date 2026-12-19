@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from urllib.parse import parse_qsl, urlsplit
 
 import httpx2
 import pytest
@@ -334,8 +335,19 @@ def test_directory_search_uses_casdoor_and_filters_keyword(client: TestClient, a
     assert response.status_code == 200
     users = response.json()
     assert users == [{"id": subject_for("ops-user"), "username": "ops-user", "name": "运维用户"}]
-    assert FAKE_IDP.directory_queries[-1]["owner"] == "ryanliu"
-    assert FAKE_IDP.directory_queries[-1]["keyword"] == "ops"
+    queries = FAKE_IDP.directory_queries[-3:]
+    assert [query["field"] for query in queries] == ["name", "displayName", "email"]
+    for query in queries:
+        assert query["owner"] == "ryanliu"
+        assert query["p"] == "1"
+        assert query["pageSize"] == "20"
+        assert query["value"] == "ops"
+        assert "keyword" not in query
+        assert "page" not in query
+
+    display = client.get("/api/v1/auth/users", params={"keyword": "运维"}, headers=admin_headers)
+    assert display.status_code == 200
+    assert display.json() == [{"id": subject_for("ops-user"), "username": "ops-user", "name": "运维用户"}]
 
     hits_before = FAKE_IDP.directory_hits
     empty = client.get("/api/v1/auth/users", params={"keyword": "  "}, headers=admin_headers)
@@ -379,16 +391,27 @@ def test_directory_client_validates_configuration_and_payload() -> None:
             "ryan"
         )
 
-    payload = {
-        "status": "ok",
-        "data": [
-            None,
-            {"id": "user-1", "name": "ops"},
-            {"id": "", "name": "missing-id"},
-            {"id": "user-2", "name": "two", "displayName": ""},
-        ],
-    }
-    users = directory(lambda _request: httpx2.Response(200, json=payload)).search_users("op")
+    requested_fields: list[str] = []
+
+    def payload_handler(request: httpx2.Request) -> httpx2.Response:
+        query = dict(parse_qsl(urlsplit(str(request.url)).query))
+        requested_fields.append(query.get("field", ""))
+        assert query["p"] == "1"
+        assert query["pageSize"] == "20"
+        assert query["value"] == "op"
+        payload = {
+            "status": "ok",
+            "data": [
+                None,
+                {"id": "user-1", "name": "ops"},
+                {"id": "", "name": "missing-id"},
+                {"id": "user-2", "name": "two", "displayName": ""},
+            ],
+        }
+        return httpx2.Response(200, json=payload)
+
+    users = directory(payload_handler).search_users("op")
+    assert requested_fields == ["name", "displayName", "email"]
     assert [(user.id, user.username, user.name) for user in users] == [
         ("user-1", "ops", "ops"),
         ("user-2", "two", "two"),
@@ -471,3 +494,65 @@ def test_admin_headers_seed_all_device_access(client: TestClient, admin_headers:
     assert me["subject"] == subject_for("admin")
     assert me["device_scope"] == {"all_devices": True, "device_ids": []}
     assert me["permissions"] == [permission.value for permission in ALL_PERMISSIONS]
+
+
+def test_cannot_delete_current_member(client: TestClient, admin_headers: dict[str, str]) -> None:
+    me = client.get("/api/v1/auth/me", headers=admin_headers).json()
+    current = next(
+        member
+        for member in _members(client, admin_headers)
+        if member["subject_type"] == me["subject_type"] and member["subject_id"] == me["subject"]
+    )
+
+    response = client.delete(f"/api/v1/auth/members/{current['id']}", headers=admin_headers)
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "不能删除当前登录成员"
+    assert any(member["id"] == current["id"] for member in _members(client, admin_headers))
+
+
+def test_last_system_admin_cannot_be_deleted_or_demoted(client: TestClient, admin_headers: dict[str, str]) -> None:
+    admin_role = next(role for role in _roles(client, admin_headers) if role["is_system"])
+
+    def create_system_admin(username: str) -> dict:
+        response = client.post(
+            "/api/v1/auth/members",
+            headers=admin_headers,
+            json={
+                "subject_type": "user",
+                "subject_id": subject_for(username),
+                "username": username,
+                "name": username,
+                "role_ids": [admin_role["id"]],
+                "device_scope": {"all_devices": True, "device_ids": []},
+            },
+        )
+        assert response.status_code == 200
+        return response.json()
+
+    first = create_system_admin("sys-admin-1")
+
+    demote = client.put(
+        f"/api/v1/auth/members/{first['id']}",
+        headers=admin_headers,
+        json={"role_ids": [], "device_scope": {"all_devices": True, "device_ids": []}},
+    )
+    assert demote.status_code == 422
+    assert demote.json()["detail"] == "至少保留一名系统管理员成员"
+
+    delete = client.delete(f"/api/v1/auth/members/{first['id']}", headers=admin_headers)
+    assert delete.status_code == 422
+    assert delete.json()["detail"] == "至少保留一名系统管理员成员"
+
+    second = create_system_admin("sys-admin-2")
+    deleted_first = client.delete(f"/api/v1/auth/members/{first['id']}", headers=admin_headers)
+    assert deleted_first.status_code == 204
+
+    delete_last = client.delete(f"/api/v1/auth/members/{second['id']}", headers=admin_headers)
+    assert delete_last.status_code == 422
+    assert delete_last.json()["detail"] == "至少保留一名系统管理员成员"
+
+    remaining = _members(client, admin_headers)
+    assert any(member["id"] == second["id"] for member in remaining)
+    assert all(role["name"] == "admin" for role in _roles(client, admin_headers) if role["is_system"])
+    assert _roles(client, admin_headers)[0]["is_system"] is True

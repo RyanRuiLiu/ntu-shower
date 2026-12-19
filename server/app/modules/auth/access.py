@@ -186,7 +186,7 @@ def load_subject_facts(
 
 
 def list_roles(session: Session) -> list[RoleFacts]:
-    roles = session.scalars(select(ProjectRole).order_by(ProjectRole.id)).all()
+    roles = session.scalars(select(ProjectRole).order_by(ProjectRole.is_system.desc(), ProjectRole.id)).all()
     permission_map = _role_permission_map(session, [role.id for role in roles if not role.is_system])
     return [
         RoleFacts(
@@ -352,6 +352,39 @@ def _member_facts(session: Session, member: ProjectMember) -> MemberFacts:
     )
 
 
+def _system_role_ids(session: Session) -> set[int]:
+    return set(session.scalars(select(ProjectRole.id).where(ProjectRole.is_system.is_(True))).all())
+
+
+def _member_system_role_ids(session: Session, member_id: int, system_role_ids: set[int]) -> set[int]:
+    if not system_role_ids:
+        return set()
+    return set(
+        session.scalars(
+            select(ProjectMemberRole.role_id).where(
+                ProjectMemberRole.member_id == member_id,
+                ProjectMemberRole.role_id.in_(system_role_ids),
+            )
+        ).all()
+    )
+
+
+def _other_system_admin_exists(session: Session, member_id: int, system_role_ids: set[int]) -> bool:
+    if not system_role_ids:
+        return False
+    return (
+        session.scalar(
+            select(ProjectMemberRole.id)
+            .where(
+                ProjectMemberRole.member_id != member_id,
+                ProjectMemberRole.role_id.in_(system_role_ids),
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
 def _replace_member_relations(
     session: Session,
     member: ProjectMember,
@@ -362,6 +395,16 @@ def _replace_member_relations(
 ) -> None:
     valid_role_ids = _validated_role_ids(session, role_ids)
     valid_device_ids = _validated_device_ids(session, device_ids if not all_devices else [])
+    system_role_ids = _system_role_ids(session)
+    current_system_roles = _member_system_role_ids(session, member.id, system_role_ids)
+    next_system_roles = system_role_ids.intersection(valid_role_ids)
+    if (
+        current_system_roles
+        and not next_system_roles
+        and not _other_system_admin_exists(session, member.id, system_role_ids)
+    ):
+        msg = "至少保留一名系统管理员成员"
+        raise AccessValidationError(msg)
     session.execute(delete(ProjectMemberRole).where(ProjectMemberRole.member_id == member.id))
     session.execute(delete(ProjectMemberDevice).where(ProjectMemberDevice.member_id == member.id))
     session.flush()
@@ -434,10 +477,63 @@ def update_member(
     return _member_facts(session, member)
 
 
-def delete_member(session: Session, member_id: int) -> None:
+def delete_member(
+    session: Session,
+    member_id: int,
+    *,
+    actor_subject_type: SubjectType | None = None,
+    actor_subject_id: str | None = None,
+) -> None:
     member = _get_member(session, member_id)
+    if (
+        actor_subject_id is not None
+        and actor_subject_type is not None
+        and member.subject_type == actor_subject_type
+        and member.subject_id == actor_subject_id
+    ):
+        msg = "不能删除当前登录成员"
+        raise AccessValidationError(msg)
+    system_role_ids = _system_role_ids(session)
+    if _member_system_role_ids(session, member.id, system_role_ids) and not _other_system_admin_exists(
+        session, member.id, system_role_ids
+    ):
+        msg = "至少保留一名系统管理员成员"
+        raise AccessValidationError(msg)
     session.delete(member)
     session.commit()
+
+
+def sync_member_identity(
+    session: Session,
+    subject_type: SubjectType,
+    subject_id: str,
+    username: str,
+    name: str,
+) -> None:
+    """用 Casdoor 登录身份同步已有项目成员的展示资料；非成员不写入任何事实。"""
+    member = session.scalar(
+        select(ProjectMember).where(
+            ProjectMember.subject_type == subject_type,
+            ProjectMember.subject_id == subject_id,
+        )
+    )
+    if member is None:
+        return
+    clean_username = username.strip()
+    clean_name = name.strip()
+    changed = False
+    if clean_username and member.username != clean_username:
+        member.username = clean_username
+        changed = True
+    if clean_name and clean_name != clean_username:
+        if member.name != clean_name:
+            member.name = clean_name
+            changed = True
+    elif not member.name and clean_name:
+        member.name = clean_name
+        changed = True
+    if changed:
+        session.commit()
 
 
 def _ensure_admin_role(session: Session) -> ProjectRole:

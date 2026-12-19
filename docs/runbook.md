@@ -156,7 +156,7 @@ alembic upgrade head && alembic check
 - 生产 Casdoor 组织 `ryanliu` 是统一用户池，组织内各项目使用独立 Application 并共享 SSO 会话；`app-ntu-shower` 用于管理台，`app-ryanliu` 用于账号中心。两者重定向 URI 分别为 ntu-shower 的回调地址/站点根地址与账号中心配置，`app-ntu-shower` 的 Back-Channel Logout 指向 `/api/v1/auth/backchannel-logout`；两应用统一默认组 `ryanliu/normal-user`（组 ID）与 `Token group format = Name (group)`（存储值 `Name`），允许用户从任一应用注册。
 - 授权边界按 ADR-0031：Casdoor 不再负责项目角色、业务权限与设备范围，后端不调用 `/api/enforce`；OPA 为唯一 PDP，FastAPI 为统一 PEP，项目 SQLite 保存成员、角色、权限与设备范围（PIP）。Casdoor 中曾用于旧授权模型的 Role、Permission 与 Group 不被本服务读取。
 - 必需配置：`OPA_URL` 指向 OPA Data API（容器编排内为 `http://opa:8181`）；`CASDOOR_ORGANIZATION` 指定管理台搜索用户目录的 Casdoor 组织 name；`BOOTSTRAP_ADMIN_SUBJECT` 为首位管理员的 Casdoor 用户 `id`（OIDC `sub`），留空时不初始化管理员。
-- 项目角色、权限、成员与设备范围在管理台「成员与权限」页维护；写操作记录审计日志。`user` 主体标识为 Casdoor 用户 `id`，`application` 主体标识为 Casdoor 应用 `clientId`。内置 `admin` 为系统角色，权限由权限目录动态展开，新增权限自动包含，且不可修改或删除；设备范围仍按「全部设备」或显式设备集合维护，新增设备不会自动加入显式集合。
+- 项目角色、权限、成员与设备范围在管理台「成员与权限」页维护；写操作记录审计日志。`user` 主体标识为 Casdoor 用户 `id`，`application` 主体标识为 Casdoor 应用 `clientId`。内置 `admin` 为系统角色，权限由权限目录动态展开，新增权限自动包含，且不可修改或删除；设备范围仍按「全部设备」或显式设备集合维护，新增设备不会自动加入显式集合。OIDC 登录回调会用 Casdoor 身份声明同步已有成员的 `username` 与 `name`；不能删除当前登录成员，也不能删除或降级最后一名系统管理员成员。非项目成员可完成认证，但项目权限为空，管理台显示「无项目权限」。
 - 受保护请求由 PEP 按路由显式声明的 `global` / `fleet` / `device` / `device-filter` 资源范围读取项目主体事实并调用 OPA Data API；OPA 不可用、超时或响应无效时默认拒绝并返回 `503 auth-unavailable`；成员、角色与设备范围变更在下一次请求生效，无需重新登录。
 - 外部调用方接入：每个调用方在组织 `ryanliu` 建立独立 Application，使用 Client Credentials 获取 access token，并在管理台以该应用 `clientId` 登记 `application` 成员、分配所需角色与设备范围；请求令牌时以 RFC 8707 `resource` 参数指定 `PUBLIC_BASE_URL`。用户委托调用以 OIDC `sub` 作为成员主体标识。
 - OTA 只保留稳定回滚点与当前版本；带缺陷的过渡版按 `DELETE /api/v1/ota/releases/{version}` 下架，发布记录与 APK 文件一起删
