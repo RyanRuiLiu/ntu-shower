@@ -22,8 +22,10 @@ PUBLIC_OPERATIONS: tuple[tuple[str, str], ...] = (
     ("/api/v1/devices", "get"),
     ("/api/v1/doors", "get"),
     ("/ota/manifest", "get"),
-    ("/api/v1/auth/login", "post"),
-    ("/api/v1/auth/logout", "post"),
+    ("/api/v1/auth/login", "get"),
+    ("/api/v1/auth/callback", "get"),
+    ("/api/v1/auth/logout", "get"),
+    ("/api/v1/auth/backchannel-logout", "post"),
     ("/healthz", "get"),
 )
 
@@ -60,12 +62,12 @@ def test_public_surface_declares_no_security(openapi_spec: dict) -> None:
 
 
 def test_spot_mappings_are_pinned(openapi_spec: dict) -> None:
-    """关键映射抽查：外部业务入口、设备管理、配置、审计、用户域。"""
+    """关键映射抽查：外部业务入口、设备管理、配置、审计、认证域。"""
     assert _operation_security(openapi_spec, "/api/v1/devices/{device_id}/assign", "post") == ["sessions:write"]
     assert _operation_security(openapi_spec, "/api/v1/devices/{device_id}/exec", "post") == ["devices:write"]
     assert _operation_security(openapi_spec, "/api/v1/config", "put") == ["config:write"]
     assert _operation_security(openapi_spec, "/api/v1/audit/calls", "get") == ["audit:read"]
-    assert _operation_security(openapi_spec, "/api/v1/users", "post") == ["users:write"]
+    assert _operation_security(openapi_spec, "/api/v1/devices/{device_id}/photo", "post") == ["devices:photo"]
     assert _operation_security(openapi_spec, "/api/v1/ota/releases", "post") == ["ota:write"]
     assert _operation_security(openapi_spec, "/api/v1/jobs/status", "get") == ["jobs:read"]
 
@@ -75,7 +77,13 @@ def test_openapi_scheme_carries_the_dictionary(openapi_spec: dict) -> None:
     schemes = openapi_spec["components"]["securitySchemes"]
     assert len(schemes) == 1
     scheme = next(iter(schemes.values()))
-    assert set(scheme["flows"]["password"]["scopes"]) == ALL_SCOPES
+    assert scheme["type"] == "oauth2"
+    for flow in ("clientCredentials", "authorizationCode"):
+        assert set(scheme["flows"][flow]["scopes"]) == ALL_SCOPES
+    assert scheme["flows"]["authorizationCode"]["authorizationUrl"].endswith("/login/oauth/authorize")
+    assert scheme["flows"]["authorizationCode"]["tokenUrl"].endswith("/api/login/oauth/access_token")
+    assert scheme["flows"]["authorizationCode"]["refreshUrl"].endswith("/api/login/oauth/refresh_token")
+    assert scheme["flows"]["clientCredentials"]["tokenUrl"].endswith("/api/login/oauth/access_token")
 
 
 def test_user_actions_follow_scope_matrix() -> None:
@@ -95,7 +103,7 @@ def test_wildcard_grants_everything() -> None:
 
 
 def test_labels_are_complete() -> None:
-    """每个 scope 都有中文说明：密钥管理页表单没有空格子。"""
+    """每个 scope 都有中文说明：Casdoor 应用 scope 配置与接口文档的唯一来源。"""
     assert set(SCOPE_LABELS) == ALL_SCOPES
     assert all(SCOPE_LABELS.values())
     assert set(SCOPE_ACTIONS) <= ALL_SCOPES

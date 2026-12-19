@@ -1,11 +1,9 @@
 """令牌与凭据的生成、摘要与提取（纯加密工具，无业务语义）。
 
-服务对象是设备接入令牌与主体 API 凭据。住在 core：persistence 存取凭据材料
-必须用到它们，放 auth 层就是持久化反向依赖认证层。
+服务对象是设备接入令牌与服务端会话令牌。位于 core：持久化层存取凭据材料需要使用它们，
+放在 auth 层会造成持久化层反向依赖认证层。
 
-
-令牌本身是 32 字节随机串，熵足够，所以库里只存 SHA-256 摘要——不需要慢哈希。
-用摘要而不是明文的意义在于：数据库被读走，不等于设备被接管。
+令牌是 32 字节随机串，熵足够，库内只保存 SHA-256 摘要，不保存明文。
 """
 
 from __future__ import annotations
@@ -17,7 +15,7 @@ TOKEN_BYTES = 32
 
 
 def generate_token() -> str:
-    """生成一个新令牌（URL 安全字符，可直接放进 Authorization 头）。"""
+    """生成一个新令牌（URL 安全字符，可直接放入 Cookie 或 Authorization 头）。"""
     return secrets.token_urlsafe(TOKEN_BYTES)
 
 

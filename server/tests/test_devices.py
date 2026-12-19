@@ -21,11 +21,11 @@ from app.modules.device.models import Device, DeviceLinkEvent
 DEVICE_ID = "dev-debug-1"
 
 
-def _put_key(username: str, scopes: list[str], device_scope: list[str]) -> dict[str, str]:
-    """登记一个用户并签发密钥，返回其请求头。"""
-    from tests.identity import bearer, register_key
+def _caller_headers(username: str, scopes: list[str], device_scope: list[str]) -> dict[str, str]:
+    """签发测试用 access token 并返回对应请求头。"""
+    from tests.identity import bearer, issue_access_token
 
-    token = register_key(username, scopes, device_scope=device_scope)
+    token = issue_access_token(username, scopes, device_scope=device_scope)
     return bearer(token)
 
 
@@ -56,7 +56,7 @@ def test_device_list_actions_empty_outside_scope(client: TestClient, fresh_db: s
     """作用域列表外的设备 actions 恒为空：作用域裁剪发生在服务端。"""
     device_link.register_trusted_device("dev-in-scope-1")
     device_link.register_trusted_device("dev-out-scope-1")
-    headers = _put_key("scoped-dev-0001", ["sessions:write", "devices:photo"], ["dev-in-scope-1"])
+    headers = _caller_headers("scoped-dev-0001", ["sessions:write", "devices:photo"], ["dev-in-scope-1"])
 
     items = {item["device_id"]: item for item in client.get("/api/v1/devices", headers=headers).json()}
 
@@ -288,7 +288,7 @@ def test_device_action_endpoints_require_devices_write(client: TestClient) -> No
 
 
 def test_photo_rejects_offline_device(client: TestClient, admin_headers: dict[str, str]) -> None:
-    """摄像头拍照（devices:photo 能力位）与屏幕抓取同守卫：已信任但离线 409，无请求体。"""
+    """摄像头拍照（devices:photo scope）与屏幕抓取同守卫：已信任但离线 409，无请求体。"""
     from app.modules.device import crud as devices_store
 
     assert client.post(f"/api/v1/devices/{DEVICE_ID}/photo", headers=admin_headers).status_code == 404
@@ -800,10 +800,10 @@ def test_link_event_and_log_history_endpoints(client: TestClient, fresh_db: str,
 
 
 def test_link_history_enforces_the_device_scope(client: TestClient, fresh_db: str) -> None:
-    """全队读取型端点的对象级边界：作用域密钥无过滤读全队 403，越界过滤 403，域内过滤放行。"""
-    from tests.identity import bearer, register_key
+    """全队读取型端点的对象级边界：设备作用域 access token 无过滤读全队 403，越界过滤 403，域内过滤放行。"""
+    from tests.identity import bearer, issue_access_token
 
-    token = register_key("link-scope", ["devices:read"], device_scope=[DEVICE_ID])
+    token = issue_access_token("link-scope", ["devices:read"], device_scope=[DEVICE_ID])
 
     unfiltered = client.get("/api/v1/devices/link-events", headers=bearer(token))
     assert unfiltered.status_code == 403

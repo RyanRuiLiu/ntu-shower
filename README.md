@@ -44,7 +44,7 @@ uv run uvicorn app.main:create_app --factory --reload --port 8000
 # 只调 API、不做界面：uv run uvicorn app.main:create_api_app --factory --reload --port 8000
 ```
 
-`SESSION_SECRET` 留空时服务端拒绝启动；`web/dist` 缺失时完整界面组合同样拒绝启动。本地开发仅需填写 `SESSION_SECRET`，数据库与 OTA 目录等键由 `config.py` 的默认值提供。
+`SESSION_SECRET`、`PUBLIC_BASE_URL` 与 `OIDC_ISSUER`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET` 留空时服务端拒绝启动；`web/dist` 缺失时完整界面组合同样拒绝启动。本地开发在 `server/.env` 填写上述配置即可连接 Casdoor；数据库与 OTA 目录等键由 `config.py` 的默认值提供。
 
 ### 设备端
 
@@ -80,7 +80,6 @@ npm run build        # 生成 dist/，含 vue-tsc 类型检查
 | Node.js | 26.15.0 LTS（随附 npm 11.21.3）；网页端构建与质量门使用该版本 |
 | JDK | 25；`android/app/build.gradle.kts` 的编译目标为 Java 22 |
 | Android SDK | 与 `android/app/build.gradle.kts` 的编译版本一致 |
-| Go | 1.27；本地质量门用 `go install` 安装固定版本的 oasdiff |
 | Git | 支持 `core.autocrlf` 与 `.gitattributes` 的版本 |
 
 密钥、令牌、签名口令与生产配置不得写入仓库、脚本参数或文档。签名材料由密钥保管方提供。
@@ -128,7 +127,7 @@ sh scripts/check.sh
 
 Windows 用 Git Bash 执行上述命令。它依次执行：ruff format --check、ruff check、mypy --strict、
 lint-imports、semgrep（Python/Web/Kotlin 官方规则集）、semgrep 项目规则（`.semgrep.yml`）、pytest + 覆盖率、
-oasdiff（与基线分支对比 OpenAPI 破坏性变更）、网页端 `npm run verify`（Prettier、eslint、stylelint、
+网页端 `npm run verify`（Prettier、eslint、stylelint、
 vitest + 覆盖率、构建、OpenAPI 对账）、markdownlint。
 
 网页端格式化用 `npm run format`，只检查格式用 `npm run format:check`。actionlint 与 lychee 只在 CI 的

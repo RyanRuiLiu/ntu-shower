@@ -3,15 +3,14 @@
 ## 接口组织（版本化的统一资源树）
 
 对外 HTTP 面统一挂 `/api/v1` 前缀（路径版本化，对外契约的破坏性变更升 v2）；
-URL 只表达资源，不表达权限——谁能调用由 scope 守卫决定（RFC 6749 scope 语义，
-标准 Bearer 凭据或会话 Cookie，见 auth/dependencies）：
+URL 只表达资源，不表达权限——谁能调用由 scope 守卫决定（RFC 6749 scope 语义；
+管理台走 Casdoor OIDC 服务端会话，外部调用方持 Casdoor 签发的 access token）：
 
 - /api/v1/devices、/api/v1/doors     设备域：精简清单公开；runtime 档案与远程
                                       操作 devices:write；分配/结算/拍照按
                                       sessions:write / devices:photo
 - /api/v1/config                     配置域（config:read / config:write）
-- /api/v1/users                      用户域：名单与登记/编辑/撤销、密钥签发/吊销
-                                      （users:write）；`/users/me` 是自己的记录
+- /api/v1/auth                       Casdoor OIDC 登录/回调/注销、后端注销通知与当前调用方身份
 - /api/v1/ota、/ota/manifest         发布域：清单与下载公开，发布/下架/重推 ota:write；
                                       manifest 为设备硬编码契约（无前缀，路径冻结）
 - /api/v1/audit                      审计域（audit:read）
@@ -58,8 +57,7 @@ from app.db.session import Database, run_with_session
 from app.gateway.routes import router as gateway_router
 from app.infrastructure import audit, retention
 from app.modules.audit.routes import admin_router as audit_admin_router
-from app.modules.auth.routes import admin_router as users_admin_router
-from app.modules.auth.routes import identity_router as users_identity_router
+from app.modules.auth.oidc import OIDC_TX_COOKIE_NAME, OIDC_TX_MAX_AGE_S
 from app.modules.auth.routes import router as auth_router
 from app.modules.bridge.routes import admin_router as bridge_admin_router
 from app.modules.bridge.routes import router as bridge_router
@@ -89,24 +87,28 @@ from app.persistence import audit as command_audit_store
 #: 要求浏览器每次回来验证的前端资源后缀。
 STATIC_SUFFIXES = (".html", ".js", ".css")
 
-#: 管理台会话 Cookie 名。不取库默认的通用名 "session"：同一域名的其他应用若也用
-#: 通用名（路径同为 /），会互相覆盖对方的 Cookie。
-SESSION_COOKIE_NAME = "ntu_session"
-
 #: 网页端构建产物目录：生产组合默认挂载；目录缺失时 StaticFiles 在装配期报错。
 DEFAULT_WEB_DIR = Path(__file__).resolve().parent.parent / "web" / "dist"
 
-
-def _cookie_secure() -> bool:
-    """配了 https 对外基址才置 Secure；本地与测试走 http，Cookie 仍要能用。"""
-    return settings.public_base_url.startswith("https://")
-
-
-#: SESSION_SECRET 缺失时的启动错误——错误消息只在这里出现一次。
+#: SESSION_SECRET 缺失时的启动错误（OIDC 授权事务 Cookie 的签名密钥）。
 ERR_SESSION_SECRET = (
-    "SESSION_SECRET 未配置：会话签名密钥不能为空。"
+    "SESSION_SECRET 未配置：OIDC 授权事务 Cookie 的签名密钥不能为空。"
     '在 .env / 环境变量里注入一枚随机值（如 `python -c "import secrets; print(secrets.token_urlsafe(32))"`）。'
 )
+
+#: OIDC 必需配置缺失时的启动错误前缀。
+ERR_OIDC_CONFIG = "OIDC 配置不完整：需要设置 "
+
+
+def _missing_oidc_settings() -> list[str]:
+    """列出 OIDC 必需的配置项；PUBLIC_BASE_URL 用于推导回调地址与 API resource。"""
+    required = {
+        "OIDC_ISSUER": settings.oidc_issuer,
+        "OIDC_CLIENT_ID": settings.oidc_client_id,
+        "OIDC_CLIENT_SECRET": settings.oidc_client_secret,
+        "PUBLIC_BASE_URL": settings.public_base_url,
+    }
+    return [name for name, value in required.items() if not value.strip()]
 
 
 class HealthStatus(TypedDict):
@@ -192,19 +194,24 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
 
     # 调试 UI（/docs、/redoc）不对外：对外契约是 /openapi.json（外部调用方以其
     # 生成客户端），调试面没有消费方，暴露它只会泄露接口拓扑（OWASP API8）。
-    # info.description 是外部调用方的唯一入口说明：认证方式、密钥签发渠道、
-    # 错误形状——openapi.json 的其余部分只描述端点本身，回答不了"拿什么调"。
+    # info.description 是外部调用方唯一的接口说明入口，描述认证方式与错误形状；
+    # openapi.json 的其余部分只描述端点本身，不说明调用所需的认证信息。
     app = FastAPI(
         title="NTU Shower",
         version=APP_VERSION,
         description=(
             "浴室中控系统的对外 API。\n\n"
             "## 认证\n\n"
-            "除标注公开的端点（设备清单、/doors、/devices/enroll、/healthz）外，"
-            "全部端点要求 `Authorization: Bearer <密钥>` 头。\n\n"
-            "密钥（`ntushower_` 前缀）由管理员在管理台「用户与密钥」页签发，"
-            "权限集（scopes）与设备作用域附于每枚密钥，永久有效直至吊销；"
-            "同一用户可持有多个密钥以便轮换。各端点要求的 scope 见 securitySchemes。\n\n"
+            "账号与凭据统一由 Casdoor 管理。除公开端点（设备清单、/doors、"
+            "/devices/enroll、/healthz、OIDC 登录、授权回调与注销端点）外，API 端点要求 "
+            "`Authorization: Bearer <Casdoor access token>`。\n\n"
+            "外部调用方在 Casdoor 通过 OAuth 2.0 客户端凭据或授权码流程取得 access token，"
+            f"请求令牌时以 RFC 8707 `resource={settings.oidc_resource}` 指定本 API 为受众；"
+            "令牌 `scope` 声明同时携带动作权限与设备作用域（`device:*` 或 "
+            "`device:<device_id>`），各端点要求的动作 scope 见 securitySchemes。\n\n"
+            "管理台网页走 Casdoor OpenID Connect 登录（Authorization Code + PKCE S256），"
+            "由服务端建立不透明会话 Cookie；退出登录通过 RP-Initiated Logout 回到 Casdoor，"
+            "Casdoor 亦通过 OIDC Back-Channel Logout 通知撤销本地会话。\n\n"
             "## 错误\n\n"
             "非 2xx 响应一律 RFC 9457 problem+json：`type`（可分支的错误类别 URI）、"
             "`title`（稳定简述）、`detail`（本次的具体中文说明）。\n\n"
@@ -259,10 +266,6 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
     app.include_router(bridge_router)
     app.include_router(bridge_admin_router)
     app.include_router(audit_admin_router)
-    # users_identity_router 必须排在 users_admin_router 之前：后者要求 users:write，
-    # 将来它的 `/users/{username}` 若加上 GET，会把这个 `/users/me` 抢走。
-    app.include_router(users_identity_router)
-    app.include_router(users_admin_router)
     app.include_router(jobs_admin_router)
     app.include_router(water_router)
     app.include_router(auth_router)
@@ -310,18 +313,21 @@ def create_app(*, web_dir: Path | None = DEFAULT_WEB_DIR) -> FastAPI:
             response.headers["Cache-Control"] = "no-store"
         return response
 
-    # 会话走 Starlette SessionMiddleware（签名基于 itsdangerous）：签发、校验、过期与
-    # 注销都是库的职责，端点只读写 request.session。必须最后注册——add_middleware
-    # 越晚加越靠外，审计中间件要读到 request.session 就得在它内侧。
+    # Authlib OIDC 授权事务 Cookie 使用 Starlette SessionMiddleware，与管理台服务端
+    # 会话（web_sessions）分离。必须最后注册：add_middleware 越晚注册越靠外。
     if not settings.session_secret:
         raise RuntimeError(ERR_SESSION_SECRET)
+    missing_oidc = _missing_oidc_settings()
+    if missing_oidc:
+        message = f"{ERR_OIDC_CONFIG}{'、'.join(missing_oidc)}"
+        raise RuntimeError(message)
     app.add_middleware(
         SessionMiddleware,
         secret_key=settings.session_secret,
-        session_cookie=SESSION_COOKIE_NAME,
-        max_age=settings.session_idle_s,
+        session_cookie=OIDC_TX_COOKIE_NAME,
+        max_age=OIDC_TX_MAX_AGE_S,
         same_site="lax",
-        https_only=_cookie_secure(),
+        https_only=settings.cookie_secure,
     )
 
     # 限流在最外层：在会话解析、审计与业务逻辑之前拒绝超限请求。add_middleware

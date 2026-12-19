@@ -20,17 +20,16 @@
 | [ADR-0016](0016-testing.md) | 测试与质量 | Accepted |
 | [ADR-0017](0017-deploy.md) | 部署与入口 | Accepted |
 | [ADR-0018](0018-backup-no-encryption.md) | 数据库备份暂不加密 | Accepted |
-| [ADR-0019](0019-auth-standardization.md) | 认证标准化——删除自定 `X-Identity` 头，统一 Bearer 凭据与会话 | Accepted |
 | [ADR-0020](0020-device-enrollment.md) | 设备接入采用 claim 自注册（fleet provisioning by claim） | Accepted |
 | [ADR-0021](0021-gateway-1008.md) | 网关凭据校验在 accept 之后，以 RFC 6455 1008 关闭 | Accepted |
 | [ADR-0022](0022-android-api19-freeze.md) | 设备端依赖冻结：API 19 兼容线 | Accepted |
-| [ADR-0023](0023-permission-rewrite.md) | 权限体系重写——用户与密钥分离、resource:action scopes、长期密钥 | Accepted |
 | [ADR-0024](0024-power-hold.md) | 电源计划域——设备自报计划、hold 替代拨钟、对账与租约 | Accepted（第 4 条被 0025 取代） |
 | [ADR-0025](0025-single-arming-hold.md) | hold 单次布防——整夜覆盖，恢复写准（2026-11-21 事故的结构性修正） | Accepted |
 | [ADR-0026](0026-web-vite-vue.md) | 网页管理台重写为 Vue 3 单页 | Accepted |
 | [ADR-0027](0027-device-automation-serial.md) | 设备自动化单写边界——每设备串行执行器与分配在途租约 | Accepted |
 | [ADR-0028](0028-quality-gates.md) | 质量门——应用级最小门禁与 infra 职责边界 | Accepted |
 | [ADR-0029](0029-frame-pipeline-and-read-model.md) | 帧处理管线与读模型——事件循环零同步 IO、连接边界新鲜度 | Accepted |
+| [ADR-0030](0030-casdoor-oidc-auth.md) | 账号体系以 Casdoor 为中心——OIDC 登录、服务端会话与标准令牌校验 | Accepted |
 
-ADR-0004（统计层）与 ADR-0008（身份与能力）已随文档精简删除；前者仍可复用的口径见
-[ADR-0003](0003-data-layering.md) 的后记，后者并入 [ADR-0019](0019-auth-standardization.md) 的「前身决策」。
+ADR-0004、ADR-0008、ADR-0019 与 ADR-0023 已删除；ADR-0004 仍可复用的口径见
+[ADR-0003](0003-data-layering.md) 的后记，现行账号与权限模型见 [ADR-0030](0030-casdoor-oidc-auth.md)。

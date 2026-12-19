@@ -7,7 +7,6 @@ import DevicesView from '@/features/devices/views/DevicesView.vue'
 import InspectorView from '@/features/inspector/views/InspectorView.vue'
 import OverviewView from '@/features/overview/views/OverviewView.vue'
 import ReleasesView from '@/features/releases/views/ReleasesView.vue'
-import UsersView from '@/features/users/views/UsersView.vue'
 import { useDevicesStore } from '@/stores/devices'
 import { useDoorsStore } from '@/stores/doors'
 import { useSessionStore } from '@/stores/session'
@@ -20,7 +19,6 @@ const mocks = vi.hoisted(() => ({
   jobsStatus: vi.fn(),
   configSpec: vi.fn(),
   globalConfig: vi.fn(),
-  users: vi.fn(),
   releases: vi.fn(),
   auditCalls: vi.fn(),
   auditCommands: vi.fn(),
@@ -136,7 +134,6 @@ beforeEach(() => {
     ],
   })
   mocks.globalConfig.mockResolvedValue({ revision: 1, config: { assign_timeout_s: 60 } })
-  mocks.users.mockResolvedValue({ scopes: [], users: [] })
   mocks.releases.mockResolvedValue([])
   mocks.auditCalls.mockResolvedValue([])
   mocks.auditCommands.mockResolvedValue([])
@@ -183,11 +180,6 @@ describe('视图冒烟测试', () => {
     expect(view.text()).toContain('失败 · boom')
     const save = view.findAll('button').find((item) => item.text().includes('保存'))
     expect(save?.attributes('disabled')).toBeDefined()
-  })
-
-  it('用户页显示空名单', async () => {
-    const view = await render(UsersView)
-    expect(view.text()).toContain('暂无用户')
   })
 
   it('发布页显示空发布记录', async () => {

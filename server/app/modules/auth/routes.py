@@ -1,214 +1,205 @@
-"""认证授权域 API：会话建立、用户与密钥管理。
+"""认证路由：Casdoor OIDC 登录、回调、注销、后端注销通知与当前调用方身份视图。
 
-## 资源与形状
-
-`/api/v1/auth/*` 是会话通道（登录、注销、当前账号）；`/api/v1/users` 是用户域：
-名单与登记/编辑/撤销、密钥的签发/列表/吊销。`GET /users` 返回域读模型（权限字典
-+ 名单），用户页一次装载。登记与签发密钥都返回明文凭据——只此一次，之后任何
-响应不再携带。
-
-## 守卫
-
-整个用户域要求 `users:write`（标准 Bearer 密钥或会话，见 auth.dependencies）；
-`/users/me` 用于查询"当前身份"，任何已认证调用方均可访问；外部调用方据此验证密钥
-拿到的是哪个身份、哪些权限。
-
-## 写入校验
-
-scopes 必须在字典中；device_scope 中的设备必须存在，否则无效授权无法生效，由前置校验拦截。
-不允许删除当前账号：管理台最后一名操作者删除自身后将无法访问系统。
+管理台使用 Authorization Code + PKCE（S256）登录 Casdoor，成功后由服务端创建
+不透明会话 Cookie（`ntu_session`），库内保存令牌摘要。退出登录删除本地会话并通过
+RP-Initiated Logout 跳转 Casdoor；Casdoor 通过 OIDC Back-Channel Logout 通知撤销本地会话。
 """
 
 from __future__ import annotations
 
-import time
+from collections.abc import Mapping
+from typing import Any, cast
+from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, Request, Response, Security
+import httpx2
+from authlib.common.errors import AuthlibBaseError
+from fastapi import APIRouter, Depends, Form, Query, Request, Response, Security
+from fastapi.responses import RedirectResponse
+from joserfc.errors import JoseError
 from sqlalchemy.orm import Session
 
 from app.contracts import Caller
+from app.core.config import settings
 from app.core.errors import problem_responses
-from app.core.logging import log_event
-from app.core.problems import (
-    KEY_NOT_FOUND,
-    UNAUTHENTICATED,
-    UNKNOWN_SCOPE,
-    USER_NOT_FOUND,
-    VALIDATION_FAILED,
-    ApiProblemError,
-)
+from app.core.problems import AUTH_UNAVAILABLE, INVALID_LOGOUT_TOKEN, INVALID_TOKEN, ApiProblemError
 from app.db.deps import get_db
-from app.modules.auth import crud
-from app.modules.auth.dependencies import caller
-from app.modules.auth.permissions import ALL_SCOPES, SCOPE_LABELS
-from app.modules.auth.schemas import (
-    KeyCreateRequest,
-    KeyIssueResult,
-    KeyUpdateRequest,
-    KeyView,
-    LoginRequest,
-    MeView,
-    ScopeOption,
-    UserCatalogView,
-    UserCreateRequest,
-    UserKeysView,
-    UserUpdateRequest,
-    UserView,
-)
-from app.modules.device import crud as devices_crud
+from app.db.session import run_with_session
+from app.modules.auth import crud, oidc
+from app.modules.auth.dependencies import caller as caller_guard
+from app.modules.auth.schemas import BackchannelLogoutResult, MeView
 
-#: 会话通道：登录、注销、当前账号。Cookie 的签名、下发与注销由 SessionMiddleware 承担。
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
-#: 用户域里"我自己"那一面，要求已认证但不要求具体权限。要排在带 users:write 的
-#: admin_router 之前注册（见 app/main.py），防 `/users/{username}` 抢走路由。
-identity_router = APIRouter(prefix="/api/v1/users", tags=["users"])
+_REDIRECT_302: dict[int | str, dict[str, Any]] = {302: {"description": "重定向"}}
 
-admin_router = APIRouter(
-    prefix="/api/v1/users",
-    dependencies=[Security(caller, scopes=["users:write"])],
-    tags=["users-admin"],
-    responses=problem_responses(401, 403, 404, 422),
+
+def _safe_next(value: str | None) -> str:
+    """校验站内回跳路径；非法值返回 "/"。"""
+    if not value or not value.startswith("/") or value.startswith("//") or "\\" in value:
+        return "/"
+    if any(ord(char) < 0x20 for char in value):
+        return "/"
+    parts = urlsplit(value)
+    if parts.scheme or parts.netloc:
+        return "/"
+    return value
+
+
+def _claims_options() -> dict[str, dict[str, Any]]:
+    """ID Token 声明校验选项：iss 与 aud 必须精确匹配本客户端。"""
+    return {
+        "iss": {"essential": True, "value": settings.oidc_issuer.strip().rstrip("/")},
+        "aud": {"essential": True, "value": settings.oidc_client_id},
+        "sub": {"essential": True},
+        "exp": {"essential": True},
+    }
+
+
+def _claim_str(userinfo: Mapping[str, Any], name: str) -> str:
+    value = userinfo.get(name)
+    return value if isinstance(value, str) else ""
+
+
+@router.get(
+    "/login",
+    status_code=302,
+    response_class=RedirectResponse,
+    summary="跳转至 Casdoor 登录",
+    responses={**_REDIRECT_302, **problem_responses(422, 503)},
 )
+async def login(
+    request: Request,
+    next_path: str | None = Query(default=None, alias="next", description="登录成功后的站内回跳路径"),
+) -> RedirectResponse:
+    """生成 state、nonce 与 PKCE（S256）后重定向至 Casdoor 授权端点。"""
+    request.session["next"] = _safe_next(next_path)
+    try:
+        return cast(RedirectResponse, await oidc.oauth.casdoor.authorize_redirect(request, settings.oidc_redirect_uri))
+    except (AuthlibBaseError, httpx2.HTTPError) as exc:
+        raise ApiProblemError(AUTH_UNAVAILABLE) from exc
 
 
-@router.post("/login", status_code=204, summary="口令登录", responses=problem_responses(401, 422))
-def login(request: Request, body: LoginRequest, session: Session = Depends(get_db)) -> Response:
-    """口令校验通过即签发会话（204 无体：账号事实由 GET /users/me 提供）。
+@router.get(
+    "/callback",
+    status_code=302,
+    response_class=RedirectResponse,
+    summary="Casdoor OIDC 授权回调",
+    responses={**_REDIRECT_302, **problem_responses(401, 503)},
+)
+async def callback(request: Request) -> RedirectResponse:
+    """校验 state 与 ID Token，建立服务端会话并回到站内路径。"""
+    next_path = _safe_next(request.session.pop("next", None))
+    try:
+        token = await oidc.oauth.casdoor.authorize_access_token(request, claims_options=_claims_options())
+    except (AuthlibBaseError, JoseError) as exc:
+        raise ApiProblemError(INVALID_TOKEN, "OIDC 授权回调无效") from exc
+    except httpx2.HTTPError as exc:
+        raise ApiProblemError(AUTH_UNAVAILABLE) from exc
+    userinfo = token.get("userinfo")
+    id_token = token.get("id_token")
+    if not isinstance(userinfo, Mapping) or not isinstance(id_token, str) or not id_token:
+        raise ApiProblemError(INVALID_TOKEN, "OIDC 授权响应缺少 ID Token")
+    subject = _claim_str(userinfo, "sub")
+    if not subject:
+        raise ApiProblemError(INVALID_TOKEN, "ID Token 缺少主体标识")
+    username = _claim_str(userinfo, "preferred_username") or subject.rsplit("/", 1)[-1]
+    name = _claim_str(userinfo, "name") or username
+    sid = _claim_str(userinfo, "sid")
+    cookie_token = await run_with_session(
+        crud.create_session,
+        subject=subject,
+        username=username,
+        name=name,
+        sid=sid,
+        id_token=id_token,
+    )
+    response = RedirectResponse(url=next_path, status_code=302)
+    response.set_cookie(
+        oidc.SESSION_COOKIE_NAME,
+        cookie_token,
+        max_age=settings.session_absolute_s,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        path="/",
+    )
+    return response
 
-    用户不存在与口令错误返回同一个问题类型，避免接口变成账号枚举器。会话字典
-    记 `first_iat`（绝对超时的锚点）与 `iat`（滑动续期的锚点）。
-    """
-    user = crud.authenticate(session, body.username, body.password)
-    if user is None:
-        raise ApiProblemError(UNAUTHENTICATED, "用户名或口令不正确")
-    now = time.time()
-    request.session["u"] = str(user["username"])
-    request.session["first_iat"] = now
-    request.session["iat"] = now
-    return Response(status_code=204)
+
+@router.get(
+    "/logout",
+    status_code=302,
+    response_class=RedirectResponse,
+    summary="退出登录并跳转至 Casdoor 注销",
+    responses={**_REDIRECT_302, **problem_responses(503)},
+)
+async def logout(request: Request) -> RedirectResponse:
+    """删除本地会话并携带 id_token_hint 重定向至 Casdoor 注销端点。"""
+    id_token = await run_with_session(crud.pop_session, request.cookies.get(oidc.SESSION_COOKIE_NAME))
+    try:
+        response = cast(
+            RedirectResponse,
+            await oidc.oauth.casdoor.logout_redirect(
+                request,
+                post_logout_redirect_uri=settings.oidc_post_logout_redirect_uri,
+                id_token_hint=id_token,
+                client_id=settings.oidc_client_id,
+            ),
+        )
+    except (AuthlibBaseError, httpx2.HTTPError) as exc:
+        raise ApiProblemError(AUTH_UNAVAILABLE) from exc
+    response.delete_cookie(
+        oidc.SESSION_COOKIE_NAME,
+        path="/",
+        secure=settings.cookie_secure,
+        httponly=True,
+        samesite="lax",
+    )
+    return response
 
 
-@router.post("/logout", status_code=204, summary="退出登录")
-def logout(request: Request) -> None:
-    """注销即清空会话：SessionMiddleware 将置空后的会话下发为过期 Cookie。"""
-    request.session.clear()
+@router.post(
+    "/backchannel-logout",
+    response_model=BackchannelLogoutResult,
+    summary="接收 OIDC 后端注销通知",
+    responses=problem_responses(400, 422, 503),
+)
+def backchannel_logout(
+    response: Response,
+    logout_token: str | None = Form(default=None, description="Casdoor 签发的 OIDC logout_token"),
+    session: Session = Depends(get_db),
+) -> BackchannelLogoutResult:
+    """按 OIDC Back-Channel Logout 1.0 校验注销令牌并撤销匹配的本地会话。"""
+    if not logout_token:
+        raise ApiProblemError(INVALID_LOGOUT_TOKEN, "缺少 logout_token")
+    try:
+        claims = oidc.verify_logout_token(logout_token)
+    except oidc.InvalidTokenError as exc:
+        raise ApiProblemError(INVALID_LOGOUT_TOKEN, "logout_token 无效") from exc
+    except oidc.VerificationUnavailableError as exc:
+        raise ApiProblemError(AUTH_UNAVAILABLE) from exc
+    if not crud.consume_logout_jti(session, claims.jti, claims.expires_at):
+        raise ApiProblemError(INVALID_LOGOUT_TOKEN, "logout_token 重复使用")
+    crud.revoke_sessions(session, subject=claims.subject, sid=claims.session_id)
+    response.headers["Cache-Control"] = "no-store"
+    return BackchannelLogoutResult(status="ok")
 
 
-@identity_router.get("/me", response_model=MeView, summary="当前调用方身份", responses=problem_responses(401))
-def who(caller: Caller = Depends(caller)) -> MeView:
-    """调用方自身视图：账号身份与权限集合。外部调用方据此验证自己的密钥。"""
+@router.get(
+    "/me",
+    response_model=MeView,
+    summary="当前调用方身份",
+    responses=problem_responses(401),
+)
+def me(current: Caller = Security(caller_guard)) -> MeView:
+    """返回当前调用方的用户名、显示名、动作权限、设备作用域与客户端标识。"""
     return MeView(
-        username=caller["username"],
-        name=caller["name"],
-        scopes=caller["scopes"],
-        device_scope=caller["device_scope"],
-        key_name=caller["key_name"],
+        username=current["username"],
+        name=current["name"],
+        scopes=current["scopes"],
+        device_scope=current["device_scope"],
+        client_id=current["client_id"],
     )
 
 
-@admin_router.get("", response_model=UserCatalogView, summary="用户与权限字典")
-def list_users(session: Session = Depends(get_db)) -> UserCatalogView:
-    """用户域读模型：权限字典 + 用户名单，用户页一次装载。"""
-    return UserCatalogView(
-        scopes=[ScopeOption(scope=scope, label=SCOPE_LABELS[scope]) for scope in sorted(ALL_SCOPES)],
-        users=[UserView(**user) for user in crud.list_users(session)],
-    )
-
-
-@admin_router.post("", response_model=UserView, summary="登记用户")
-def create_user(req: UserCreateRequest, session: Session = Depends(get_db)) -> UserView:
-    """登记一个用户。username 与既有用户重名时整体拒绝（编辑请用 PUT）。"""
-    if crud.get_row(session, req.username) is not None:
-        raise ApiProblemError(VALIDATION_FAILED, "该用户名已存在，编辑请用 PUT")
-    user = crud.create_user(session, req.username, req.name, req.password)
-    log_event("INFO", "auth.user-created", "用户已登记", username=req.username)
-    return UserView(**user)
-
-
-@admin_router.put("/{username}", response_model=UserView, summary="编辑用户")
-def update_user(username: str, req: UserUpdateRequest, session: Session = Depends(get_db)) -> UserView:
-    """编辑用户：显示名、禁用位与口令（设置/重置）。禁用即时生效。"""
-    user = crud.update_user(session, username, req.name, req.disabled, req.password)
-    if user is None:
-        raise ApiProblemError(USER_NOT_FOUND, username)
-    log_event("INFO", "auth.user-updated", "用户已更新", username=username)
-    return UserView(**user)
-
-
-@admin_router.delete("/{username}", status_code=204, summary="删除用户")
-def delete_user(username: str, caller: Caller = Depends(caller), session: Session = Depends(get_db)) -> Response:
-    """删除用户（名下密钥一并删除）。不能删除自己的账号。"""
-    if caller["username"] == username:
-        raise ApiProblemError(VALIDATION_FAILED, "不能删除自己的账号")
-    removed = crud.delete_user(session, username)
-    if removed:
-        log_event("INFO", "auth.user-deleted", "用户已删除", username=username)
-    return Response(status_code=204)
-
-
-@admin_router.post("/{username}/keys", response_model=KeyIssueResult, summary="签发密钥")
-def issue_key(username: str, req: KeyCreateRequest, session: Session = Depends(get_db)) -> KeyIssueResult:
-    """为用户签发一枚密钥：权限集与设备作用域均附于密钥，明文仅出现一次。"""
-    _validate_scopes(req.scopes)
-    _validate_device_scope(session, req.device_scope)
-    issued = crud.issue_key(session, username, req.name, req.scopes, req.device_scope)
-    if issued is None:
-        raise ApiProblemError(USER_NOT_FOUND, username)
-    view, token = issued
-    log_event("INFO", "auth.key-issued", "密钥已签发", username=username, scopes=",".join(req.scopes))
-    return KeyIssueResult(**view, token=token)
-
-
-@admin_router.get("/{username}/keys", response_model=UserKeysView, summary="用户的密钥清单")
-def list_keys(username: str, session: Session = Depends(get_db)) -> UserKeysView:
-    """该用户的全部密钥（含已吊销：吊销历史本身即为需要保留的事实）。"""
-    if crud.get_row(session, username) is None:
-        raise ApiProblemError(USER_NOT_FOUND, username)
-    return UserKeysView(keys=[KeyView(**key) for key in crud.list_keys(session, username)])
-
-
-@admin_router.put("/{username}/keys/{key_id}", response_model=KeyView, summary="编辑密钥")
-def update_key(username: str, key_id: int, req: KeyUpdateRequest, session: Session = Depends(get_db)) -> KeyView:
-    """编辑密钥：名称、权限集与设备作用域，令牌不变，下一次请求即生效（Stripe RAK 形态）。"""
-    if req.scopes is not None:
-        _validate_scopes(req.scopes)
-    if req.device_scope is not None:
-        _validate_device_scope(session, req.device_scope)
-    key = crud.get_key(session, username, key_id)
-    if key is None:
-        raise ApiProblemError(KEY_NOT_FOUND, f"{username}/{key_id}")
-    if key["revoked_at"]:
-        raise ApiProblemError(VALIDATION_FAILED, "已吊销的密钥不能编辑")
-    updated = crud.update_key(session, username, key_id, req.name, req.scopes, req.device_scope)
-    if updated is None:  # 预检后被并发吊销：同一条"不能编辑"的语义
-        raise ApiProblemError(VALIDATION_FAILED, "已吊销的密钥不能编辑")
-    log_event("INFO", "auth.key-updated", "密钥已更新", username=username, key_id=key_id)
-    return KeyView(**updated)
-
-
-@admin_router.delete("/{username}/keys/{key_id}", status_code=204, summary="吊销密钥")
-def revoke_key(username: str, key_id: int, session: Session = Depends(get_db)) -> Response:
-    """吊销单枚密钥：该密钥自下一次请求起返回 401，同一用户的其他密钥不受影响。幂等。"""
-    crud.revoke_key(session, username, key_id)
-    return Response(status_code=204)
-
-
-def _validate_scopes(scopes: list[str]) -> None:
-    """权限集必须在字典里，且不能为空（空集与未授权没有区别）。"""
-    if not scopes:
-        raise ApiProblemError(VALIDATION_FAILED, "至少选择一个权限")
-    unknown = sorted(set(scopes) - ALL_SCOPES)
-    if unknown:
-        raise ApiProblemError(UNKNOWN_SCOPE, f"未知权限：{unknown}")
-
-
-def _validate_device_scope(session: Session, device_scope: list[str]) -> None:
-    """作用域里的设备必须真实存在：写错的授权永远执行不了。"""
-    known = {record["device_id"] for record in devices_crud.list_all(session)}
-    unknown = sorted(set(device_scope) - known - {"*"})
-    if unknown:
-        raise ApiProblemError(VALIDATION_FAILED, f"作用域含未知设备：{unknown}")
-
-
-__all__: list[str] = ["admin_router", "identity_router", "router"]
+__all__: list[str] = ["router"]

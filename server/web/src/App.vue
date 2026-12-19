@@ -1,6 +1,6 @@
 <script setup lang="ts">
-/** 应用外壳：登录、顶栏、路由页面与全局模态、通知的装配点。 */
-import { nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
+/** 应用外壳：顶栏、路由页面与全局模态、通知的装配点。 */
+import { onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppModal from '@/components/AppModal.vue'
 import AppToast from '@/components/AppToast.vue'
@@ -18,44 +18,12 @@ const devices = useDevicesStore()
 const doors = useDoorsStore()
 const toast = useToastStore()
 const route = useRoute()
-const loginDialog = useTemplateRef<HTMLDialogElement>('loginDialog')
 
-const username = ref('')
-const password = ref('')
-const loginError = ref('')
-const submitting = ref(false)
-
-function openLogin() {
-  loginError.value = ''
-  loginDialog.value?.showModal()
-  // 焦点直接落在用户名：打开即输入，不用多敲一次 Tab
-  void nextTick(() => document.getElementById('loginUser')?.focus())
-}
-
-async function submitLogin() {
-  if (submitting.value) return
-  submitting.value = true
-  loginError.value = ''
-  try {
-    await session.login(username.value.trim(), password.value)
-    loginDialog.value?.close()
-    username.value = ''
-    password.value = ''
-  } catch (error) {
-    loginError.value = problemText(error)
-  } finally {
-    submitting.value = false
-  }
-}
-
-/** 有效会话掉了才打断：toast 说明原因，并打开登录框接住接下来的操作。 */
+/** 有效会话过期时提示重新登录，登录入口位于顶栏。 */
 watch(
   () => session.expiredCount,
   (count) => {
-    if (count > 0) {
-      toast.show(COPY.sessionExpired, 'error')
-      openLogin()
-    }
+    if (count > 0) toast.show(COPY.sessionExpired, 'error')
   },
 )
 
@@ -101,7 +69,7 @@ onMounted(async () => {
 
 <template>
   <template v-if="session.ready">
-    <AppTopbar @login="openLogin" />
+    <AppTopbar />
 
     <main class="content" :class="{ flush: route.meta.flush }">
       <RouterView />
@@ -109,39 +77,5 @@ onMounted(async () => {
 
     <AppToast />
     <AppModal />
-
-    <dialog ref="loginDialog">
-      <div class="dialog-title">
-        {{ COPY.login }}
-      </div>
-      <form @submit.prevent="submitLogin">
-        <div class="field">
-          <label for="loginUser">用户名</label>
-          <input id="loginUser" v-model="username" type="text" autocomplete="username" required />
-        </div>
-        <div class="field">
-          <label for="loginPassword">口令</label>
-          <input
-            id="loginPassword"
-            v-model="password"
-            type="password"
-            autocomplete="current-password"
-            required
-          />
-        </div>
-        <p v-if="loginError" class="field-error" role="alert">
-          {{ loginError }}
-        </p>
-        <!-- 主操作居右（对话框的终端位置），取消在其左 -->
-        <div class="btn-row">
-          <button type="button" class="btn btn-ghost" @click="loginDialog?.close()">
-            {{ COPY.cancel }}
-          </button>
-          <button type="submit" class="btn" :disabled="submitting">
-            {{ COPY.login }}
-          </button>
-        </div>
-      </form>
-    </dialog>
   </template>
 </template>

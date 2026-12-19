@@ -40,7 +40,8 @@ class Settings(BaseSettings):
     ota_release_keep: int = 5
 
     # ── 对外地址 ──
-    public_base_url: str = ""  # 对外基址（RFC 9457 问题 type 等绝对引用用）；留空则输出相对引用
+    # 对外基址：用于生成问题类型绝对引用、OIDC 回调地址、注销回跳地址与 API 资源标识。
+    public_base_url: str = ""
 
     # ── 命令等待上限（秒）──
     # 是环境值：测试需要注入短超时，硬编码会导致依赖超时的用例无意义等待一分钟
@@ -64,19 +65,20 @@ class Settings(BaseSettings):
     # 发出成百上千请求，由测试夹具关闭，行为另由 tests/test_rate_limit.py 直接验证。
     rate_limit_enabled: bool = True
 
+    # ── Casdoor OIDC（OAuth 2.0 / OpenID Connect）──
+    #: Casdoor 签发者标识（iss），用于发现文档与令牌校验。
+    oidc_issuer: str = ""
+    #: 管理台 OIDC 客户端标识；回调地址、注销回跳地址与 API 资源标识由 public_base_url 推导。
+    oidc_client_id: str = ""
+    #: 管理台 OIDC 客户端密钥。
+    oidc_client_secret: str = ""
+
     # ── 管理台会话 ──
-    # 会话签名密钥（Starlette SessionMiddleware / itsdangerous 的 secret_key）。
-    # 必须由环境变量注入；留空时 create_app 拒绝启动——签名密钥是会话安全性的全部，
-    # 进程内临时生成一份会随重启失效（多 worker 时各自签名、互不认可），只会将
-    # 「未配置密钥」的错误从启动时推迟至第一次登录之后。这与 Flask（secret_key 未设
-    # 即拒绝会话）、Django（SECRET_KEY 缺失即 ImproperlyConfigured）同一语义。
+    #: OIDC 授权事务 Cookie 签名密钥（Starlette SessionMiddleware）；由环境变量注入。
     session_secret: str = ""
-    # 会话空闲超时（秒）：即 SessionMiddleware 的 max_age。活跃使用中每过
-    # RENEW_AFTER_S（见 auth.dependencies）重签一次 Cookie，所以它只惩罚"连续
-    # 这么久没用"，不影响活跃用户——OWASP Session CS 的 idle timeout + renewal。
+    #: 会话空闲超时（秒），服务端按 web_sessions.last_seen_at 判定。
     session_idle_s: int = 30 * 24 * 60 * 60
-    # 会话绝对超时（秒）：距首次登录超过它即失效，服务端按会话里的 first_iat
-    # 强制（OWASP absolute timeout）。自用面板按风险取宽值，两个数值都可调。
+    #: 会话绝对超时（秒），服务端按 web_sessions.created_at 判定。
     session_absolute_s: int = 90 * 24 * 60 * 60
     # 设备接入令牌校验默认强制开启。只在测试夹具里显式关闭——生产不留
     # 「不带凭据也能连」的旁路，这是安全默认值而不是长期双轨。
@@ -95,6 +97,26 @@ class Settings(BaseSettings):
         与 `Path` 解析出的文件不一致；统一使用正斜杠，保证两端指向同一数据库。
         """
         return self.database_url or f"sqlite:///{Path(self.db_path).as_posix()}"
+
+    @property
+    def oidc_redirect_uri(self) -> str:
+        """管理台 OIDC 回调地址（由对外基址推导）。"""
+        return f"{self.public_base_url.rstrip('/')}/api/v1/auth/callback"
+
+    @property
+    def oidc_post_logout_redirect_uri(self) -> str:
+        """RP-Initiated Logout 完成后回到管理台根地址（由对外基址推导）。"""
+        return f"{self.public_base_url.rstrip('/')}/"
+
+    @property
+    def oidc_resource(self) -> str:
+        """API 资源标识（RFC 8707 resource 参数，即 access token 的 aud）。"""
+        return self.public_base_url.rstrip("/")
+
+    @property
+    def cookie_secure(self) -> bool:
+        """对外基址为 HTTPS 时，会话与 OIDC 事务 Cookie 加 Secure 属性。"""
+        return self.public_base_url.startswith("https://")
 
 
 settings = Settings()

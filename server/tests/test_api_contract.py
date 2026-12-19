@@ -92,10 +92,7 @@ def test_contract_models_exist_for_every_client_facing_row(openapi_spec: dict) -
         "DeviceListItem",
         "DeviceRecord",
         "DoorView",
-        "UserCatalogView",
-        "UserView",
-        "KeyView",
-        "KeyIssueResult",
+        "BackchannelLogoutResult",
         "MeView",
         "ConfigSpecCatalog",
         "GlobalConfigView",
@@ -134,7 +131,7 @@ def test_secured_operations_declare_auth_failures(openapi_spec: dict) -> None:
 
     OpenAPI 的 security 声明只描述「要什么凭据」，不描述「凭据不满足会怎样」；
     消费方据响应码区分 401（凭据缺失或无效，换凭据）与 403（scope 或设备作用域
-    不满足，换密钥或申请作用域）。
+    不满足，换凭据或申请作用域）。
     """
     for path, method, operation in _iter_api_v1_operations(openapi_spec):
         security = operation.get("security") or []

@@ -82,13 +82,13 @@ def _scope_header(scope: Scope, name: str) -> str:
 def _actor_of(scope: Scope) -> tuple[str, str]:
     """判定调用方类型，不记录凭据明文。
 
-    凭据明文写入审计等同于再次保存密钥；此处仅记录类型与可关联标识：
-    会话记录用户名（签名校验已在 SessionMiddleware 完成），Bearer 凭据记录摘要
-    前 12 位（足以核对，不足以冒用）。
+    凭据明文写入审计等同于再次保存凭据；此处仅记录类型与可关联标识：会话记录依赖
+    解析阶段写入 ASGI scope 的用户名（见 auth.dependencies.current_session），
+    Bearer 凭据记录摘要前 12 位。
     """
     from app.core.tokens import extract_bearer, hash_token
 
-    username = (scope.get("session") or {}).get("u")
+    username = scope.get("auth_actor")
     if isinstance(username, str) and username:
         return "session", username
     token = extract_bearer(_scope_header(scope, "authorization"))

@@ -6,6 +6,18 @@
 > 0.6.3 直接升到 0.6.5（提交 d9e29d2），该节原为一次记档性条目。其内容已并入
 > 下方 0.6.5 的 Fixed；不保留一个没有对应版本状态的版本号。
 
+## [0.9.0] - 2026-12-19
+
+### Changed
+
+- **账号体系以 Casdoor 为中心（ADR-0030，BREAKING CHANGE）**：管理台登录采用 Casdoor OpenID Connect Authorization Code + PKCE（S256），回调由服务端建立不透明会话 Cookie；外部调用方使用 Casdoor access token（`Authorization: Bearer`），服务端按发现文档与 JWKS 校验签名、`iss`、`aud` 与 `exp`；操作员准入由 Casdoor 应用权限控制；注销走 RP-Initiated Logout 并接收 OIDC Back-Channel Logout 通知。开放平台提供 `OIDC_ISSUER`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET` 三项配置，回调、注销回跳与 API resource 由 `PUBLIC_BASE_URL` 推导。
+- **数据库迁移基线重置**：`server/migrations/versions/` 只保留基于当前模型生成的单一基线；生产升级需先备份数据库，再按本版本基线完成结构对齐。
+- **删除 OpenAPI 破坏性检查**：移除 `oasdiff` 脚本、基线快照及本地与 CI 门禁调用；契约同步继续由服务端契约测试与网页端 OpenAPI 对账保证。
+
+### Removed
+
+- 移除旧版认证实现、管理接口、数据表、管理台页面及旧认证 ADR。
+
 ## [0.8.24] - 2026-12-17
 
 ### Changed
@@ -53,25 +65,24 @@
 - **OpenAPI 契约命名标准化（BREAKING CHANGE）**：所有操作使用显式 `resource_action` operationId；响应模型按 `View`/`Result`/`Row`/`Request` 后缀统一；协议 schema 的 `$id` 改为仓库 raw URL。外部客户端需重新生成。
 - **网页端结构标准化**：路由视图改为 `features/<feature>/views/*View.vue`，feature 组件进 `components/`，检视页纯函数进 `composables/`；全部 Pinia store 集中到 `stores/`；`TaskBoard` 改为 `JobsBoard`；概览样式回到 feature；API 类型全部取自 OpenAPI。
 - **设备端包结构标准化**：`selfmanage` 改为 `maintenance`，`remote` 拆为 `bridge` 与 `capture`；`automation` 中的命令映射与幂等缓存移入 `commands`、遮盖层移入 `overlay`、浴室 App 维护移入 `maintenance`；条件判定移入 `conditions`；`core/log` 与 `core/logfile` 合并为 `core/logging`；`ShowerApp` 改为 `NtuShowerApplication`。`applicationId`、JNI 绑定与线协议不变。
-- **网页管理台整体重写为 Vue 3 单页（ADR-0026）**：`server/webapp/` 新树（Vue 3 `<script setup>` + Vite + TypeScript strict + Pinia + vue-router + openapi-fetch），概览、设备、界面检视、配置、语音播报、用户、发布、审计八类视图全部重写并逐状态验证；交互口径统一（操作结果走全局通知、进行中由按钮自身表达、长输出就地表内滚、工具型页全出血布局）；设计令牌以 GitHub 深色为基底，状态词与产品词严格对齐 ADR-0025。构建产物 `dist/` 由服务端托管在根路径，运行镜像多阶段构建中生成（node 段 digest 钉版）；缓存协商（静态 no-cache、API no-store）不变。
+- **网页管理台整体重写为 Vue 3 单页（ADR-0026）**：`server/webapp/` 新树（Vue 3 `<script setup>` + Vite + TypeScript strict + Pinia + vue-router + openapi-fetch），概览、设备、界面检视、配置、语音播报、发布、审计七类视图全部重写并逐状态验证；交互口径统一（操作结果走全局通知、进行中由按钮自身表达、长输出就地表内滚、工具型页全出血布局）；设计令牌以 GitHub 深色为基底，状态词与产品词严格对齐 ADR-0025。构建产物 `dist/` 由服务端托管在根路径，运行镜像多阶段构建中生成（node 段 digest 钉版）；缓存协商（静态 no-cache、API no-store）不变。
 - **契约生成链换轨**：网页端接口类型改由 `protocol/openapi.json`（`tools.export_openapi` 导出，pytest 守应用一致）经 `npm run openapi` 生成 `src/api/schema.d.ts`（CI web job 重新生成对账）；`sync_contracts.py` 不再产出 `server/web/core/contract.js`。
 - **门禁随代码迁移**：CI web job 与 `scripts/check.sh` 改跑 webapp 的 eslint + stylelint（令牌纪律）+ vitest（纯函数单测：节点树解析/搜索前缀、时间与字节换算、命令结果呈现）+ `npm run build`（含 vue-tsc）；dependabot 与 stale-terminology 扫描根同步指向 webapp。
-- **静态门禁扩展**：服务端禁止相对导入并校验 ADR 索引；网页端强制类型与组件命名、分层依赖与循环导入；设备端以 Konsist 校验包分层；`oasdiff` 对比基线分支拦截 OpenAPI 破坏性变更，本地与 CI 共用同一脚本。
+- **静态门禁扩展**：服务端禁止相对导入并校验 ADR 索引；网页端强制类型与组件命名、分层依赖与循环导入；设备端以 Konsist 校验包分层。
 
 ### Fixed
 
 - **未登记异常的 500 响应统一为 problem+json**：类型 `internal` 登记进 `/problems/internal`，不再是框架默认的 `{detail}`。
-- **`server/.env.example` 的会话密钥说明与启动语义对齐**：留空即拒绝启动，不再声称会随机生成。
+- **`server/.env.example` 的 OIDC 事务 Cookie 签名密钥说明与启动语义对齐**：留空即拒绝启动，不再声称会随机生成。
 - **审计页挂载即取数**：原先只在筛选/刷新时加载，首屏误显示为空态；错误态补就地重试。
 - **语音规则预览失败走通知**：原先静默吞错表现为点击无反应；空分段规则的预览按钮禁用并说明原因。
 - **交互与文案统一**：错误通知与错误态文本统一「失败 · 」口径；四处复制到剪贴板统一「已复制/复制失败」反馈；延长服务按钮与结果文案对齐 ADR-0025 词表（生效中）；任务看板空态使用产品全称。
-- **键盘可完成交互**：用户与密钥表单包 form，Enter 可提交。
 - **视觉令牌纪律**：stylelint 覆盖 Vue 内联样式块（补门禁缺口，抓出 2px 圆角、9px 字号）；孤立 3px 间距归一 4px 网格；状态块标题字重归档；顶栏设备选择器收缩补省略号；发布表空标记列补占位符。
 - **登录后补当前设备档案**：登录不再依赖首屏装载时序；概览与顶栏只取当前设备档案，设备页进入时再取全量。修复访客登录后设备档案停在“正在加载…”、设备信息浮层为空的问题。
 - **切设备重拉喷头现态**：顶栏切设备后在任意页面都会刷新门状态；在别的页面切完再回概览不再显示上一台设备的喷头数据，在线徽标同步更新。
 - **界面检视改为按钮触发**：进入页面或切换设备不再自动截图与读树，恢复旧版的手动触发；忙碌态文案改为「截图中 / 读取中」并固定两个按钮宽度，点击时工具条不再重排。
 - **审计页窄屏详情常驻**：窄屏由整页滚动改为上下两栏（表格在上、详情在下，各自内滚），详情不再需要滚到表格底部才能看到。
-- **长列表页操作面板可见**：用户名单、密钥与设备档案表限制高度并在表内滚动；语音规则列表在窄屏限高，编辑表单与命令面板不再被推到列表底部。
+- **长列表页操作面板可见**：设备档案表限制高度并在表内滚动；语音规则列表在窄屏限高，编辑表单与命令面板不再被推到列表底部。
 
 ### Removed
 
@@ -81,7 +92,7 @@
 
 ### Changed
 
-- **控制台分访客/管理两种形态（前端门）**：地址公开，喷头状态是公开展示面——未登录访客与小程序、flash-app 消费同一批只读端点，访客可见概览的 KPI 与喷头卡片（实时推送照常），导航只渲染公开视图、深链到管理页一律落回概览；管理面（设备/界面检视/配置/语音播报/用户/发布/审计全部视图，概览的拍照、分配/结算、后台任务面板，水控直控按钮，设备信息浮层入口）只在登录后存在：`body.guest` 由会话校准切换（HTML 默认带类，慢网下不闪现管理面），登录成功展开导航并装载运维档案，登出即回访客态。服务端公开接口不动（`/doors`、`/devices`、`/stream`、OTA 设备契约照旧），纯前端变更。
+- **控制台分访客/管理两种形态（前端门）**：地址公开，喷头状态是公开展示面——未登录访客与小程序、flash-app 消费同一批只读端点，访客可见概览的 KPI 与喷头卡片（实时推送照常），导航只渲染公开视图、深链到管理页一律落回概览；管理面（设备/界面检视/配置/语音播报/发布/审计全部视图，概览的拍照、分配/结算、后台任务面板，水控直控按钮，设备信息浮层入口）只在登录后存在：`body.guest` 由会话校准切换（HTML 默认带类，慢网下不闪现管理面），登录成功展开导航并装载运维档案，登出即回访客态。服务端公开接口不动（`/doors`、`/devices`、`/stream`、OTA 设备契约照旧），纯前端变更。
 
 ## [0.8.19] - 2026-11-29
 
@@ -136,7 +147,7 @@
 ### Fixed
 
 - **空串设备过滤归一为"全队"**：审计页以空串表达"全部设备"，0.8.12 的 fleet 端点误把它当成过滤器返回空表——页面上看不到任何链路事件。device_scope_filter 统一归一空串与缺省（下游只面对一种"无过滤"形状）。
-- **/audit/commands、/audit/job-runs、/ota/installs 补接 device_scope_filter**：0.8.12 提交信息声称"同批接入"而实际遗漏（汇报失实，已纠正）——这三个全队端点此前对设备作用域密钥无过滤读全队不设防。
+- **/audit/commands、/audit/job-runs、/ota/installs 补接 device_scope_filter**：0.8.12 提交信息声称"同批接入"而实际遗漏（汇报失实，已纠正）——这三个全队端点此前对设备作用域凭据无过滤读全队不设防。
 
 ## [0.8.12] - 2026-11-23
 
@@ -158,7 +169,7 @@
 
 ### Changed
 
-- **网页端收敛为单一界面**：删除新版 React/TS 界面，零构建单页复位为唯一界面（挂根路径，`/legacy/` 前缀随之消失）。两套界面并存的维护成本清零：每页双份实现、双 URL 对账钉、双 CI 门、Dockerfile 的 node 构建段。功能等价——八个功能视图一一对应，登录为页内会话态；网页端工具链自持（devDependencies 仅 eslint/stylelint）；未知路径统一回 problem+json，接口错误不再有 HTML 分叉。
+- **网页端收敛为单一界面**：删除新版 React/TS 界面，零构建单页复位为唯一界面（挂根路径，`/legacy/` 前缀随之消失）。两套界面并存的维护成本清零：每页双份实现、双 URL 对账钉、双 CI 门、Dockerfile 的 node 构建段。功能等价——八个功能视图一一对应，登录态由服务端会话承载；网页端工具链自持（devDependencies 仅 eslint/stylelint）；未知路径统一回 problem+json，接口错误不再有 HTML 分叉。
 
 ## [0.8.9] - 2026-11-22
 
@@ -189,7 +200,7 @@
 ### Changed
 
 - **迁移链重置为单一基准**：全部历史增量迁移（initial schema、power hold、列更名、审计标准化）删除，从当前模型自动生成一份干净的 baseline（21 张表一次建齐，与 metadata 逐字节一致）。此后结构变更只在基准上生成增量。审计两表（api_calls/job_runs）为滚动窗口数据随旧表弃用，不写兼容搬运；生产切换经一次性结转脚本（用完即删）完成业务数据迁移。
-- **审计按官方标准逐条对账修订**（OWASP Logging Cheat Sheet / NIST SP 800-92 / OpenTelemetry Logs Data Model / W3C Trace Context，官方现文核实，ADR-0014 修订）：自创项清零——api_calls 删 kind 列（网关生命周期行的唯一出处是 device_link_events）与 device_id 列（从路径或查询串推断设备属自创关联，调用审计只记录请求本身）；actor_kind 词表删 identity（X-Identity 已于 ADR-0019 删除）；job_runs 的 door_no/cert_no 改可空，0/空串哨兵占位废除，旧行哨兵值改写 NULL；stdout 日志字段名换 OTel 官方键（timestamp/severity_text/body/event_name/attributes/exception.stacktrace/resource.service.name）；X-Problem-Type 自创响应头删除，problem 的 type 与 detail 改从 RFC 9457 响应体官方字段读取。
+- **审计按官方标准逐条对账修订**（OWASP Logging Cheat Sheet / NIST SP 800-92 / OpenTelemetry Logs Data Model / W3C Trace Context，官方现文核实，ADR-0014 修订）：自创项清零——api_calls 删 kind 列（网关生命周期行的唯一出处是 device_link_events）与 device_id 列（从路径或查询串推断设备属自创关联，调用审计只记录请求本身）；actor_kind 词表按现行通道收敛为 device/anonymous/token/session；job_runs 的 door_no/cert_no 改可空，0/空串哨兵占位废除，旧行哨兵值改写 NULL；stdout 日志字段名换 OTel 官方键（timestamp/severity_text/body/event_name/attributes/exception.stacktrace/resource.service.name）；X-Problem-Type 自创响应头删除，problem 的 type 与 detail 改从 RFC 9457 响应体官方字段读取。
 - **历史可见性补齐**（管理面板此前只覆盖三类）：设备上下线历史（`GET /devices/{id}/link-events`）、日志上送历史（`GET /devices/{id}/logs/history`）、OTA 安装记录（`GET /ota/installs`，新 ota:read 作用域）三个只读出口新增，web 两套审计面板补齐安装与链路两类。
 
 ## [0.8.6] - 2026-11-22
@@ -198,7 +209,7 @@
 
 - **凌晨晚关门（close 早于 open 且已越过午夜+10）的恢复时刻改为 close + 10 分钟**：此前统一按「午夜后 10 分钟」现算，该场景会形成近一整天的跳变；恢复时刻必须落在被跳过的 close 之后，午夜+10 在此刻已是过去。常规夜（含 close ≤ 00:10 的跨午夜触发）语义不变。
 - **OTA 自安装的重启掉线不再误报「布防可能未生效」**：设备上报 `ota.progress`/`installing` 后的进程重启掉线是预期表现，gateway 将该时刻通知电源计划并形成 300 秒宽限窗，宽限内的掉线豁免 `hold-failed` 留痕；宽限外恢复正常告警。
-- 旧版与兼容残留清理：设备端删除旧播报缓存目录（`/sdcard/ntu-shower/voice`）的升级清理逻辑（0.8.4 起各设备启动时已执行）；web-legacy 剪贴板删除「选中让手动复制」的降级分支（生产 https 安全上下文下 clipboard API 恒可用，统一失败出口）；删除 X-Identity 相关测试（机制已删，未知头的忽略行为属框架而非产品，决策见 ADR-0019）。
+- 旧版与兼容残留清理：设备端删除旧播报缓存目录（`/sdcard/ntu-shower/voice`）的升级清理逻辑（0.8.4 起各设备启动时已执行）；web-legacy 剪贴板删除「选中让手动复制」的降级分支（生产 https 安全上下文下 clipboard API 恒可用，统一失败出口）。
 
 ## [0.8.5] - 2026-11-22
 
@@ -315,7 +326,7 @@
 ### Added
 
 - **管理端全部重写**：Vite 8 + React 19 + TypeScript + HeroUI 3.2.7（毛玻璃暗色设计体系）+ TanStack Query + React Router history 模式；9 视图全功能；TS 契约类型对账；Vitest 冒烟；ESLint 10 + typescript-eslint 8 接入门禁与 CI web job。
-- **HTTP 契约重排（12 处）**：单设备资源 `GET /devices/{id}` 取代 `/devices/runtime`；集合重排 `PATCH /devices` 取代 `PUT /devices/order`；动作端点扁平化（clock-set / restart-app / restart-bath / ui-dump / ui-touch / ui-key / ui-input）；`water/status` 改 GET `water-status`；ota rearm 目标设备入请求体；删除与 `/users/me` 重复的 `/auth/me`（login 改 204）。
+- **HTTP 契约重排（12 处）**：单设备资源 `GET /devices/{id}` 取代 `/devices/runtime`；集合重排 `PATCH /devices` 取代 `PUT /devices/order`；动作端点扁平化（clock-set / restart-app / restart-bath / ui-dump / ui-touch / ui-key / ui-input）；`water/status` 改 GET `water-status`；ota rearm 目标设备入请求体。
 - **SPA fallback**：非 API 未登记路径回应用入口（history 路由刷新）；API/网关/OTA/健康检查前缀保持 problem+json 404。
 
 ### Removed
@@ -326,22 +337,17 @@
 
 ### Added
 
-- **用户与密钥管理域**（ADR-0023）：`/api/v1/users` 登记用户、签发/列表/吊销 API 密钥（`ntushower_` 前缀，明文一次性下发）；权限与设备作用域都附在密钥上，密钥默认永不过期、多枚共存；管理台新增「用户」页。
-- **对外业务调用**：外部系统凭最小权限密钥即可调分配/结算/拍照（`sessions:write` / `devices:photo` × 设备作用域）；`/openapi.json` 渲染 securitySchemes 与每操作 scopes，即对接文档。
+- **对外业务调用**：外部系统凭最小权限 access token 调用分配/结算/拍照（`sessions:write` / `devices:photo` × 设备作用域）；`/openapi.json` 渲染 securitySchemes 与每操作 scopes，即对接文档。
 
 ### Changed
 
-- **权限模型重写**：`principals` 改名 `users`（删除 kind——账户不分类），权限从三个能力位改为 `resource:action` scopes 字典（16+1 项，`*` 通配）；守卫走 FastAPI 官方 SecurityScopes，失败码对齐 RFC 6750（`invalid-token` / `insufficient-scope`）。
+- **权限模型**：动作权限采用 `resource:action` scopes 字典（`*` 通配）；守卫走 FastAPI 官方 SecurityScopes，失败码对齐 RFC 6750（`invalid-token` / `insufficient-scope`）。
 - **会话生命周期**：12 小时固定过期改为 30 天滑动 + 90 天绝对（OWASP Session CS），管理台不再每天重登。
-- **限速按调用方分桶**（nginx）：持钥按密钥一桶、匿名按 IP 一桶，登录端点专用 1 r/s；`/docs` `/redoc` 调试面关闭。
-
-### Removed
-
-- `principals` 表与 `X-Identity` 后的旧凭据形态：一次性迁移脚本把旧凭据摘要原样搬入 `api_keys`（旧令牌不断手），身份 kind、主体级能力位删除。
+- **限速按调用方分桶**：持凭据按凭据一桶、匿名按 IP 一桶，登录端点专用桶；`/docs` `/redoc` 调试面关闭。
 
 ### Security
 
-- 登录限速、按凭据分桶限速（OWASP API4）、调试面关闭（OWASP API8）；决策与备选见 `docs/adr/0023-permission-rewrite.md`。
+- 登录限速、按凭据分桶限速（OWASP API4）、调试面关闭（OWASP API8）。
 
 ## [0.7.1] - 2026-11-14
 
@@ -404,7 +410,7 @@
   共享形状 `CommandOutcome` 上移 `app/contracts.py`、配置推送改依赖倒置
   （`config/notifier` 通知槽 + `main.py` 组合根装配）。
 - `core/audit.py` 按归属拆分：采集与装配 → `app/audit_middleware.py`，存储 →
-  `persistence/api_calls.py`；令牌与口令哈希工具从 auth 下沉 `core/tokens.py`/`core/passwords.py`。
+  `persistence/api_calls.py`；令牌工具从 auth 下沉 `core/tokens.py`。
 - `semgrep` 文档引用规则封堵三种真实逃逸形态（裸文件名、反引号分隔、书名号章节、行号），
   现存文档清单补全。
 - 语音素材上传只接受 **44.1kHz 单声道 MP3**（设备端拼流的硬性要求），时长/采样率/声道

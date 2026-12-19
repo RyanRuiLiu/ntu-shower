@@ -171,11 +171,11 @@ def test_write_strips_what_the_editor_left_around_a_student(
 
 
 def test_read_scope_can_read_but_not_write(client: TestClient, fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """只授 freelist:read 的密钥：GET 可用，PUT 403——最小权限不含写。"""
-    from tests.identity import bearer, register_key
+    """只授 freelist:read 的 access token：GET 可用，PUT 403——最小权限不含写。"""
+    from tests.identity import bearer, issue_access_token
 
     _stub_action(monkeypatch, result=_readable())
-    headers = bearer(register_key("freelist-reader", ["freelist:read"], device_scope=["*"]))
+    headers = bearer(issue_access_token("freelist-reader", ["freelist:read"], device_scope=["*"]))
 
     assert client.get(f"/api/v1/devices/{DEVICE}/freelist", headers=headers).status_code == 200
     put = client.put(f"/api/v1/devices/{DEVICE}/freelist", headers=headers, json={"students": []})
@@ -184,11 +184,11 @@ def test_read_scope_can_read_but_not_write(client: TestClient, fresh_db: str, mo
 
 
 def test_write_scope_can_write_but_not_read(client: TestClient, fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """只授 freelist:write 的密钥：PUT 可用，GET 403——写位不再顺带送读位。"""
-    from tests.identity import bearer, register_key
+    """只授 freelist:write 的 access token：PUT 可用，GET 403——写位不再顺带送读位。"""
+    from tests.identity import bearer, issue_access_token
 
     _stub_action(monkeypatch, sent=[])
-    headers = bearer(register_key("freelist-writer", ["freelist:write"], device_scope=["*"]))
+    headers = bearer(issue_access_token("freelist-writer", ["freelist:write"], device_scope=["*"]))
 
     assert client.put(f"/api/v1/devices/{DEVICE}/freelist", headers=headers, json={"students": []}).status_code == 200
     get = client.get(f"/api/v1/devices/{DEVICE}/freelist", headers=headers)

@@ -21,7 +21,7 @@ from app.db.engine import create_db_engine
 
 # 模型注册不能依赖其他测试文件的 import 顺序（单跑本文件时全量跑不发生）：
 # 与 migrations/env.py 同一份注册清单，Base.metadata 才是完整的。
-from app.modules.auth.models import ApiKey, User  # noqa: F401
+from app.modules.auth.models import LogoutTokenJti, WebSession  # noqa: F401
 from app.modules.config.models import AppSettings  # noqa: F401
 from app.modules.device.models import Device, DeviceCredential, DeviceLinkEvent, DeviceLog  # noqa: F401
 from app.modules.door.models import DoorLastUsage, DoorSegment, DoorSession, DoorState, DoorStateEvent  # noqa: F401
@@ -41,8 +41,8 @@ EXPECTED_TABLES: set[str] = {
     "door_last_usage",
     "door_state_events",
     "door_states",
-    "api_keys",
-    "users",
+    "logout_token_jtis",
+    "web_sessions",
     "ota_release_installs",
     "ota_releases",
     "door_segments",

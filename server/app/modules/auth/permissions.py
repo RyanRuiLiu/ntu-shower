@@ -1,20 +1,14 @@
-"""权限字典：scopes 的唯一出处（RFC 6749 §3.3 的 scope 语义）。
+"""权限字典：Casdoor 令牌 scope 语义定义。
 
-scope 是 `resource:action` 字符串：资源段与 URL 资源段同一套词（AWS IAM / Google
-Cloud IAM 官方的命名模式），动作段取 read/write 与该资源已有的 URL 动词。守卫按
-「请求所需 scope ∈ 调用方 scope 集」判定，`*` 通配全部（AWS IAM 的 Action 通配
-写法）；`*` 只授予面板与内部脚本主体，外部调用方一律给最小集（Stripe 对无限制
-密钥的立场：保留但不对新用例发放）。
-
-扩展即加一行字符串：守卫机制固定，既有密钥不受影响；字典与端点映射的对应由
-由 tests/test_permissions.py 校验，防止两端出现偏差。
+动作 scope 采用 `resource:action` 形式；设备作用域采用 `device:*` 或
+`device:<device_id>`，与动作 scope 共同置于令牌的 `scope` 声明。`*` 通配全部动作。
 """
 
 from enum import StrEnum
 
 
 class Scope(StrEnum):
-    """可授予的权限。成员值即 scope 字符串，OpenAPI 与密钥管理页按取值消费。"""
+    """可授予的动作 scope；成员值用于 OpenAPI 与 Casdoor 应用配置。"""
 
     SESSIONS_WRITE = "sessions:write"
     """分配 / 结算喷头（外部业务调用的主入口）。"""
@@ -58,19 +52,20 @@ class Scope(StrEnum):
     JOBS_READ = "jobs:read"
     """后台任务看板。"""
 
-    USERS_WRITE = "users:write"
-    """用户与密钥管理（含口令设置与凭据签发）。"""
-
     AUDIT_READ = "audit:read"
     """审计查询（调用、命令、任务记录）。"""
 
     WILDCARD = "*"
-    """全部权限（AWS IAM 对 `*` 的官方称谓 all actions）。只授予面板与内部脚本主体，不对外的密钥发放。"""
+    """全部权限（all actions）。"""
 
 
 ALL_SCOPES: frozenset[str] = frozenset(scope.value for scope in Scope)
 
-#: scope → 中文标签（密钥管理页表单的唯一来源）。
+#: 设备作用域 scope 前缀与通配值；通配值授予全部设备。
+DEVICE_SCOPE_PREFIX = "device:"
+DEVICE_WILDCARD = f"{DEVICE_SCOPE_PREFIX}*"
+
+#: scope → 中文标签（OpenAPI 与 Casdoor 应用配置的说明来源）。
 SCOPE_LABELS: dict[str, str] = {
     Scope.SESSIONS_WRITE: "会话操作（分配/结算）",
     Scope.DEVICES_READ: "设备档案与日志（读）",
@@ -86,7 +81,6 @@ SCOPE_LABELS: dict[str, str] = {
     Scope.WATER_READ: "水控板（读）",
     Scope.WATER_WRITE: "水控板直控",
     Scope.JOBS_READ: "后台任务看板",
-    Scope.USERS_WRITE: "用户与密钥管理",
     Scope.AUDIT_READ: "审计查询",
     Scope.WILDCARD: "全部权限",
 }
@@ -99,10 +93,7 @@ SCOPE_ACTIONS: dict[str, tuple[str, ...]] = {
 
 
 def allowed_actions(scopes: list[str]) -> list[str]:
-    """由 scope 集合推导用户面动作列表；判定走这里，客户端不复制规则。
-
-    `*`（会话通道）映射到全部用户动作。
-    """
+    """由 scope 集合推导用户面动作列表；`*` 映射到全部用户动作。"""
     if Scope.WILDCARD in scopes:
         actions: list[str] = []
         for scope_values in SCOPE_ACTIONS.values():
@@ -115,8 +106,32 @@ def allowed_actions(scopes: list[str]) -> list[str]:
     return actions
 
 
+def parse_scope_claim(raw: str) -> tuple[list[str], list[str]]:
+    """将令牌 `scope` 声明解析为动作 scope 列表与设备作用域列表。
+
+    未识别的 scope（如 `openid`、`profile`）忽略；`*` 与 `device:*` 分别表示
+    通配全部动作与全部设备。
+    """
+    claimed = raw.split()
+    scopes: list[str]
+    if Scope.WILDCARD in claimed:
+        scopes = [Scope.WILDCARD.value]
+    else:
+        scopes = [scope.value for scope in Scope if scope.value != Scope.WILDCARD and scope.value in claimed]
+    device_scope: list[str] = []
+    if DEVICE_WILDCARD in claimed:
+        device_scope = [Scope.WILDCARD]
+    else:
+        for item in claimed:
+            if item.startswith(DEVICE_SCOPE_PREFIX):
+                device_id = item[len(DEVICE_SCOPE_PREFIX) :]
+                if device_id and device_id not in device_scope:
+                    device_scope.append(device_id)
+    return scopes, device_scope
+
+
 def scopes_satisfied(granted: list[str], required: list[str]) -> bool:
-    """请求所需 scopes 是否都被授予；`*` 通配全部。"""
+    """所需 scopes 是否全部已授予；`*` 通配全部。"""
     if Scope.WILDCARD in granted:
         return True
     return all(scope in granted for scope in required)
@@ -124,9 +139,12 @@ def scopes_satisfied(granted: list[str], required: list[str]) -> bool:
 
 __all__: list[str] = [
     "ALL_SCOPES",
+    "DEVICE_SCOPE_PREFIX",
+    "DEVICE_WILDCARD",
     "SCOPE_ACTIONS",
     "SCOPE_LABELS",
     "Scope",
     "allowed_actions",
+    "parse_scope_claim",
     "scopes_satisfied",
 ]

@@ -10,16 +10,11 @@ import type {
   DoorView,
   GlobalConfigUpdateResult,
   GlobalConfigView,
-  KeyIssueResult,
-  KeyView,
   LinkEventRow,
   MeView,
   OtaInstallRow,
   ReleaseRecord,
   UiInputChannel,
-  UserCatalogView,
-  UserKeysView,
-  UserView,
   UiKey,
   UiTouchRequest,
 } from './types'
@@ -28,15 +23,7 @@ type Query = Record<string, string | number | undefined>
 
 export const api = {
   async me(): Promise<MeView> {
-    return unwrap(client.GET('/api/v1/users/me'))
-  },
-
-  async login(username: string, password: string): Promise<void> {
-    await unwrap(client.POST('/api/v1/auth/login', { body: { username, password } }))
-  },
-
-  async logout(): Promise<void> {
-    await unwrap(client.POST('/api/v1/auth/logout'))
+    return unwrap(client.GET('/api/v1/auth/me'))
   },
 
   async doors(deviceId?: string): Promise<DoorView[]> {
@@ -320,60 +307,6 @@ export const api = {
       client.PUT('/api/v1/devices/{device_id}/config', {
         params: { path: { device_id: deviceId } },
         body: { config },
-      }),
-    )
-  },
-
-  // ── 用户与密钥 ──
-  async users(): Promise<UserCatalogView> {
-    return unwrap(client.GET('/api/v1/users'))
-  },
-
-  async createUser(body: { username: string; name: string; password?: string }): Promise<UserView> {
-    return unwrap(client.POST('/api/v1/users', { body }))
-  },
-
-  async updateUser(
-    username: string,
-    body: { name?: string; disabled?: boolean; password?: string },
-  ): Promise<UserView> {
-    return unwrap(client.PUT('/api/v1/users/{username}', { params: { path: { username } }, body }))
-  },
-
-  async deleteUser(username: string): Promise<unknown> {
-    return unwrap(client.DELETE('/api/v1/users/{username}', { params: { path: { username } } }))
-  },
-
-  async userKeys(username: string): Promise<UserKeysView> {
-    return unwrap(client.GET('/api/v1/users/{username}/keys', { params: { path: { username } } }))
-  },
-
-  async createKey(
-    username: string,
-    body: { name: string; scopes: string[]; device_scope: string[] },
-  ): Promise<KeyIssueResult> {
-    return unwrap(
-      client.POST('/api/v1/users/{username}/keys', { params: { path: { username } }, body }),
-    )
-  },
-
-  async updateKey(
-    username: string,
-    keyId: number,
-    body: { name: string; scopes: string[]; device_scope: string[] },
-  ): Promise<KeyView> {
-    return unwrap(
-      client.PUT('/api/v1/users/{username}/keys/{key_id}', {
-        params: { path: { username, key_id: keyId } },
-        body,
-      }),
-    )
-  },
-
-  async revokeKey(username: string, keyId: number): Promise<unknown> {
-    return unwrap(
-      client.DELETE('/api/v1/users/{username}/keys/{key_id}', {
-        params: { path: { username, key_id: keyId } },
       }),
     )
   },

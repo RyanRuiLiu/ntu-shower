@@ -26,20 +26,19 @@
 | 文件 | 服务器位置 | 生效方式 |
 |---|---|---|
 | 根目录 `compose.yaml` | `/opt/ntu-shower/compose.yaml` | 随发布 SHA 检出；`deploy.sh` 重建容器 |
-| `deploy/publish_apk.ps1` | 不上服务器：本地工具 | `.\deploy\publish_apk.ps1 -Token <管理员的 API Bearer 凭据>` |
+| `deploy/publish_apk.ps1` | 不上服务器：本地工具 | `.\deploy\publish_apk.ps1 -Token <Casdoor access token>` |
 
 ## 痕迹取回（出问题时按设备 + 时间段还原现场）
 
 三层痕迹，以 `command_id` 与 `trace_id` 贯通（标准见 docs/adr/「可观测性」）：
 
 ```bash
-# ① HTTP/网关审计（谁、何时、调了什么、结果）。管理面凭 Bearer 密钥
-#    （管理台用户页签发，服务端只存哈希）
-curl -s -H "Authorization: Bearer <ntushower_密钥>" \
+# ① HTTP/网关审计（谁、何时、调了什么、结果）。管理面需具备 audit:read 的 Casdoor access token
+curl -s -H "Authorization: Bearer <Casdoor access token>" \
   "https://ntu-shower.ryanliu.cn/api/v1/audit/calls?device_id=<设备>&limit=100"
 
 # ② 命令级审计（trace_id 与 ① 互通）
-curl -s -H "Authorization: Bearer <ntushower_密钥>" \
+curl -s -H "Authorization: Bearer <Casdoor access token>" \
   "https://ntu-shower.ryanliu.cn/api/v1/audit/commands?device_id=<设备>"
 
 # ③ 设备端命令痕迹（与 ② 同一 command_id 呼应）
@@ -149,7 +148,7 @@ alembic upgrade head && alembic check
 
 - 凭据校验在 `accept()` 之后，无效凭据以 RFC 6455 1008 关闭帧拒绝；设备端收到 1008 清凭据后走 claim 自注册换真凭据（决策见 `docs/adr/`）
 - `DEVICE_ENROLL_TOKEN` 在 `/opt/ntu-shower/.env`，值与 APK 构建期的 `deviceEnrollToken` 一致；留空即注册通道关闭，装了 APK 的设备会收到 401
-- 管理台以账号口令认证（`POST /api/v1/auth/login` 下发签名会话 Cookie）或 Bearer 密钥访问 API；密钥在管理台用户页签发（`ntushower_` 前缀），服务端只存哈希，明文不入库不入档
+- 账号与令牌由 Casdoor 管理：管理台完成 OIDC 登录后建立服务端会话，外部调用方持 Casdoor access token 访问 API
 - OTA 只保留稳定回滚点与当前版本；带缺陷的过渡版按 `DELETE /api/v1/ota/releases/{version}` 下架，发布记录与 APK 文件一起删
 
 ## 备份与恢复
@@ -212,11 +211,11 @@ keystore 的可用性验证：从备份副本执行 `gradlew assembleRelease` �
 
 ```bash
 # 诊断：发布记录与安装确认
-curl -s -H "Authorization: Bearer <ntushower_密钥>" \
+curl -s -H "Authorization: Bearer <Casdoor access token>" \
   "https://ntu-shower.ryanliu.cn/api/v1/ota/installs?limit=50"
 
 # 止损：下架该发布（最直接）
-curl -X DELETE -H "Authorization: Bearer <ntushower_密钥>" \
+curl -X DELETE -H "Authorization: Bearer <Casdoor access token>" \
   https://ntu-shower.ryanliu.cn/api/v1/ota/releases/<版本>
 ```
 
@@ -240,14 +239,14 @@ ssh root@ryanliu.cn 'journalctl CONTAINER_NAME=ntu-shower-ntu-shower-1 -n 40 --n
 **排查**：若某命令被拒且 `reason_code=device.unsupported_action`，首先检查设备声明中是否存在该项：
 
 ```bash
-curl -s -H "Authorization: Bearer <ntushower_密钥>" \
+curl -s -H "Authorization: Bearer <Casdoor access token>" \
   https://ntu-shower.ryanliu.cn/api/v1/devices/runtime | python3 -m json.tool
 ```
 
 ### 设备离线
 
 ```bash
-curl -s -H "Authorization: Bearer <ntushower_密钥>" \
+curl -s -H "Authorization: Bearer <Casdoor access token>" \
   https://ntu-shower.ryanliu.cn/api/v1/devices/runtime
 ```
 
@@ -279,17 +278,17 @@ POST /api/v1/devices/<id>/exec  {"command": "/system/bin/logcat -d -s A11yServic
 
 ```bash
 # 打开（设备侧会 root 开启 adbd）
-curl -X POST -H "Authorization: Bearer <ntushower_密钥>" \
+curl -X POST -H "Authorization: Bearer <Casdoor access token>" \
   https://ntu-shower.ryanliu.cn/api/v1/devices/<id>/bridge/open
 # 本地隧道 + adb
 ssh -N -L 15555:127.0.0.1:15555 root@ryanliu.cn &
 adb connect 127.0.0.1:15555 && adb devices
 
 # 查看状态：含 expires_in_s（距寿命到点还有多久）
-curl -s -H "Authorization: Bearer <ntushower_密钥>" \
+curl -s -H "Authorization: Bearer <Casdoor access token>" \
   https://ntu-shower.ryanliu.cn/api/v1/devices/<id>/bridge
 # 用毕关闭
-curl -X POST -H "Authorization: Bearer <ntushower_密钥>" \
+curl -X POST -H "Authorization: Bearer <Casdoor access token>" \
   https://ntu-shower.ryanliu.cn/api/v1/devices/<id>/bridge/close
 ```
 
@@ -319,7 +318,7 @@ curl -X POST -H "Authorization: Bearer <ntushower_密钥>" \
 ### 发布新 APK
 
 ```powershell
-.\deploy\publish_apk.ps1 -Token <ntushower_密钥>
+.\deploy\publish_apk.ps1 -Token <Casdoor access token>
 ```
 
 脚本从 `android/app/build.gradle.kts` 读取版本号，并执行质量检查、构建与上传（带 `-SkipBuild`

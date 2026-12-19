@@ -359,7 +359,7 @@ async def capture_screen(device_id: str) -> CommandOutcome:
     responses=problem_responses(401, 403, 404, 409),
 )
 async def photo(device_id: str) -> CommandOutcome:
-    """摄像头拍照。要求 devices:photo 且设备在密钥作用域内。
+    """摄像头拍照。要求 devices:photo 且设备在 device_scope 内。
 
     挂在设备域：拍照是设备能力，与它操作的是哪场会话无关；屏幕抓取（/capture）
     与摄像头拍照（/photo）在这里并列。

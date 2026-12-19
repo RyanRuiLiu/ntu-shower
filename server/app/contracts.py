@@ -37,8 +37,8 @@ ASSIGNABLE_STATES = frozenset({DoorState.FREE, DoorState.SELECTED})
 class ActorKind(StrEnum):
     """调用方类型，与 api_calls.actor_kind 对应。
 
-    token 与 session 是认证标准化引入的两类（Bearer 凭据与会话 Cookie）；
-    device 是设备网关，anonymous 是未带标识的调用。
+    token 是 Casdoor access token（Bearer），session 是管理台服务端会话，device 是
+    设备网关，anonymous 是未带标识的调用。
     """
 
     DEVICE = "device"
@@ -320,46 +320,19 @@ class ReleaseRecord(TypedDict):
 
 
 class Caller(TypedDict):
-    """一次请求的调用方：守卫判定的唯一输入形状。
+    """一次请求的调用方信息。
 
-    会话通道（面板操作者）与密钥通道（外部调用方）各解析一次，产出同一个形状，
-    守卫逻辑不分叉。scopes 与 device_scope 会话通道恒 `["*"]`（面板即操作台），
-    密钥通道取该枚密钥上的值——权限附在密钥上，不附在身份上。
+    会话通道（管理台操作者）与令牌通道（外部调用方）各解析一次，产出同一形状，
+    守卫逻辑不分叉。会话通道的 scopes 与 device_scope 恒为 `["*"]`；令牌通道
+    取自 Casdoor access token 的 scope 声明。
     """
 
     username: str
     name: str
     scopes: list[str]
     device_scope: list[str]
-    key_name: str | None
-    """本请求用的密钥名；会话通道为 None。"""
-
-
-class UserRecord(TypedDict):
-    """一行用户记录：名单、登录响应与密钥签发处共用同一形状。"""
-
-    id: int
-    username: str
-    name: str
-    disabled: bool
-    has_password: bool
-    last_login_at: str
-    created_at: str
-
-
-class KeyRecord(TypedDict):
-    """一枚密钥的记录：签发、列表、解析三处共用同一形状。"""
-
-    id: int
-    user_id: int
-    name: str
-    scopes: list[str]
-    device_scope: list[str]
-    token_hint: str
-    """摘要前 12 位：与审计 actor 字段同值，密钥↔审计行按它对账。"""
-    last_used_at: str
-    created_at: str
-    revoked_at: str
+    client_id: str | None
+    """OAuth 2.0 客户端标识（azp）；管理台会话通道为 None。"""
 
 
 #: 各楼浴室 App 配置不同（2026-11-23 生产体检：六楼占用上限 30 分钟、其余 20 分钟），
@@ -402,10 +375,8 @@ __all__: list[str] = [
     "HoldSource",
     "JobOutcome",
     "JobRun",
-    "KeyRecord",
     "LinkEvent",
     "ObservedSpan",
     "ReleaseRecord",
     "SegmentSource",
-    "UserRecord",
 ]

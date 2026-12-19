@@ -1,9 +1,9 @@
 """测试隔离与共享夹具：独立临时数据库、进程级单例清理与标准调用方身份。
 
-五个夹具的组合约定：fresh_db 为根（从模板数据库复制的独立临时文件），admin_headers
-与 ops_headers 在其上登记身份，client 启动常驻 portal 的应用（实例在整个测试会话中共享）；
-_reset_process_singletons 与 _isolate_default_db 对每个用例自动生效，后者确保
-未声明 fresh_db 的用例也不会访问仓库中的真实数据库与发布目录。
+fresh_db 从模板数据库复制独立临时文件，client 启动常驻 portal 的共享应用实例；
+admin_headers 与 ops_headers 由测试假 Casdoor 签发 access token；_reset_process_singletons
+与 _isolate_default_db 对每个用例自动生效，后者确保未声明 fresh_db 的用例也不会访问
+仓库中的真实数据库与发布目录。
 """
 
 import os
@@ -11,9 +11,13 @@ import shutil
 from collections.abc import Iterator
 from pathlib import Path
 
-# SESSION_SECRET 必须在导入 app 模块（含 config.Settings 实例化）之前设置：
-# create_app 在密钥缺失时拒绝启动，这是生产语义，测试环境同样须提供密钥。
+# 配置环境必须在导入 app 模块（含 config.Settings 实例化）之前提供：
+# create_app 在密钥或 OIDC 配置缺失时拒绝启动，测试环境同样须提供。
 os.environ.setdefault("SESSION_SECRET", "test-session-secret")
+os.environ.setdefault("OIDC_ISSUER", "https://auth.example.test")
+os.environ.setdefault("OIDC_CLIENT_ID", "ntu-shower-test")
+os.environ.setdefault("OIDC_CLIENT_SECRET", "test-oidc-secret")
+os.environ.setdefault("PUBLIC_BASE_URL", "https://shower.example.test")
 
 import pytest
 from fastapi import FastAPI
@@ -37,6 +41,27 @@ def _disable_device_token_in_tests(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.core import config as config_module
 
     monkeypatch.setattr(config_module.settings, "require_device_token", False)
+
+
+@pytest.fixture(autouse=True)
+def _fake_casdoor(monkeypatch: pytest.MonkeyPatch) -> None:
+    """把令牌校验器与 Authlib 客户端的 HTTP 传输切换到进程内假 Casdoor。"""
+    import httpx2
+    from tests.fake_idp import CLIENT_ID, FAKE_IDP, ISSUER, RESOURCE
+
+    from app.modules.auth import oidc
+
+    FAKE_IDP.reset()
+    transport = httpx2.MockTransport(FAKE_IDP.handle)
+    verifier = oidc.TokenVerifier(
+        issuer=ISSUER,
+        audience=RESOURCE,
+        client_id=CLIENT_ID,
+        transport=transport,
+    )
+    monkeypatch.setattr(oidc, "_verifier", verifier)
+    monkeypatch.setitem(oidc.oauth.casdoor.client_kwargs, "transport", transport)
+    oidc.oauth.casdoor.server_metadata.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -203,20 +228,13 @@ def fresh_db(
 
 @pytest.fixture
 def admin_headers(fresh_db: str) -> dict[str, str]:
-    """管理台调用方：具备全部权限密钥（*），面板即操作台，可代为执行全部动作。"""
-    from app.db.session import Database
-    from app.modules.auth import crud
+    """管理台调用方：通配动作权限与设备作用域。"""
+    from tests import identity
+    from tests.fake_idp import FAKE_IDP
 
-    database = Database(f"sqlite:///{Path(fresh_db).as_posix()}")
-    try:
-        with database.new_session() as session:
-            crud.create_user(session, ADMIN_USER, "测试管理员")
-            issued = crud.issue_key(session, ADMIN_USER, "测试密钥", ["*"], ["*"])
-    finally:
-        database.dispose()
-    assert issued is not None
-    _, token = issued
-    return {"Authorization": f"Bearer {token}"}
+    _ = fresh_db
+    token = FAKE_IDP.access_token(ADMIN_USER, ["*"], ["*"], client_id="测试客户端", display_name="测试管理员")
+    return identity.bearer(token)
 
 
 @pytest.fixture
@@ -226,9 +244,11 @@ def ops_headers(fresh_db: str) -> dict[str, str]:
     同时登记一台已受信设备 dev-test-0001：用户面操作类接口的鉴权链要求设备
     存在且已受信，需要现成目标的用例直接使用常量 TRUSTED_DEVICE_ID。
     """
+    from tests import identity
+    from tests.fake_idp import FAKE_IDP
+
     from app.db.base import utcnow
     from app.db.session import Database
-    from app.modules.auth import crud
     from app.modules.device import crud as devices_store
 
     database = Database(f"sqlite:///{Path(fresh_db).as_posix()}")
@@ -246,13 +266,16 @@ def ops_headers(fresh_db: str) -> dict[str, str]:
                 seen_at=utcnow(),
             )
             devices_store.set_trusted(session, TRUSTED_DEVICE_ID, True)
-            crud.create_user(session, OPS_USER, "测试用")
-            issued = crud.issue_key(session, OPS_USER, "测试密钥", ["sessions:write", "devices:photo"], ["*"])
     finally:
         database.dispose()
-    assert issued is not None
-    _, token = issued
-    return {"Authorization": f"Bearer {token}"}
+    token = FAKE_IDP.access_token(
+        OPS_USER,
+        ["sessions:write", "devices:photo"],
+        ["*"],
+        client_id="测试客户端",
+        display_name="测试用",
+    )
+    return identity.bearer(token)
 
 
 @pytest.fixture
@@ -265,6 +288,8 @@ def client(fresh_db: str, app: FastAPI) -> Iterator[TestClient]:
 
     常驻 portal 为必需条件：处理请求的循环上注册了需要跨请求存活的资源（如 ADB 桥
     的本地 TCP 监听器），若每次请求创建临时 portal，这些资源会随循环一起消失。
+
+    客户端基址使用 HTTPS，与生产部署的 Secure Cookie 条件一致。
     """
-    with TestClient(app) as c:
+    with TestClient(app, base_url="https://testserver") as c:
         yield c

@@ -61,21 +61,15 @@ export const useSessionStore = defineStore('session', {
         this.ready = true
       }
     },
-    async login(username: string, password: string) {
-      await api.login(username, password)
-      const me = await api.me()
-      this.active = true
-      this.username = me.username
-      this.name = me.name
+    /** 跳转到 Casdoor 登录入口，携带当前哈希路由作为登录后回跳地址。 */
+    login() {
+      const hash = window.location.hash
+      const next = hash.startsWith('#/') ? `/${hash}` : '/'
+      window.location.assign(`/api/v1/auth/login?next=${encodeURIComponent(next)}`)
     },
-    async logout() {
-      try {
-        await api.logout()
-      } finally {
-        this.active = false
-        useDevicesStore().runtime = []
-        useDevicesStore().runtimeFailures = []
-      }
+    /** 跳转到服务端注销入口。 */
+    logout() {
+      window.location.assign('/api/v1/auth/logout')
     },
   },
 })

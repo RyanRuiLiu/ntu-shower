@@ -13,7 +13,7 @@ MemoryStorage：与单进程部署一致（见 Dockerfile 的部署注释），�
   WebSocket 通道不限流（长连接不计请求）。
 - 带 `Authorization` 的请求按凭据的 SHA-256 分桶（不保存凭据原文），不同调用方
   互不挤占；匿名请求按客户端地址分桶。
-- 登录端点 `/api/v1/auth/login` 单独按 IP 一桶：口令校验是 Argon2id，试错成本最高。
+- 登录端点 `/api/v1/auth/login` 单独按 IP 一桶：限制发起 Casdoor 登录跳转的频率。
 - 超限返回 RFC 9457 `too-many-requests`（429），并带 `Retry-After`。
 
 客户端地址取自 ASGI `client`，uvicorn 在 `FORWARDED_ALLOW_IPS` 内的代理来源上会

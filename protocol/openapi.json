@@ -2,8 +2,8 @@
  "openapi": "3.1.0",
  "info": {
   "title": "NTU Shower",
-  "description": "浴室中控系统的对外 API。\n\n## 认证\n\n除标注公开的端点（设备清单、/doors、/devices/enroll、/healthz）外，全部端点要求 `Authorization: Bearer <密钥>` 头。\n\n密钥（`ntushower_` 前缀）由管理员在管理台「用户与密钥」页签发，权限集（scopes）与设备作用域附于每枚密钥，永久有效直至吊销；同一用户可持有多个密钥以便轮换。各端点要求的 scope 见 securitySchemes。\n\n## 错误\n\n非 2xx 响应一律 RFC 9457 problem+json：`type`（可分支的错误类别 URI）、`title`（稳定简述）、`detail`（本次的具体中文说明）。\n\n## WebSocket\n\nOpenAPI 不描述 WebSocket 端点，本节即两条 WebSocket 通道的全部契约；两者均经 WSS 接入（与 HTTPS 同端口、同证书）。\n\n- 推送通道 `wss://<host>/api/v1/stream`：面向网页端与外部订阅方，公开，无需认证。查询参数 `device_id`（可选）：指定后仅推送该设备的事件。\n  连接为服务端单向推送：客户端不得发送任何帧，服务端将任何来帧视为断开信号；链路保活由传输层 ping/pong 承担。帧为 JSON 文本，形状统一为 `{\"type\": \"<事件类型>\", \"payload\": {...}}`：\n  - `door.update`——喷头现态变化；payload 为该设备的完整现态（与 `GET /doors` 单台结果同构）；\n  - `device.update`——设备在场或档案变化；payload 为精简档案（device_id、name、online、retired）加 `at` 时间戳。\n  推送为尽力而为：服务端队列满时丢弃事件，断线窗口内的状态不随事件补发。恢复职责在客户端——重连后先调用 `GET /doors` 取全量现态，此后以推送为准。\n- 设备通道 `wss://<host>/gateway/device`：设备端拨入专用，路径冻结；帧结构带帧级协议版本，JSON Schema 见仓库 `protocol/schema/*.json`。",
-  "version": "0.8.24"
+  "description": "浴室中控系统的对外 API。\n\n## 认证\n\n账号与凭据统一由 Casdoor 管理。除公开端点（设备清单、/doors、/devices/enroll、/healthz、OIDC 登录、授权回调与注销端点）外，API 端点要求 `Authorization: Bearer <Casdoor access token>`。\n\n外部调用方在 Casdoor 通过 OAuth 2.0 客户端凭据或授权码流程取得 access token，请求令牌时以 RFC 8707 `resource=https://shower.example.test` 指定本 API 为受众；令牌 `scope` 声明同时携带动作权限与设备作用域（`device:*` 或 `device:<device_id>`），各端点要求的动作 scope 见 securitySchemes。\n\n管理台网页走 Casdoor OpenID Connect 登录（Authorization Code + PKCE S256），由服务端建立不透明会话 Cookie；退出登录通过 RP-Initiated Logout 回到 Casdoor，Casdoor 亦通过 OIDC Back-Channel Logout 通知撤销本地会话。\n\n## 错误\n\n非 2xx 响应一律 RFC 9457 problem+json：`type`（可分支的错误类别 URI）、`title`（稳定简述）、`detail`（本次的具体中文说明）。\n\n## WebSocket\n\nOpenAPI 不描述 WebSocket 端点，本节即两条 WebSocket 通道的全部契约；两者均经 WSS 接入（与 HTTPS 同端口、同证书）。\n\n- 推送通道 `wss://<host>/api/v1/stream`：面向网页端与外部订阅方，公开，无需认证。查询参数 `device_id`（可选）：指定后仅推送该设备的事件。\n  连接为服务端单向推送：客户端不得发送任何帧，服务端将任何来帧视为断开信号；链路保活由传输层 ping/pong 承担。帧为 JSON 文本，形状统一为 `{\"type\": \"<事件类型>\", \"payload\": {...}}`：\n  - `door.update`——喷头现态变化；payload 为该设备的完整现态（与 `GET /doors` 单台结果同构）；\n  - `device.update`——设备在场或档案变化；payload 为精简档案（device_id、name、online、retired）加 `at` 时间戳。\n  推送为尽力而为：服务端队列满时丢弃事件，断线窗口内的状态不随事件补发。恢复职责在客户端——重连后先调用 `GET /doors` 取全量现态，此后以推送为准。\n- 设备通道 `wss://<host>/gateway/device`：设备端拨入专用，路径冻结；帧结构带帧级协议版本，JSON Schema 见仓库 `protocol/schema/*.json`。",
+  "version": "0.9.0"
  },
  "paths": {
   "/api/v1/doors": {
@@ -66,7 +66,7 @@
      "sessions"
     ],
     "summary": "Assign",
-    "description": "分配喷头。要求 sessions:write 且设备在密钥作用域内。",
+    "description": "分配喷头。要求 sessions:write 且设备在 device_scope 内。",
     "operationId": "devices_assign",
     "security": [
      {
@@ -118,7 +118,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -166,7 +166,7 @@
      "sessions"
     ],
     "summary": "Settle",
-    "description": "结算。要求 sessions:write 且设备在密钥作用域内。",
+    "description": "结算。要求 sessions:write 且设备在 device_scope 内。",
     "operationId": "devices_settle",
     "security": [
      {
@@ -218,7 +218,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -386,7 +386,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -421,7 +421,7 @@
      "devices"
     ],
     "summary": "摄像头拍照",
-    "description": "摄像头拍照。要求 devices:photo 且设备在密钥作用域内。\n\n挂在设备域：拍照是设备能力，与它操作的是哪场会话无关；屏幕抓取（/capture）\n与摄像头拍照（/photo）在这里并列。",
+    "description": "摄像头拍照。要求 devices:photo 且设备在 device_scope 内。\n\n挂在设备域：拍照是设备能力，与它操作的是哪场会话无关；屏幕抓取（/capture）\n与摄像头拍照（/photo）在这里并列。",
     "operationId": "devices_photo",
     "security": [
      {
@@ -473,7 +473,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -563,7 +563,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -651,7 +651,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -741,7 +741,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -831,7 +831,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -921,7 +921,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -1021,7 +1021,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -1111,7 +1111,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -1201,7 +1201,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -1291,7 +1291,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -1391,7 +1391,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -1491,7 +1491,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -1591,7 +1591,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -1706,7 +1706,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -1785,7 +1785,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -1890,7 +1890,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -1991,7 +1991,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -2091,7 +2091,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -2189,7 +2189,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -2279,7 +2279,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -2387,7 +2387,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -2497,7 +2497,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -2589,7 +2589,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -2648,7 +2648,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -2715,7 +2715,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -2792,7 +2792,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -2870,7 +2870,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -3022,7 +3022,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -3103,7 +3103,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -3158,7 +3158,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -3225,7 +3225,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -3337,7 +3337,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -3459,7 +3459,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -3549,7 +3549,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -3639,7 +3639,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -3754,7 +3754,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -3849,7 +3849,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -3944,698 +3944,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "422": {
-      "description": "请求内容校验失败",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/api/v1/users/me": {
-   "get": {
-    "tags": [
-     "users"
-    ],
-    "summary": "当前调用方身份",
-    "description": "调用方自身视图：账号身份与权限集合。外部调用方据此验证自己的密钥。",
-    "operationId": "users_me_get",
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/MeView"
-        }
-       }
-      }
-     },
-     "401": {
-      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     }
-    },
-    "security": [
-     {
-      "ntu_shower_auth": []
-     }
-    ]
-   }
-  },
-  "/api/v1/users": {
-   "get": {
-    "tags": [
-     "users-admin"
-    ],
-    "summary": "用户与权限字典",
-    "description": "用户域读模型：权限字典 + 用户名单，用户页一次装载。",
-    "operationId": "users_list",
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/UserCatalogView"
-        }
-       }
-      }
-     },
-     "401": {
-      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "404": {
-      "description": "目标资源不存在",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "422": {
-      "description": "请求内容校验失败",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     }
-    },
-    "security": [
-     {
-      "ntu_shower_auth": [
-       "users:write"
-      ]
-     }
-    ]
-   },
-   "post": {
-    "tags": [
-     "users-admin"
-    ],
-    "summary": "登记用户",
-    "description": "登记一个用户。username 与既有用户重名时整体拒绝（编辑请用 PUT）。",
-    "operationId": "users_create",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/UserCreateRequest"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/UserView"
-        }
-       }
-      }
-     },
-     "401": {
-      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "404": {
-      "description": "目标资源不存在",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "422": {
-      "description": "请求内容校验失败",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     }
-    },
-    "security": [
-     {
-      "ntu_shower_auth": [
-       "users:write"
-      ]
-     }
-    ]
-   }
-  },
-  "/api/v1/users/{username}": {
-   "put": {
-    "tags": [
-     "users-admin"
-    ],
-    "summary": "编辑用户",
-    "description": "编辑用户：显示名、禁用位与口令（设置/重置）。禁用即时生效。",
-    "operationId": "users_update",
-    "security": [
-     {
-      "ntu_shower_auth": [
-       "users:write"
-      ]
-     }
-    ],
-    "parameters": [
-     {
-      "name": "username",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "title": "Username"
-      }
-     }
-    ],
-    "requestBody": {
-     "required": true,
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/UserUpdateRequest"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/UserView"
-        }
-       }
-      }
-     },
-     "401": {
-      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "404": {
-      "description": "目标资源不存在",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "422": {
-      "description": "请求内容校验失败",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     }
-    }
-   },
-   "delete": {
-    "tags": [
-     "users-admin"
-    ],
-    "summary": "删除用户",
-    "description": "删除用户（名下密钥一并删除）。不能删除自己的账号。",
-    "operationId": "users_delete",
-    "security": [
-     {
-      "ntu_shower_auth": [
-       "users:write"
-      ]
-     }
-    ],
-    "parameters": [
-     {
-      "name": "username",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "title": "Username"
-      }
-     }
-    ],
-    "responses": {
-     "204": {
-      "description": "Successful Response"
-     },
-     "401": {
-      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "404": {
-      "description": "目标资源不存在",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "422": {
-      "description": "请求内容校验失败",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/api/v1/users/{username}/keys": {
-   "post": {
-    "tags": [
-     "users-admin"
-    ],
-    "summary": "签发密钥",
-    "description": "为用户签发一枚密钥：权限集与设备作用域均附于密钥，明文仅出现一次。",
-    "operationId": "users_keys_issue",
-    "security": [
-     {
-      "ntu_shower_auth": [
-       "users:write"
-      ]
-     }
-    ],
-    "parameters": [
-     {
-      "name": "username",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "title": "Username"
-      }
-     }
-    ],
-    "requestBody": {
-     "required": true,
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/KeyCreateRequest"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/KeyIssueResult"
-        }
-       }
-      }
-     },
-     "401": {
-      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "404": {
-      "description": "目标资源不存在",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "422": {
-      "description": "请求内容校验失败",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     }
-    }
-   },
-   "get": {
-    "tags": [
-     "users-admin"
-    ],
-    "summary": "用户的密钥清单",
-    "description": "该用户的全部密钥（含已吊销：吊销历史本身即为需要保留的事实）。",
-    "operationId": "users_keys_list",
-    "security": [
-     {
-      "ntu_shower_auth": [
-       "users:write"
-      ]
-     }
-    ],
-    "parameters": [
-     {
-      "name": "username",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "title": "Username"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/UserKeysView"
-        }
-       }
-      }
-     },
-     "401": {
-      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "404": {
-      "description": "目标资源不存在",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "422": {
-      "description": "请求内容校验失败",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/api/v1/users/{username}/keys/{key_id}": {
-   "put": {
-    "tags": [
-     "users-admin"
-    ],
-    "summary": "编辑密钥",
-    "description": "编辑密钥：名称、权限集与设备作用域，令牌不变，下一次请求即生效（Stripe RAK 形态）。",
-    "operationId": "users_keys_update",
-    "security": [
-     {
-      "ntu_shower_auth": [
-       "users:write"
-      ]
-     }
-    ],
-    "parameters": [
-     {
-      "name": "username",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "title": "Username"
-      }
-     },
-     {
-      "name": "key_id",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "integer",
-       "title": "Key Id"
-      }
-     }
-    ],
-    "requestBody": {
-     "required": true,
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/KeyUpdateRequest"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/KeyView"
-        }
-       }
-      }
-     },
-     "401": {
-      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "404": {
-      "description": "目标资源不存在",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "422": {
-      "description": "请求内容校验失败",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     }
-    }
-   },
-   "delete": {
-    "tags": [
-     "users-admin"
-    ],
-    "summary": "吊销密钥",
-    "description": "吊销单枚密钥：该密钥自下一次请求起返回 401，同一用户的其他密钥不受影响。幂等。",
-    "operationId": "users_keys_revoke",
-    "security": [
-     {
-      "ntu_shower_auth": [
-       "users:write"
-      ]
-     }
-    ],
-    "parameters": [
-     {
-      "name": "username",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "title": "Username"
-      }
-     },
-     {
-      "name": "key_id",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "integer",
-       "title": "Key Id"
-      }
-     }
-    ],
-    "responses": {
-     "204": {
-      "description": "Successful Response"
-     },
-     "401": {
-      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ProblemDetail"
-        }
-       }
-      }
-     },
-     "404": {
-      "description": "目标资源不存在",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -4687,7 +3996,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -4764,7 +4073,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -4864,7 +4173,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -4954,7 +4263,7 @@
       }
      },
      "403": {
-      "description": "权限不足：scope 不满足或设备不在密钥作用域",
+      "description": "权限不足：scope 不满足或设备不在令牌作用域",
       "content": {
        "application/json": {
         "schema": {
@@ -4997,29 +4306,150 @@
    }
   },
   "/api/v1/auth/login": {
+   "get": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "跳转至 Casdoor 登录",
+    "description": "生成 state、nonce 与 PKCE（S256）后重定向至 Casdoor 授权端点。",
+    "operationId": "auth_login",
+    "parameters": [
+     {
+      "name": "next",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "登录成功后的站内回跳路径",
+       "title": "Next"
+      },
+      "description": "登录成功后的站内回跳路径"
+     }
+    ],
+    "responses": {
+     "302": {
+      "description": "重定向"
+     },
+     "422": {
+      "description": "请求内容校验失败",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "认证服务暂不可用：无法获取 Casdoor 元数据或公钥",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/auth/callback": {
+   "get": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Casdoor OIDC 授权回调",
+    "description": "校验 state 与 ID Token，建立服务端会话并回到站内路径。",
+    "operationId": "auth_callback",
+    "responses": {
+     "302": {
+      "description": "重定向"
+     },
+     "401": {
+      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "认证服务暂不可用：无法获取 Casdoor 元数据或公钥",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/auth/logout": {
+   "get": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "退出登录并跳转至 Casdoor 注销",
+    "description": "删除本地会话并携带 id_token_hint 重定向至 Casdoor 注销端点。",
+    "operationId": "auth_logout",
+    "responses": {
+     "302": {
+      "description": "重定向"
+     },
+     "503": {
+      "description": "认证服务暂不可用：无法获取 Casdoor 元数据或公钥",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/auth/backchannel-logout": {
    "post": {
     "tags": [
      "auth"
     ],
-    "summary": "口令登录",
-    "description": "口令校验通过即签发会话（204 无体：账号事实由 GET /users/me 提供）。\n\n用户不存在与口令错误返回同一个问题类型，避免接口变成账号枚举器。会话字典\n记 `first_iat`（绝对超时的锚点）与 `iat`（滑动续期的锚点）。",
-    "operationId": "auth_login",
+    "summary": "接收 OIDC 后端注销通知",
+    "description": "按 OIDC Back-Channel Logout 1.0 校验注销令牌并撤销匹配的本地会话。",
+    "operationId": "auth_backchannel_logout",
     "requestBody": {
      "content": {
-      "application/json": {
+      "application/x-www-form-urlencoded": {
        "schema": {
-        "$ref": "#/components/schemas/LoginRequest"
+        "$ref": "#/components/schemas/Body_auth_backchannel_logout"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BackchannelLogoutResult"
+        }
        }
       }
      },
-     "required": true
-    },
-    "responses": {
-     "204": {
-      "description": "Successful Response"
-     },
-     "401": {
-      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
+     "400": {
+      "description": "请求格式不合法（OIDC 注销令牌无效）",
       "content": {
        "application/json": {
         "schema": {
@@ -5037,23 +4467,55 @@
         }
        }
       }
+     },
+     "503": {
+      "description": "认证服务暂不可用：无法获取 Casdoor 元数据或公钥",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
      }
     }
    }
   },
-  "/api/v1/auth/logout": {
-   "post": {
+  "/api/v1/auth/me": {
+   "get": {
     "tags": [
      "auth"
     ],
-    "summary": "退出登录",
-    "description": "注销即清空会话：SessionMiddleware 将置空后的会话下发为过期 Cookie。",
-    "operationId": "auth_logout",
+    "summary": "当前调用方身份",
+    "description": "返回当前调用方的用户名、显示名、动作权限、设备作用域与客户端标识。",
+    "operationId": "auth_me_get",
     "responses": {
-     "204": {
-      "description": "Successful Response"
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MeView"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "未认证：凭据缺失、无效或设备注册令牌无效",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetail"
+        }
+       }
+      }
      }
-    }
+    },
+    "security": [
+     {
+      "ntu_shower_auth": []
+     }
+    ]
    }
   },
   "/healthz": {
@@ -5142,7 +4604,7 @@
      "session"
     ],
     "title": "ActorKind",
-    "description": "调用方类型，与 api_calls.actor_kind 对应。\n\ntoken 与 session 是认证标准化引入的两类（Bearer 凭据与会话 Cookie）；\ndevice 是设备网关，anonymous 是未带标识的调用。"
+    "description": "调用方类型，与 api_calls.actor_kind 对应。\n\ntoken 是 Casdoor access token（Bearer），session 是管理台服务端会话，device 是\n设备网关，anonymous 是未带标识的调用。"
    },
    "ApiCallRecord": {
     "properties": {
@@ -5308,6 +4770,39 @@
     ],
     "title": "AssignRequest",
     "description": "分配：把学号凭证分配到某个喷头。目标设备由路径给出，请求体只带业务参数。"
+   },
+   "BackchannelLogoutResult": {
+    "properties": {
+     "status": {
+      "type": "string",
+      "const": "ok",
+      "title": "Status"
+     }
+    },
+    "type": "object",
+    "required": [
+     "status"
+    ],
+    "title": "BackchannelLogoutResult",
+    "description": "OIDC Back-Channel Logout 的受理回执。"
+   },
+   "Body_auth_backchannel_logout": {
+    "properties": {
+     "logout_token": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Logout Token",
+      "description": "Casdoor 签发的 OIDC logout_token"
+     }
+    },
+    "type": "object",
+    "title": "Body_auth_backchannel_logout"
    },
    "Body_ota_release_upload": {
     "properties": {
@@ -7010,211 +6505,6 @@
     "title": "JobsStatus",
     "description": "后台任务的当前态（概览页看板）。\n\n纯只读的组合，三个部分各自来自自己的域：开关与名单是全局配置，hold 是\n电源计划域的持久化状态，已排定任务为调度器内存中的定时器。"
    },
-   "KeyCreateRequest": {
-    "properties": {
-     "name": {
-      "type": "string",
-      "maxLength": 64,
-      "title": "Name",
-      "default": ""
-     },
-     "scopes": {
-      "items": {
-       "type": "string"
-      },
-      "type": "array",
-      "minItems": 1,
-      "title": "Scopes"
-     },
-     "device_scope": {
-      "items": {
-       "type": "string"
-      },
-      "type": "array",
-      "title": "Device Scope",
-      "description": "设备作用域：能操作哪些设备（device_id 列表）。[\"*\"] 表示全部设备",
-      "default": [
-       "*"
-      ]
-     }
-    },
-    "type": "object",
-    "required": [
-     "scopes"
-    ],
-    "title": "KeyCreateRequest"
-   },
-   "KeyIssueResult": {
-    "properties": {
-     "id": {
-      "type": "integer",
-      "title": "Id"
-     },
-     "user_id": {
-      "type": "integer",
-      "title": "User Id"
-     },
-     "name": {
-      "type": "string",
-      "title": "Name"
-     },
-     "scopes": {
-      "items": {
-       "type": "string"
-      },
-      "type": "array",
-      "title": "Scopes"
-     },
-     "device_scope": {
-      "items": {
-       "type": "string"
-      },
-      "type": "array",
-      "title": "Device Scope"
-     },
-     "token_hint": {
-      "type": "string",
-      "title": "Token Hint"
-     },
-     "last_used_at": {
-      "type": "string",
-      "title": "Last Used At"
-     },
-     "created_at": {
-      "type": "string",
-      "title": "Created At"
-     },
-     "revoked_at": {
-      "type": "string",
-      "title": "Revoked At"
-     },
-     "token": {
-      "type": "string",
-      "title": "Token"
-     }
-    },
-    "type": "object",
-    "required": [
-     "id",
-     "user_id",
-     "name",
-     "scopes",
-     "device_scope",
-     "token_hint",
-     "last_used_at",
-     "created_at",
-     "revoked_at",
-     "token"
-    ],
-    "title": "KeyIssueResult",
-    "description": "签发响应：密钥记录 + 明文（仅此一次，服务端不保存明文）。"
-   },
-   "KeyUpdateRequest": {
-    "properties": {
-     "name": {
-      "anyOf": [
-       {
-        "type": "string",
-        "maxLength": 64
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Name"
-     },
-     "scopes": {
-      "anyOf": [
-       {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Scopes"
-     },
-     "device_scope": {
-      "anyOf": [
-       {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Device Scope"
-     }
-    },
-    "type": "object",
-    "title": "KeyUpdateRequest",
-    "description": "编辑密钥：只改传了的字段，令牌不变；已吊销的密钥拒绝编辑。"
-   },
-   "KeyView": {
-    "properties": {
-     "id": {
-      "type": "integer",
-      "title": "Id"
-     },
-     "user_id": {
-      "type": "integer",
-      "title": "User Id"
-     },
-     "name": {
-      "type": "string",
-      "title": "Name"
-     },
-     "scopes": {
-      "items": {
-       "type": "string"
-      },
-      "type": "array",
-      "title": "Scopes"
-     },
-     "device_scope": {
-      "items": {
-       "type": "string"
-      },
-      "type": "array",
-      "title": "Device Scope"
-     },
-     "token_hint": {
-      "type": "string",
-      "title": "Token Hint"
-     },
-     "last_used_at": {
-      "type": "string",
-      "title": "Last Used At"
-     },
-     "created_at": {
-      "type": "string",
-      "title": "Created At"
-     },
-     "revoked_at": {
-      "type": "string",
-      "title": "Revoked At"
-     }
-    },
-    "type": "object",
-    "required": [
-     "id",
-     "user_id",
-     "name",
-     "scopes",
-     "device_scope",
-     "token_hint",
-     "last_used_at",
-     "created_at",
-     "revoked_at"
-    ],
-    "title": "KeyView"
-   },
    "LinkEventRow": {
     "properties": {
      "device_id": {
@@ -7244,24 +6534,6 @@
     "title": "LinkEventRow",
     "description": "链路历史的一行：一次上线或下线（occurred_at RFC 3339）。\n\ndevice_id 随行给出：全队视图要回答\"是哪台设备\"，调用方不另查档案。"
    },
-   "LoginRequest": {
-    "properties": {
-     "username": {
-      "type": "string",
-      "title": "Username"
-     },
-     "password": {
-      "type": "string",
-      "title": "Password"
-     }
-    },
-    "type": "object",
-    "required": [
-     "username",
-     "password"
-    ],
-    "title": "LoginRequest"
-   },
    "MeView": {
     "properties": {
      "username": {
@@ -7286,7 +6558,7 @@
       "type": "array",
       "title": "Device Scope"
      },
-     "key_name": {
+     "client_id": {
       "anyOf": [
        {
         "type": "string"
@@ -7295,7 +6567,8 @@
         "type": "null"
        }
       ],
-      "title": "Key Name"
+      "title": "Client Id",
+      "description": "OAuth 2.0 客户端标识（azp）；管理台会话通道为 null"
      }
     },
     "type": "object",
@@ -7304,7 +6577,7 @@
      "name",
      "scopes",
      "device_scope",
-     "key_name"
+     "client_id"
     ],
     "title": "MeView",
     "description": "调用方自身视图：账号身份与权限集合（任意已认证调用方）。"
@@ -7694,25 +6967,6 @@
     "title": "ScheduledAction",
     "description": "调度器已排定的下一次动作：在等谁、等到什么时候、为什么是这一刻。\n\n`state` 是喷头当前状态，`started_at` 是该判据的起算时刻（分配时刻或关阀时刻，随功能\n而定），`threshold_s` 是当时生效的阈值；`run_started_at` 与 `max_duration_s` 是\n本轮续期链的起点与上限（无上限的功能给 null）——面板据此能回答\"什么时候到头\"。"
    },
-   "ScopeOption": {
-    "properties": {
-     "scope": {
-      "type": "string",
-      "title": "Scope"
-     },
-     "label": {
-      "type": "string",
-      "title": "Label"
-     }
-    },
-    "type": "object",
-    "required": [
-     "scope",
-     "label"
-    ],
-    "title": "ScopeOption",
-    "description": "一个权限的对外描述：稳定 scope + 人读名称（字典派生，表单的唯一来源）。"
-   },
    "SettleRequest": {
     "properties": {
      "cert_no": {
@@ -7734,169 +6988,6 @@
     "title": "SettleRequest",
     "description": "结算：结束该学号在该设备上的进行中会话。目标设备由路径给出。"
    },
-   "UserCatalogView": {
-    "properties": {
-     "scopes": {
-      "items": {
-       "$ref": "#/components/schemas/ScopeOption"
-      },
-      "type": "array",
-      "title": "Scopes"
-     },
-     "users": {
-      "items": {
-       "$ref": "#/components/schemas/UserView"
-      },
-      "type": "array",
-      "title": "Users"
-     }
-    },
-    "type": "object",
-    "required": [
-     "scopes",
-     "users"
-    ],
-    "title": "UserCatalogView",
-    "description": "`GET /users` 的读模型：权限字典 + 用户名单，用户页一次装载。"
-   },
-   "UserCreateRequest": {
-    "properties": {
-     "username": {
-      "type": "string",
-      "maxLength": 64,
-      "minLength": 2,
-      "pattern": "^\\S+$",
-      "title": "Username"
-     },
-     "name": {
-      "type": "string",
-      "maxLength": 64,
-      "title": "Name",
-      "default": ""
-     },
-     "password": {
-      "anyOf": [
-       {
-        "type": "string",
-        "minLength": 8
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Password",
-      "description": "可选；设置后即可登录管理台"
-     }
-    },
-    "type": "object",
-    "required": [
-     "username"
-    ],
-    "title": "UserCreateRequest",
-    "description": "登记一个用户：username 唯一；不设置口令即纯密钥调用方（machine user）。"
-   },
-   "UserKeysView": {
-    "properties": {
-     "keys": {
-      "items": {
-       "$ref": "#/components/schemas/KeyView"
-      },
-      "type": "array",
-      "title": "Keys"
-     }
-    },
-    "type": "object",
-    "required": [
-     "keys"
-    ],
-    "title": "UserKeysView",
-    "description": "`GET /users/{username}/keys` 的读模型：该用户的全部密钥（含已吊销）。"
-   },
-   "UserUpdateRequest": {
-    "properties": {
-     "name": {
-      "anyOf": [
-       {
-        "type": "string",
-        "maxLength": 64
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Name"
-     },
-     "disabled": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Disabled"
-     },
-     "password": {
-      "anyOf": [
-       {
-        "type": "string",
-        "minLength": 8
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Password"
-     }
-    },
-    "type": "object",
-    "title": "UserUpdateRequest",
-    "description": "编辑用户：只改传了的字段。password 用于设置/重置口令。"
-   },
-   "UserView": {
-    "properties": {
-     "id": {
-      "type": "integer",
-      "title": "Id"
-     },
-     "username": {
-      "type": "string",
-      "title": "Username"
-     },
-     "name": {
-      "type": "string",
-      "title": "Name"
-     },
-     "disabled": {
-      "type": "boolean",
-      "title": "Disabled"
-     },
-     "has_password": {
-      "type": "boolean",
-      "title": "Has Password"
-     },
-     "last_login_at": {
-      "type": "string",
-      "title": "Last Login At"
-     },
-     "created_at": {
-      "type": "string",
-      "title": "Created At"
-     }
-    },
-    "type": "object",
-    "required": [
-     "id",
-     "username",
-     "name",
-     "disabled",
-     "has_password",
-     "last_login_at",
-     "created_at"
-    ],
-    "title": "UserView"
-   },
    "WaterDoorRequest": {
     "properties": {
      "door_no": {
@@ -7916,8 +7007,9 @@
   "securitySchemes": {
    "ntu_shower_auth": {
     "type": "oauth2",
+    "description": "Casdoor 签发的 OAuth 2.0 access token。请求令牌时以 RFC 8707 resource 参数指定 `PUBLIC_BASE_URL` 作为 API 受众；scope 另可携带 `device:*` 或 `device:<device_id>`。",
     "flows": {
-     "password": {
+     "clientCredentials": {
       "scopes": {
        "sessions:write": "会话操作（分配/结算）",
        "devices:read": "设备档案与日志（读）",
@@ -7933,11 +7025,33 @@
        "water:read": "水控板（读）",
        "water:write": "水控板直控",
        "jobs:read": "后台任务看板",
-       "users:write": "用户与密钥管理",
        "audit:read": "审计查询",
        "*": "全部权限"
       },
-      "tokenUrl": "/api/v1/auth/login"
+      "tokenUrl": "https://auth.example.test/api/login/oauth/access_token"
+     },
+     "authorizationCode": {
+      "refreshUrl": "https://auth.example.test/api/login/oauth/refresh_token",
+      "scopes": {
+       "sessions:write": "会话操作（分配/结算）",
+       "devices:read": "设备档案与日志（读）",
+       "devices:photo": "摄像头拍照",
+       "devices:write": "设备管理（档案/远程操作）",
+       "config:read": "配置（读）",
+       "config:write": "配置（写）",
+       "freelist:read": "免费名单（读）",
+       "freelist:write": "免费名单（写）",
+       "ota:read": "发布与安装记录（读）",
+       "ota:write": "升级发布",
+       "bridge:write": "ADB 调试通道",
+       "water:read": "水控板（读）",
+       "water:write": "水控板直控",
+       "jobs:read": "后台任务看板",
+       "audit:read": "审计查询",
+       "*": "全部权限"
+      },
+      "authorizationUrl": "https://auth.example.test/login/oauth/authorize",
+      "tokenUrl": "https://auth.example.test/api/login/oauth/access_token"
      }
     }
    }

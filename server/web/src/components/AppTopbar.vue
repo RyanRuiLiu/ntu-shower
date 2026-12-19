@@ -13,17 +13,15 @@ import { useStreamStore } from '@/stores/stream'
 import { useWaterStore } from '@/stores/water'
 import { NAV_GROUPS } from '@/router'
 
-const emit = defineEmits<{ login: [] }>()
-
 const session = useSessionStore()
 const devices = useDevicesStore()
 const stream = useStreamStore()
 const water = useWaterStore()
 
-/** 已登录点按即退出；未登录才向 App 请求打开登录框。 */
+/** 已登录跳转到注销端点；未登录跳转到登录端点。 */
 function onIdentityButton() {
-  if (session.active) void session.logout()
-  else emit('login')
+  if (session.active) session.logout()
+  else session.login()
 }
 
 /** 访客只渲染公开视图；管理视图在导航里不可见，深链由路由守卫落回概览。 */

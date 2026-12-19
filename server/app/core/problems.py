@@ -46,8 +46,6 @@ RELEASE_NOT_FORCE = Problem("release-not-force", 422, "仅强制发布可清除�
 UNTRUSTED_DEVICE = Problem("untrusted-device", 403, "设备尚未被信任")
 INVALID_DEVICE_CLAIM = Problem("invalid-device-claim", 401, "设备注册令牌无效")
 DUPLICATE_SESSION = Problem("duplicate-session", 409, "该学号已有进行中的会话")
-USER_NOT_FOUND = Problem("user-not-found", 404, "找不到用户")
-KEY_NOT_FOUND = Problem("key-not-found", 404, "找不到密钥")
 
 # ── 后台任务 ──
 TASK_NOT_FOUND = Problem("task-not-found", 404, "找不到后台任务")
@@ -59,7 +57,7 @@ TASK_NOT_FOUND = Problem("task-not-found", 404, "找不到后台任务")
 UNAUTHENTICATED = Problem("unauthenticated", 401, "需要身份")
 INVALID_TOKEN = Problem("invalid-token", 401, "凭据无效")
 INSUFFICIENT_SCOPE = Problem("insufficient-scope", 403, "权限不足")
-UNKNOWN_SCOPE = Problem("unknown-scope", 422, "未知的权限名")
+INVALID_LOGOUT_TOKEN = Problem("invalid-logout-token", 400, "注销令牌无效")
 
 # ── 远程配置 ──
 INVALID_CONFIG = Problem("invalid-config", 422, "配置值不合法")
@@ -72,6 +70,7 @@ TOO_MANY_REQUESTS = Problem("too-many-requests", 429, "请求过于频繁")
 
 # ── 服务端故障 ──
 INTERNAL = Problem("internal", 500, "服务器内部错误")
+AUTH_UNAVAILABLE = Problem("auth-unavailable", 503, "认证服务暂不可用")
 
 #: 供测试与文档校验的完整清单。新增类型必须登记于此表，否则自查会漏。
 REGISTRY: tuple[Problem, ...] = (
@@ -100,17 +99,16 @@ REGISTRY: tuple[Problem, ...] = (
     UNTRUSTED_DEVICE,
     INVALID_DEVICE_CLAIM,
     DUPLICATE_SESSION,
-    USER_NOT_FOUND,
-    KEY_NOT_FOUND,
     TASK_NOT_FOUND,
     UNAUTHENTICATED,
     INVALID_TOKEN,
     INSUFFICIENT_SCOPE,
-    UNKNOWN_SCOPE,
+    INVALID_LOGOUT_TOKEN,
     INVALID_CONFIG,
     VALIDATION_FAILED,
     TOO_MANY_REQUESTS,
     INTERNAL,
+    AUTH_UNAVAILABLE,
 )
 
 

@@ -10,7 +10,6 @@ import AuditView from '@/features/audit/views/AuditView.vue'
 import DevicesView from '@/features/devices/views/DevicesView.vue'
 import InspectorView from '@/features/inspector/views/InspectorView.vue'
 import ConfigView from '@/features/config/views/ConfigView.vue'
-import UsersView from '@/features/users/views/UsersView.vue'
 
 /**
  * 导航分组。组内相邻渲染，组间一条分隔；分的是作用范围：
@@ -30,7 +29,6 @@ export const NAV_GROUPS: {
     { path: 'devices', title: '设备', public: false, component: DevicesView },
     { path: 'inspector', title: '界面检视', public: false, flush: true, component: InspectorView },
     { path: 'config', title: '配置', public: false, component: ConfigView },
-    { path: 'users', title: '用户', public: false, component: UsersView },
     { path: 'releases', title: '发布', public: false, component: ReleasesView },
     { path: 'audit', title: '审计', public: false, flush: true, component: AuditView },
   ],

@@ -8,7 +8,7 @@ HTTP 复用同一条路径。HTTP 侧只多做一件事：把命令放进每设�
 与后台自动化共用同一条决策边界。
 
 守卫：`sessions:write` + 对象级 device_scope 检查（auth.dependencies），外部业务
-系统凭最小权限密钥即可调用（RFC 6749 scope 语义）。摄像头拍照（devices:photo）
+系统凭最小权限 Casdoor access token 即可调用（RFC 6749 scope 语义）。摄像头拍照（devices:photo）
 是设备能力，归设备域（devices/routes.py）。
 """
 
@@ -48,7 +48,7 @@ def _queue_timeout_outcome() -> CommandOutcome:
     responses=_ACTION_RESPONSES,
 )
 async def assign(device_id: str, req: AssignRequest) -> CommandOutcome:
-    """分配喷头。要求 sessions:write 且设备在密钥作用域内。"""
+    """分配喷头。要求 sessions:write 且设备在 device_scope 内。"""
 
     async def job(context: device_automation.JobContext) -> CommandOutcome:
         budget = settings.assign_timeout_s if context.remaining_s is None else context.remaining_s
@@ -74,7 +74,7 @@ async def assign(device_id: str, req: AssignRequest) -> CommandOutcome:
     responses=_ACTION_RESPONSES,
 )
 async def settle(device_id: str, req: SettleRequest) -> CommandOutcome:
-    """结算。要求 sessions:write 且设备在密钥作用域内。"""
+    """结算。要求 sessions:write 且设备在 device_scope 内。"""
 
     async def job(context: device_automation.JobContext) -> CommandOutcome:
         budget = settings.settle_timeout_s if context.remaining_s is None else context.remaining_s

@@ -13,12 +13,13 @@ rules:
       运行时代码禁止明文 URL 字符串。设备平台（API 19）没有禁明文的系统开关——
       usesCleartextTraffic 与 networkSecurityConfig 都是 API 23/24 起（AOSP
       attrs_manifest.xml 实核，4.4 无此属性），约束由"唯一客户端工厂与全部
-      https 地址"保证。XML 命名空间、SVG 命名空间与开发代理配置不是网络请求，不在此列。
+      https 地址”保证。XML 命名空间、SVG 命名空间、OIDC Back-Channel Logout
+      事件 URI 与开发代理配置不是网络请求，不在此列。
     paths:
       include:
         - "*.kt"
         - "*.py"
-    pattern-regex: "[\"']http://"
+    pattern-regex: "[\"']http://(?!schemas\\.openid\\.net/event/backchannel-logout)"
 
   - id: no-emoji
     languages: [generic]
@@ -98,8 +99,8 @@ rules:
     severity: ERROR
     message: |
       退役词汇入码。术语更换后继续使用就是同义漂移：授权概念一律「权限（scope）」，
-      设备上报的命令集合一律「设备动作」；X-Identity 是已删除的认证通道（ADR-0019），
-      复活前必须先推翻该决策。
+      设备上报的命令集合一律「设备动作」；X-Identity 不是本服务的认证通道，
+      不得重新引入。
     paths:
       exclude:
         - ".semgrep.yml"

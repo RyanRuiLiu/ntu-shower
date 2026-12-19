@@ -1,139 +1,437 @@
-"""认证端点与设备接入令牌。
-
-前者验证签名 Cookie 的完整生命周期（签发、校验、篡改拒绝、过期拒绝、注销），
-后者验证「开启校验后，不带令牌或令牌绑定设备与 hello 自报不一致时，连接在握手
-阶段就被拒」。
-"""
+"""管理台 OIDC 登录、注销、后端注销端点与设备接入令牌。"""
 
 from __future__ import annotations
 
-import base64
 import json
 import time
+from datetime import timedelta
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from starlette.websockets import WebSocketDisconnect
 from tests import frames
+from tests.fake_idp import (
+    CALLBACK_URI,
+    CLIENT_ID,
+    FAKE_IDP,
+    ISSUER,
+    LOGOUT_EVENT,
+    POST_LOGOUT_URI,
+)
 
 from app.core.config import settings
+from app.db.base import utcnow
 from app.db.session import Database
-from app.main import SESSION_COOKIE_NAME
-from app.modules.auth import crud
+from app.modules.auth import oidc
+from app.modules.auth.models import LogoutTokenJti, WebSession
+from app.modules.auth.oidc import SESSION_COOKIE_NAME
 from app.modules.device import crud as devices
 
-USER = "admin-web"
-PASSWORD = "correct-horse-battery-staple"
+USER = "ryan"
 
 
-@pytest.fixture
-def account(fresh_db: str) -> None:
+def _login(client: TestClient, next_path: str | None = None) -> tuple[str, dict[str, str], object]:
+    params = {"next": next_path} if next_path is not None else None
+    start = client.get("/api/v1/auth/login", params=params, follow_redirects=False)
+    assert start.status_code == 302, start.text
+    location = start.headers["location"]
+    code, state = FAKE_IDP.authorize_from_redirect(location)
+    callback = client.get("/api/v1/auth/callback", params={"code": code, "state": state}, follow_redirects=False)
+    return location, dict(parse_qs(urlsplit(location).query)), callback
+
+
+def _logs() -> list[LogoutTokenJti]:
     database = Database(settings.effective_database_url)
     try:
         with database.new_session() as session:
-            crud.create_user(session, USER, password=PASSWORD)
+            return list(session.scalars(select(LogoutTokenJti)).all())
     finally:
         database.dispose()
 
 
-def test_login_rejects_wrong_password(client: TestClient, account: None) -> None:
-    resp = client.post("/api/v1/auth/login", json={"username": USER, "password": "wrong"})
-    assert resp.status_code == 401
-    assert resp.json()["type"].endswith("/problems/unauthenticated")
-    assert PASSWORD not in resp.text
+def _sessions() -> list[WebSession]:
+    database = Database(settings.effective_database_url)
+    try:
+        with database.new_session() as session:
+            return list(session.scalars(select(WebSession)).all())
+    finally:
+        database.dispose()
 
 
-def test_login_sets_cookie_and_me_returns_account(client: TestClient, account: None) -> None:
-    resp = client.post("/api/v1/auth/login", json={"username": USER, "password": PASSWORD})
-    assert resp.status_code == 204
-    assert SESSION_COOKIE_NAME in resp.cookies
+def test_login_redirects_to_casdoor_with_pkce(client: TestClient, fresh_db: str) -> None:
+    resp = client.get("/api/v1/auth/login", follow_redirects=False)
 
-    me = client.get("/api/v1/users/me")
+    assert resp.status_code == 302
+    location = resp.headers["location"]
+    assert location.startswith(f"{ISSUER}/login/oauth/authorize?")
+    query = dict(parse_qs(urlsplit(location).query))
+    assert query["response_type"] == ["code"]
+    assert query["client_id"] == [CLIENT_ID]
+    assert query["redirect_uri"] == [CALLBACK_URI]
+    assert query["scope"] == ["openid profile"]
+    assert query["code_challenge_method"] == ["S256"]
+    assert len(query["code_challenge"][0]) == 43
+    assert query["state"] != query["nonce"]
+    assert resp.cookies.get(SESSION_COOKIE_NAME) is None
+    assert resp.cookies.get("ntu_oidc_tx")
+
+
+def test_callback_completes_login_and_creates_server_session(client: TestClient, fresh_db: str) -> None:
+    _location, query, callback = _login(client, "/#/devices")
+
+    assert callback.status_code == 302
+    assert callback.headers["location"] == "/#/devices"
+    session_cookie = callback.cookies.get(SESSION_COOKIE_NAME)
+    assert session_cookie
+    set_cookie = next(
+        value for value in callback.headers.get_list("set-cookie") if value.startswith(f"{SESSION_COOKIE_NAME}=")
+    )
+    assert "HttpOnly" in set_cookie
+    assert "SameSite=lax" in set_cookie
+    assert "Path=/" in set_cookie
+    assert f"Max-Age={settings.session_absolute_s}" in set_cookie
+    assert "Secure" in set_cookie
+
+    rows = _sessions()
+    assert len(rows) == 1
+    assert rows[0].token_hash != session_cookie
+    assert len(rows[0].token_hash) == 64
+    assert rows[0].subject == "ryanliu/ryan"
+    assert rows[0].sid == "sid-test-001"
+    assert session_cookie not in {rows[0].token_hash, rows[0].id_token}
+    assert query["nonce"]
+
+    me = client.get("/api/v1/auth/me")
     assert me.status_code == 200
-    assert me.json()["username"] == USER
+    body = me.json()
+    assert body == {
+        "username": "ryan",
+        "name": "Ryan Liu",
+        "scopes": ["*"],
+        "device_scope": ["*"],
+        "client_id": None,
+    }
 
 
-def test_logout_drops_the_session(client: TestClient, account: None) -> None:
-    client.post("/api/v1/auth/login", json={"username": USER, "password": PASSWORD})
-    assert client.post("/api/v1/auth/logout").status_code == 204
-    assert client.get("/api/v1/users/me").status_code == 401
+def test_callback_derives_identity_when_profile_claims_are_absent(client: TestClient, fresh_db: str) -> None:
+    FAKE_IDP.user = {"sub": "org/fallback-user", "sid": ""}
+
+    _, _, callback = _login(client)
+
+    assert callback.status_code == 302
+    me = client.get("/api/v1/auth/me")
+    assert me.status_code == 200
+    assert me.json()["username"] == "fallback-user"
+    assert me.json()["name"] == "fallback-user"
 
 
-def test_tampered_cookie_is_rejected(client: TestClient, account: None) -> None:
-    resp = client.post("/api/v1/auth/login", json={"username": USER, "password": PASSWORD})
-    token = resp.cookies[SESSION_COOKIE_NAME] + "tampered"
-    # httpx2 2.16 起 set() 不再替换 jar 里的同名条目：两条同名 cookie 并存发出，
-    # 服务端按首个匹配取到未篡改的有效会话。先清空，保证请求只携带篡改值。
+def test_callback_omits_secure_cookie_when_public_base_url_is_http(
+    client: TestClient, fresh_db: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "public_base_url", "http://shower.example.test")
+
+    _, _, callback = _login(client)
+
+    assert callback.status_code == 302
+    set_cookie = next(
+        value for value in callback.headers.get_list("set-cookie") if value.startswith(f"{SESSION_COOKIE_NAME}=")
+    )
+    assert "Secure" not in set_cookie
+
+
+def test_callback_rejects_external_or_malformed_next(client: TestClient, fresh_db: str) -> None:
+    for unsafe in ("https://evil.example/path", "//evil.example", "/\\evil.example", "relative"):
+        client.cookies.clear()
+        _, _, callback = _login(client, unsafe)
+        assert callback.status_code == 302
+        assert callback.headers["location"] == "/"
+
+
+def test_callback_without_transaction_cookie_is_invalid(client: TestClient, fresh_db: str) -> None:
+    start = client.get("/api/v1/auth/login", follow_redirects=False)
+    code, state = FAKE_IDP.authorize_from_redirect(start.headers["location"])
+    client.cookies.clear()
+
+    callback = client.get("/api/v1/auth/callback", params={"code": code, "state": state})
+
+    assert callback.status_code == 401
+    assert callback.json()["type"].endswith("/problems/invalid-token")
+
+
+def test_callback_rejects_state_mismatch(client: TestClient, fresh_db: str) -> None:
+    start = client.get("/api/v1/auth/login", follow_redirects=False)
+    code, _ = FAKE_IDP.authorize_from_redirect(start.headers["location"])
+
+    callback = client.get("/api/v1/auth/callback", params={"code": code, "state": "wrong-state"})
+
+    assert callback.status_code == 401
+    assert callback.json()["type"].endswith("/problems/invalid-token")
+
+
+def test_callback_rejects_provider_error(client: TestClient, fresh_db: str) -> None:
+    start = client.get("/api/v1/auth/login", follow_redirects=False)
+    _, state = FAKE_IDP.authorize_from_redirect(start.headers["location"])
+
+    callback = client.get("/api/v1/auth/callback", params={"error": "access_denied", "state": state})
+
+    assert callback.status_code == 401
+    assert callback.json()["type"].endswith("/problems/invalid-token")
+
+
+def test_callback_rejects_nonce_mismatch(client: TestClient, fresh_db: str) -> None:
+    start = client.get("/api/v1/auth/login", follow_redirects=False)
+    code, state = FAKE_IDP.authorize_from_redirect(start.headers["location"])
+    FAKE_IDP.codes[code]["nonce"] = "other-nonce"
+
+    callback = client.get("/api/v1/auth/callback", params={"code": code, "state": state})
+
+    assert callback.status_code == 401
+    assert callback.json()["type"].endswith("/problems/invalid-token")
+
+
+def test_callback_rejects_token_response_without_id_token(client: TestClient, fresh_db: str) -> None:
+    FAKE_IDP.omit_id_token = True
+
+    _, _, callback = _login(client)
+
+    assert callback.status_code == 401
+    assert callback.json()["type"].endswith("/problems/invalid-token")
+
+
+def test_callback_maps_token_endpoint_http_failure_to_unavailable(client: TestClient, fresh_db: str) -> None:
+    start = client.get("/api/v1/auth/login", follow_redirects=False)
+    code, state = FAKE_IDP.authorize_from_redirect(start.headers["location"])
+    FAKE_IDP.token_status = 500
+
+    callback = client.get("/api/v1/auth/callback", params={"code": code, "state": state})
+
+    assert callback.status_code == 503
+    assert callback.json()["type"].endswith("/problems/auth-unavailable")
+
+
+def test_callback_maps_token_endpoint_oauth_error_to_invalid_login(client: TestClient, fresh_db: str) -> None:
+    start = client.get("/api/v1/auth/login", follow_redirects=False)
+    code, state = FAKE_IDP.authorize_from_redirect(start.headers["location"])
+    FAKE_IDP.codes[code]["code_challenge"] = "mismatched-challenge"
+
+    callback = client.get("/api/v1/auth/callback", params={"code": code, "state": state})
+
+    assert callback.status_code == 401
+    assert callback.json()["type"].endswith("/problems/invalid-token")
+
+
+def test_login_and_callback_return_503_when_provider_is_unavailable(client: TestClient, fresh_db: str) -> None:
+    FAKE_IDP.discovery_status = 503
+    login = client.get("/api/v1/auth/login", follow_redirects=False)
+    assert login.status_code == 503
+    assert login.json()["type"].endswith("/problems/auth-unavailable")
+
+    FAKE_IDP.discovery_status = 200
+    start = client.get("/api/v1/auth/login", follow_redirects=False)
+    code, state = FAKE_IDP.authorize_from_redirect(start.headers["location"])
+
+    oidc.oauth.casdoor.server_metadata.clear()
+    FAKE_IDP.token_status = 503
+    callback = client.get("/api/v1/auth/callback", params={"code": code, "state": state})
+    assert callback.status_code == 503
+    assert callback.json()["type"].endswith("/problems/auth-unavailable")
+
+
+def test_tampered_session_cookie_is_rejected(client: TestClient, fresh_db: str) -> None:
+    _, _, callback = _login(client)
+    token = callback.cookies[SESSION_COOKIE_NAME] + "tampered"
     client.cookies.clear()
     client.cookies.set(SESSION_COOKIE_NAME, token)
-    assert client.get("/api/v1/users/me").status_code == 401
+
+    assert client.get("/api/v1/auth/me").status_code == 401
 
 
-def test_expired_token_is_rejected(client: TestClient, account: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    """签出一枚真实签名但时间戳早于 max_age 的 Cookie。
-
-    用库里同一把密钥（itsdangerous TimestampSigner，与 SessionMiddleware 同源）签，
-    只把取当前时刻的钟拨回去——签发时刻早于有效期，unsign 时按 max_age 拒收。
-    """
-    from itsdangerous.timed import TimestampSigner
-
-    # context() 只回滚这一段补丁：直接 undo() 会连 autouse 夹具（数据库隔离）的
-    # 补丁一同撤销后，CI 上审计中间件会写入未隔离的默认数据库。
-    payload = base64.b64encode(json.dumps({"u": USER}).encode("utf-8"))
-    with monkeypatch.context() as m:
-        m.setattr(
-            "itsdangerous.timed.TimestampSigner.get_timestamp",
-            lambda _self: int(time.time()) - settings.session_idle_s - 60,
-        )
-        # sign(bytes) 返回 bytes，与 SessionMiddleware 落 Cookie 前的 decode 一致
-        stale = TimestampSigner(settings.session_secret).sign(payload).decode("ascii")
-
-    client.cookies.set(SESSION_COOKIE_NAME, stale)
-    assert client.get("/api/v1/users/me").status_code == 401
-
-
-def test_session_cookie_grants_operator_access(client: TestClient, account: None) -> None:
-    """会话通道是操作台：能进用户域端点（scopes 恒 *），不需要另带 Bearer 密钥。"""
-    assert client.get("/api/v1/users").status_code == 401
-    client.post("/api/v1/auth/login", json={"username": USER, "password": PASSWORD})
-    resp = client.get("/api/v1/users")
-    assert resp.status_code == 200
-    assert "users" in resp.json()
-
-    me = client.get("/api/v1/users/me")
-    assert me.status_code == 200
-    assert me.json()["scopes"] == ["*"]
-    assert me.json()["key_name"] is None
-
-
-def test_absolute_timeout_is_enforced_server_side(
-    client: TestClient, account: None, monkeypatch: pytest.MonkeyPatch
+def test_idle_and_absolute_timeouts_are_enforced_server_side(
+    client: TestClient, fresh_db: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """OWASP absolute timeout：距 first_iat 超过 absolute 秒即失效，即使 Cookie 未过期。"""
-    client.post("/api/v1/auth/login", json={"username": USER, "password": PASSWORD})
-    client.get("/api/v1/users/me")  # 补齐 first_iat（登录时已写入）
-
-    # 把会话字典里的 first_iat 拨回绝对上限之外：直接构造签名 Cookie 太绕，
-    # 用真实中间件语义在服务端验证——把 settings 的 absolute 收紧到已超过。
-    monkeypatch.setattr(settings, "session_absolute_s", 0)
-    assert client.get("/api/v1/users/me").status_code == 401
-
-
-def test_disabled_account_cannot_keep_a_session(client: TestClient, account: None) -> None:
-    client.post("/api/v1/auth/login", json={"username": USER, "password": PASSWORD})
+    _login(client)
     database = Database(settings.effective_database_url)
     try:
         with database.new_session() as session:
-            assert crud.update_user(session, USER, disabled=True) is not None
+            row = session.scalar(select(WebSession))
+            assert row is not None
+            row.last_seen_at = utcnow() - timedelta(seconds=settings.session_idle_s + 1)
+            session.commit()
     finally:
         database.dispose()
-    assert client.get("/api/v1/users/me").status_code == 401
+    assert client.get("/api/v1/auth/me").status_code == 401
+
+    client.cookies.clear()
+    _login(client)
+    database = Database(settings.effective_database_url)
+    try:
+        with database.new_session() as session:
+            row = session.scalar(select(WebSession))
+            assert row is not None
+            row.created_at = utcnow() - timedelta(seconds=settings.session_absolute_s + 1)
+            session.commit()
+    finally:
+        database.dispose()
+    assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_logout_revokes_local_session_and_redirects_to_casdoor(client: TestClient, fresh_db: str) -> None:
+    _login(client)
+    stored = _sessions()
+    assert len(stored) == 1
+
+    resp = client.get("/api/v1/auth/logout", follow_redirects=False)
+
+    assert resp.status_code == 302
+    location = resp.headers["location"]
+    assert location.startswith(f"{ISSUER}/logout?")
+    query = dict(parse_qs(urlsplit(location).query))
+    assert query["id_token_hint"] == [stored[0].id_token]
+    assert query["post_logout_redirect_uri"] == [POST_LOGOUT_URI]
+    assert query["client_id"] == [CLIENT_ID]
+    assert query["state"]
+    assert resp.cookies.get(SESSION_COOKIE_NAME) is None
+    assert _sessions() == []
+    assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_logout_without_session_still_redirects(client: TestClient, fresh_db: str) -> None:
+    resp = client.get("/api/v1/auth/logout", follow_redirects=False)
+
+    assert resp.status_code == 302
+    query = dict(parse_qs(urlsplit(resp.headers["location"]).query))
+    assert "id_token_hint" not in query
+    assert query["post_logout_redirect_uri"] == [POST_LOGOUT_URI]
+    assert query["state"]
+
+
+def test_logout_returns_503_when_provider_is_unavailable(
+    client: TestClient, fresh_db: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _login(client)
+
+    oidc.oauth.casdoor.server_metadata.clear()
+    FAKE_IDP.discovery_status = 503
+
+    resp = client.get("/api/v1/auth/logout", follow_redirects=False)
+
+    assert resp.status_code == 503
+    assert resp.json()["type"].endswith("/problems/auth-unavailable")
+
+
+def test_backchannel_logout_by_sid_revokes_matching_session(client: TestClient, fresh_db: str) -> None:
+    _login(client)
+    token = FAKE_IDP.logout_token()
+
+    resp = client.post("/api/v1/auth/backchannel-logout", data={"logout_token": token})
+
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "ok"}
+    assert resp.headers["cache-control"] == "no-store"
+    assert _sessions() == []
+    assert client.get("/api/v1/auth/me").status_code == 401
+    assert len(_logs()) == 1
+
+
+def test_backchannel_logout_replay_is_rejected(client: TestClient, fresh_db: str) -> None:
+    _login(client)
+    token = FAKE_IDP.logout_token(jti="fixed-jti")
+    assert client.post("/api/v1/auth/backchannel-logout", data={"logout_token": token}).status_code == 200
+
+    replay = client.post("/api/v1/auth/backchannel-logout", data={"logout_token": token})
+
+    assert replay.status_code == 400
+    assert replay.json()["type"].endswith("/problems/invalid-logout-token")
+
+
+def test_backchannel_logout_sid_mismatch_keeps_session(client: TestClient, fresh_db: str) -> None:
+    _login(client)
+    token = FAKE_IDP.logout_token(subject="ryanliu/ryan", sid="other-sid")
+
+    resp = client.post("/api/v1/auth/backchannel-logout", data={"logout_token": token})
+
+    assert resp.status_code == 200
+    assert len(_sessions()) == 1
+    assert client.get("/api/v1/auth/me").status_code == 200
+
+
+def test_backchannel_logout_by_subject_revokes_all_sessions(client: TestClient, fresh_db: str) -> None:
+    _login(client)
+    _login(client)
+    assert len(_sessions()) == 2
+    token = FAKE_IDP.logout_token(subject="ryanliu/ryan", sid=None)
+
+    resp = client.post("/api/v1/auth/backchannel-logout", data={"logout_token": token})
+
+    assert resp.status_code == 200
+    assert _sessions() == []
+
+
+@pytest.mark.parametrize("omit_token", [True, False])
+def test_backchannel_logout_rejects_missing_or_malformed_token(
+    client: TestClient, fresh_db: str, omit_token: bool
+) -> None:
+    data = {} if omit_token else {"logout_token": "not-a-jwt"}
+
+    resp = client.post("/api/v1/auth/backchannel-logout", data=data)
+
+    assert resp.status_code == 400
+    assert resp.json()["type"].endswith("/problems/invalid-logout-token")
+
+
+def test_backchannel_logout_rejects_invalid_claims(client: TestClient, fresh_db: str) -> None:
+    cases = [
+        FAKE_IDP.logout_token(audience="other-client"),
+        FAKE_IDP.logout_token(issuer="https://evil.example"),
+        FAKE_IDP.logout_token(subject=None, sid=None),
+        FAKE_IDP.logout_token(overrides={"nonce": "forbidden"}),
+        FAKE_IDP.logout_token(overrides={"events": {}}),
+        FAKE_IDP.logout_token(overrides={"events": {LOGOUT_EVENT: "invalid"}}),
+        FAKE_IDP.logout_token(overrides={"events": "not-an-object"}),
+        FAKE_IDP.logout_token(overrides={"jti": None}),
+        FAKE_IDP.logout_token(overrides={"sub": 123}),
+    ]
+    for token in cases:
+        resp = client.post("/api/v1/auth/backchannel-logout", data={"logout_token": token})
+        assert resp.status_code == 400, resp.json()
+        assert resp.json()["type"].endswith("/problems/invalid-logout-token")
+
+
+def test_backchannel_logout_rejects_expired_and_stale_tokens(client: TestClient, fresh_db: str) -> None:
+    expired = FAKE_IDP.logout_token(issued_at=int(time.time()) - 600, expires_in=60)
+    stale = FAKE_IDP.logout_token(issued_at=int(time.time()) - 400, expires_in=None)
+
+    for token in (expired, stale):
+        resp = client.post("/api/v1/auth/backchannel-logout", data={"logout_token": token})
+        assert resp.status_code == 400
+        assert resp.json()["type"].endswith("/problems/invalid-logout-token")
+
+
+def test_backchannel_logout_rejects_bad_signature(client: TestClient, fresh_db: str) -> None:
+    from joserfc import jwk
+
+    other_key = jwk.KeySet.generate_key_set("RSA", 2048, {"kid": "other-key"}, private=True, count=1).keys[0]
+    token = FAKE_IDP.logout_token(key=other_key)
+
+    resp = client.post("/api/v1/auth/backchannel-logout", data={"logout_token": token})
+
+    assert resp.status_code == 400
+    assert resp.json()["type"].endswith("/problems/invalid-logout-token")
+
+
+def test_backchannel_logout_returns_503_when_provider_is_unavailable(client: TestClient, fresh_db: str) -> None:
+    FAKE_IDP.discovery_status = 503
+
+    resp = client.post("/api/v1/auth/backchannel-logout", data={"logout_token": FAKE_IDP.logout_token()})
+
+    assert resp.status_code == 503
+    assert resp.json()["type"].endswith("/problems/auth-unavailable")
 
 
 def test_device_token_required(client: TestClient, fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """开启校验后：无令牌拒绝；有效令牌放行；换一台设备自报则拒绝。"""
-    from datetime import UTC, datetime
-
     device_id = "dev-token-0001"
     database = Database(settings.effective_database_url)
     try:
@@ -146,8 +444,8 @@ def test_device_token_required(client: TestClient, fresh_db: str, monkeypatch: p
                 os_version="4.4.4",
                 capabilities=[],
                 ip="127.0.0.1",
-                booted_at=datetime.now(UTC),
-                seen_at=datetime.now(UTC),
+                booted_at=utcnow(),
+                seen_at=utcnow(),
             )
             token = devices.issue(session, device_id)
     finally:
@@ -156,9 +454,6 @@ def test_device_token_required(client: TestClient, fresh_db: str, monkeypatch: p
 
     monkeypatch.setattr(settings, "require_device_token", True)
 
-    # 无凭据：握手先 accept，再以 1008（RFC 6455 Policy Violation）关闭。关闭码必须
-    # 随 WebSocket 关闭帧送达客户端——设备端据此清凭据并走 claim 自注册；若退回
-    # accept 前的 HTTP 403，客户端只能看到 onFailure，无法与网络断连区分。
     with client.websocket_connect("/gateway/device") as ws:
         with pytest.raises(WebSocketDisconnect) as closed:
             ws.receive_text()

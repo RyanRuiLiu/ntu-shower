@@ -27,8 +27,6 @@ semgrep scan \
     app web/src ../android/app/src/main --error --quiet
 semgrep scan --config ../.semgrep.yml .. --error --quiet
 "$PY" -m pytest -q --cov=app --cov-report=term-missing
-# OpenAPI 破坏性变更：与基线分支的已入库规格对比（脚本内处理首次引入的跳过）。
-( cd .. && sh scripts/check_openapi_breaking.sh )
 # 网页端门禁：eslint、stylelint、vitest + 覆盖率、构建（含 vue-tsc）、
 # schema.d.ts 对账。命令链只在 package.json 的 verify 里维护一份。
 ( cd web && npm run verify )

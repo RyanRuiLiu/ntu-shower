@@ -8,6 +8,7 @@ db/base.py 的「全库模型约定」不是文档声明，而是可执行的检
 from sqlalchemy import Table
 
 from app.db.base import Base
+from app.modules.auth.models import LogoutTokenJti, WebSession  # noqa: F401
 from app.modules.config.models import AppSettings  # noqa: F401
 from app.modules.device.models import (  # noqa: F401
     Device,
@@ -30,7 +31,15 @@ from app.persistence.models import ApiCall  # noqa: F401
 CREATED_AT_EXEMPT = {"app_settings", "ota_release_installs"}
 
 #: 业务现态表（UPSERT 行）：updated_at 必备，且仅它们有。
-UPSERT_TABLES = {"app_settings", "devices", "door_last_usage", "door_sessions", "door_states", "ota_releases", "users"}
+UPSERT_TABLES = {
+    "app_settings",
+    "devices",
+    "door_last_usage",
+    "door_sessions",
+    "door_states",
+    "ota_releases",
+    "web_sessions",
+}
 
 #: 主键形态的例外（db/base.py 约定的对应物）。
 BUSINESS_KEY_PK = {"devices"}

@@ -41,8 +41,8 @@ android {
         applicationId = "com.ryanliu.ntushower"
         minSdk = 19          // 设备 ROM 固定 Android 4.4，运行时下限不可动
         targetSdk = 19       // 目标设备冻结在 4.4，无升级路径
-        versionCode = 140
-        versionName = "0.8.24"
+        versionCode = 141
+        versionName = "0.9.0"
         buildConfigField("String", "SERVER_DOMAIN", "\"${providers.gradleProperty("serverDomain").get()}\"")
         // 设备自注册的 claim 令牌（fleet provisioning by claim）：全队共享一枚，构建期
         // 注入、不入库。缺省空串 = 注册通道关闭（与服务端 fail closed 对齐）。泄露时
@@ -86,7 +86,7 @@ android {
         // /sdcard/ 硬编码：AppConfig 是目标设备的环境锚点（实测路径，见 docs/adr/0007-device.md），
         // Environment.getExternalStorageDirectory() 已废弃且返回同一位置
         disable += "SdCardPath"
-        // ANDROID_ID 即设备身份：设计决策（docs/adr/0019-auth-standardization.md），多设备注册表的唯一键
+        // ANDROID_ID 即设备身份：设计决策（docs/adr/0020-device-enrollment.md），多设备注册表的唯一键
         disable += "HardwareIds"
         // okhttp 固定于 3.12.13：4.x 起要求 API 21，设备冻结于 4.4（见 docs/architecture.md）
         disable += "NewerVersionAvailable"

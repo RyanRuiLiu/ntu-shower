@@ -1036,12 +1036,12 @@ def test_hold_status_endpoint_reads_the_current_intent(
 
 
 def test_hold_status_requires_read_scope(client: TestClient, fresh_db: str) -> None:
-    """读端点要 devices:read：只给 devices:write 的密钥拿不到状态。"""
-    from tests.identity import bearer, register_key
+    """读端点要 devices:read：只给 devices:write 的 access token 拿不到状态。"""
+    from tests.identity import bearer, issue_access_token
 
     _seed_facts(fresh_db)
     _register_device_for_http()
-    token = register_key("hold-status-ro", ["devices:write"], device_scope=["*"])
+    token = issue_access_token("hold-status-ro", ["devices:write"], device_scope=["*"])
 
     resp = client.get("/api/v1/devices/dev-hold/hold", headers=bearer(token))
 

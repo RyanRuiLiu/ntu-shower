@@ -35,7 +35,7 @@ export interface paths {
         put?: never;
         /**
          * Assign
-         * @description 分配喷头。要求 sessions:write 且设备在密钥作用域内。
+         * @description 分配喷头。要求 sessions:write 且设备在 device_scope 内。
          */
         post: operations["devices_assign"];
         delete?: never;
@@ -55,7 +55,7 @@ export interface paths {
         put?: never;
         /**
          * Settle
-         * @description 结算。要求 sessions:write 且设备在密钥作用域内。
+         * @description 结算。要求 sessions:write 且设备在 device_scope 内。
          */
         post: operations["devices_settle"];
         delete?: never;
@@ -136,7 +136,7 @@ export interface paths {
         put?: never;
         /**
          * 摄像头拍照
-         * @description 摄像头拍照。要求 devices:photo 且设备在密钥作用域内。
+         * @description 摄像头拍照。要求 devices:photo 且设备在 device_scope 内。
          *
          *     挂在设备域：拍照是设备能力，与它操作的是哪场会话无关；屏幕抓取（/capture）
          *     与摄像头拍照（/photo）在这里并列。
@@ -886,122 +886,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/users/me": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 当前调用方身份
-         * @description 调用方自身视图：账号身份与权限集合。外部调用方据此验证自己的密钥。
-         */
-        get: operations["users_me_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/users": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 用户与权限字典
-         * @description 用户域读模型：权限字典 + 用户名单，用户页一次装载。
-         */
-        get: operations["users_list"];
-        put?: never;
-        /**
-         * 登记用户
-         * @description 登记一个用户。username 与既有用户重名时整体拒绝（编辑请用 PUT）。
-         */
-        post: operations["users_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/users/{username}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * 编辑用户
-         * @description 编辑用户：显示名、禁用位与口令（设置/重置）。禁用即时生效。
-         */
-        put: operations["users_update"];
-        post?: never;
-        /**
-         * 删除用户
-         * @description 删除用户（名下密钥一并删除）。不能删除自己的账号。
-         */
-        delete: operations["users_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/users/{username}/keys": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 用户的密钥清单
-         * @description 该用户的全部密钥（含已吊销：吊销历史本身即为需要保留的事实）。
-         */
-        get: operations["users_keys_list"];
-        put?: never;
-        /**
-         * 签发密钥
-         * @description 为用户签发一枚密钥：权限集与设备作用域均附于密钥，明文仅出现一次。
-         */
-        post: operations["users_keys_issue"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/users/{username}/keys/{key_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * 编辑密钥
-         * @description 编辑密钥：名称、权限集与设备作用域，令牌不变，下一次请求即生效（Stripe RAK 形态）。
-         */
-        put: operations["users_keys_update"];
-        post?: never;
-        /**
-         * 吊销密钥
-         * @description 吊销单枚密钥：该密钥自下一次请求起返回 401，同一用户的其他密钥不受影响。幂等。
-         */
-        delete: operations["users_keys_revoke"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/jobs/status": {
         parameters: {
             query?: never;
@@ -1095,16 +979,33 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
         /**
-         * 口令登录
-         * @description 口令校验通过即签发会话（204 无体：账号事实由 GET /users/me 提供）。
-         *
-         *     用户不存在与口令错误返回同一个问题类型，避免接口变成账号枚举器。会话字典
-         *     记 `first_iat`（绝对超时的锚点）与 `iat`（滑动续期的锚点）。
+         * 跳转至 Casdoor 登录
+         * @description 生成 state、nonce 与 PKCE（S256）后重定向至 Casdoor 授权端点。
          */
-        post: operations["auth_login"];
+        get: operations["auth_login"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Casdoor OIDC 授权回调
+         * @description 校验 state 与 ID Token，建立服务端会话并回到站内路径。
+         */
+        get: operations["auth_callback"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1118,13 +1019,53 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * 退出登录并跳转至 Casdoor 注销
+         * @description 删除本地会话并携带 id_token_hint 重定向至 Casdoor 注销端点。
+         */
+        get: operations["auth_logout"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/backchannel-logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
         get?: never;
         put?: never;
         /**
-         * 退出登录
-         * @description 注销即清空会话：SessionMiddleware 将置空后的会话下发为过期 Cookie。
+         * 接收 OIDC 后端注销通知
+         * @description 按 OIDC Back-Channel Logout 1.0 校验注销令牌并撤销匹配的本地会话。
          */
-        post: operations["auth_logout"];
+        post: operations["auth_backchannel_logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 当前调用方身份
+         * @description 返回当前调用方的用户名、显示名、动作权限、设备作用域与客户端标识。
+         */
+        get: operations["auth_me_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1179,8 +1120,8 @@ export interface components {
          * ActorKind
          * @description 调用方类型，与 api_calls.actor_kind 对应。
          *
-         *     token 与 session 是认证标准化引入的两类（Bearer 凭据与会话 Cookie）；
-         *     device 是设备网关，anonymous 是未带标识的调用。
+         *     token 是 Casdoor access token（Bearer），session 是管理台服务端会话，device 是
+         *     设备网关，anonymous 是未带标识的调用。
          * @enum {string}
          */
         ActorKind: "device" | "anonymous" | "token" | "session";
@@ -1237,6 +1178,25 @@ export interface components {
             cert_no: string;
             /** Password */
             password: string;
+        };
+        /**
+         * BackchannelLogoutResult
+         * @description OIDC Back-Channel Logout 的受理回执。
+         */
+        BackchannelLogoutResult: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "ok";
+        };
+        /** Body_auth_backchannel_logout */
+        Body_auth_backchannel_logout: {
+            /**
+             * Logout Token
+             * @description Casdoor 签发的 OIDC logout_token
+             */
+            logout_token?: string | null;
         };
         /** Body_ota_release_upload */
         Body_ota_release_upload: {
@@ -2028,83 +1988,6 @@ export interface components {
             /** Scheduled */
             scheduled: components["schemas"]["ScheduledAction"][];
         };
-        /** KeyCreateRequest */
-        KeyCreateRequest: {
-            /**
-             * Name
-             * @default
-             */
-            name: string;
-            /** Scopes */
-            scopes: string[];
-            /**
-             * Device Scope
-             * @description 设备作用域：能操作哪些设备（device_id 列表）。["*"] 表示全部设备
-             * @default [
-             *       "*"
-             *     ]
-             */
-            device_scope: string[];
-        };
-        /**
-         * KeyIssueResult
-         * @description 签发响应：密钥记录 + 明文（仅此一次，服务端不保存明文）。
-         */
-        KeyIssueResult: {
-            /** Id */
-            id: number;
-            /** User Id */
-            user_id: number;
-            /** Name */
-            name: string;
-            /** Scopes */
-            scopes: string[];
-            /** Device Scope */
-            device_scope: string[];
-            /** Token Hint */
-            token_hint: string;
-            /** Last Used At */
-            last_used_at: string;
-            /** Created At */
-            created_at: string;
-            /** Revoked At */
-            revoked_at: string;
-            /** Token */
-            token: string;
-        };
-        /**
-         * KeyUpdateRequest
-         * @description 编辑密钥：只改传了的字段，令牌不变；已吊销的密钥拒绝编辑。
-         */
-        KeyUpdateRequest: {
-            /** Name */
-            name?: string | null;
-            /** Scopes */
-            scopes?: string[] | null;
-            /** Device Scope */
-            device_scope?: string[] | null;
-        };
-        /** KeyView */
-        KeyView: {
-            /** Id */
-            id: number;
-            /** User Id */
-            user_id: number;
-            /** Name */
-            name: string;
-            /** Scopes */
-            scopes: string[];
-            /** Device Scope */
-            device_scope: string[];
-            /** Token Hint */
-            token_hint: string;
-            /** Last Used At */
-            last_used_at: string;
-            /** Created At */
-            created_at: string;
-            /** Revoked At */
-            revoked_at: string;
-        };
         /**
          * LinkEventRow
          * @description 链路历史的一行：一次上线或下线（occurred_at RFC 3339）。
@@ -2121,13 +2004,6 @@ export interface components {
             /** Reason */
             reason: string;
         };
-        /** LoginRequest */
-        LoginRequest: {
-            /** Username */
-            username: string;
-            /** Password */
-            password: string;
-        };
         /**
          * MeView
          * @description 调用方自身视图：账号身份与权限集合（任意已认证调用方）。
@@ -2141,8 +2017,11 @@ export interface components {
             scopes: string[];
             /** Device Scope */
             device_scope: string[];
-            /** Key Name */
-            key_name: string | null;
+            /**
+             * Client Id
+             * @description OAuth 2.0 客户端标识（azp）；管理台会话通道为 null
+             */
+            client_id: string | null;
         };
         /**
          * OtaInstallRow
@@ -2358,16 +2237,6 @@ export interface components {
             max_duration_s: number | null;
         };
         /**
-         * ScopeOption
-         * @description 一个权限的对外描述：稳定 scope + 人读名称（字典派生，表单的唯一来源）。
-         */
-        ScopeOption: {
-            /** Scope */
-            scope: string;
-            /** Label */
-            label: string;
-        };
-        /**
          * SettleRequest
          * @description 结算：结束该学号在该设备上的进行中会话。目标设备由路径给出。
          */
@@ -2376,71 +2245,6 @@ export interface components {
             cert_no: string;
             /** Password */
             password: string;
-        };
-        /**
-         * UserCatalogView
-         * @description `GET /users` 的读模型：权限字典 + 用户名单，用户页一次装载。
-         */
-        UserCatalogView: {
-            /** Scopes */
-            scopes: components["schemas"]["ScopeOption"][];
-            /** Users */
-            users: components["schemas"]["UserView"][];
-        };
-        /**
-         * UserCreateRequest
-         * @description 登记一个用户：username 唯一；不设置口令即纯密钥调用方（machine user）。
-         */
-        UserCreateRequest: {
-            /** Username */
-            username: string;
-            /**
-             * Name
-             * @default
-             */
-            name: string;
-            /**
-             * Password
-             * @description 可选；设置后即可登录管理台
-             */
-            password?: string | null;
-        };
-        /**
-         * UserKeysView
-         * @description `GET /users/{username}/keys` 的读模型：该用户的全部密钥（含已吊销）。
-         */
-        UserKeysView: {
-            /** Keys */
-            keys: components["schemas"]["KeyView"][];
-        };
-        /**
-         * UserUpdateRequest
-         * @description 编辑用户：只改传了的字段。password 用于设置/重置口令。
-         */
-        UserUpdateRequest: {
-            /** Name */
-            name?: string | null;
-            /** Disabled */
-            disabled?: boolean | null;
-            /** Password */
-            password?: string | null;
-        };
-        /** UserView */
-        UserView: {
-            /** Id */
-            id: number;
-            /** Username */
-            username: string;
-            /** Name */
-            name: string;
-            /** Disabled */
-            disabled: boolean;
-            /** Has Password */
-            has_password: boolean;
-            /** Last Login At */
-            last_login_at: string;
-            /** Created At */
-            created_at: string;
         };
         /**
          * WaterDoorRequest
@@ -2523,7 +2327,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2594,7 +2398,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2734,7 +2538,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2783,7 +2587,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2850,7 +2654,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2912,7 +2716,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2983,7 +2787,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3050,7 +2854,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3117,7 +2921,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3188,7 +2992,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3255,7 +3059,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3322,7 +3126,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3389,7 +3193,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3460,7 +3264,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3531,7 +3335,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3602,7 +3406,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3671,7 +3475,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3722,7 +3526,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3783,7 +3587,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3844,7 +3648,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3920,7 +3724,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3991,7 +3795,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4058,7 +3862,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4143,7 +3947,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4228,7 +4032,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4311,7 +4115,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4358,7 +4162,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4409,7 +4213,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4458,7 +4262,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4511,7 +4315,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4622,7 +4426,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4680,7 +4484,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4727,7 +4531,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4778,7 +4582,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4838,7 +4642,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4919,7 +4723,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4986,7 +4790,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5053,7 +4857,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5122,7 +4926,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5173,7 +4977,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5224,511 +5028,8 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 请求内容校验失败 */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    users_me_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MeView"];
-                };
-            };
-            /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    users_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UserCatalogView"];
-                };
-            };
-            /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 目标资源不存在 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 请求内容校验失败 */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    users_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UserCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UserView"];
-                };
-            };
-            /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 目标资源不存在 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 请求内容校验失败 */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    users_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UserUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UserView"];
-                };
-            };
-            /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 目标资源不存在 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 请求内容校验失败 */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    users_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 目标资源不存在 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 请求内容校验失败 */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    users_keys_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UserKeysView"];
-                };
-            };
-            /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 目标资源不存在 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 请求内容校验失败 */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    users_keys_issue: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["KeyCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["KeyIssueResult"];
-                };
-            };
-            /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 目标资源不存在 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 请求内容校验失败 */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    users_keys_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                username: string;
-                key_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["KeyUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["KeyView"];
-                };
-            };
-            /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 目标资源不存在 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 请求内容校验失败 */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    users_keys_revoke: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                username: string;
-                key_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description 目标资源不存在 */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5774,7 +5075,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5818,7 +5119,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5889,7 +5190,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5956,7 +5257,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 权限不足：scope 不满足或设备不在密钥作用域 */
+            /** @description 权限不足：scope 不满足或设备不在令牌作用域 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5996,19 +5297,54 @@ export interface operations {
     };
     auth_login: {
         parameters: {
+            query?: {
+                /** @description 登录成功后的站内回跳路径 */
+                next?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 重定向 */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求内容校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description 认证服务暂不可用：无法获取 Casdoor 元数据或公钥 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    auth_callback: {
+        parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LoginRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description Successful Response */
-            204: {
+            /** @description 重定向 */
+            302: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6023,8 +5359,8 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description 请求内容校验失败 */
-            422: {
+            /** @description 认证服务暂不可用：无法获取 Casdoor 元数据或公钥 */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6043,12 +5379,101 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
-            204: {
+            /** @description 重定向 */
+            302: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description 认证服务暂不可用：无法获取 Casdoor 元数据或公钥 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    auth_backchannel_logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["Body_auth_backchannel_logout"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackchannelLogoutResult"];
+                };
+            };
+            /** @description 请求格式不合法（OIDC 注销令牌无效） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description 请求内容校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description 认证服务暂不可用：无法获取 Casdoor 元数据或公钥 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    auth_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeView"];
+                };
+            };
+            /** @description 未认证：凭据缺失、无效或设备注册令牌无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
             };
         };
     };

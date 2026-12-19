@@ -32,11 +32,3 @@ export type GlobalConfigView = components['schemas']['GlobalConfigView']
 export type GlobalConfigUpdateResult = components['schemas']['GlobalConfigUpdateResult']
 export type DeviceConfigView = components['schemas']['DeviceConfigView']
 export type DeviceConfigUpdateResult = components['schemas']['DeviceConfigUpdateResult']
-
-/** 用户与密钥：权限字典与读模型由服务端定义，前端不另行定义权限表。 */
-export type ScopeOption = components['schemas']['ScopeOption']
-export type UserCatalogView = components['schemas']['UserCatalogView']
-export type UserView = components['schemas']['UserView']
-export type UserKeysView = components['schemas']['UserKeysView']
-export type KeyView = components['schemas']['KeyView']
-export type KeyIssueResult = components['schemas']['KeyIssueResult']
