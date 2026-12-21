@@ -86,6 +86,18 @@ object ReasonCodes {
     /** 该学号没有正在使用的喷头 */
     const val DOOR_UNOCCUPIED = "door.unoccupied"
 
+    /** 喷头当前状态不允许释放 */
+    const val SESSION_RELEASE_INVALID_STATE = "session.release_invalid_state"
+
+    /** 释放前喷头状态已变化 */
+    const val SESSION_RELEASE_STATE_CHANGED = "session.release_state_changed"
+
+    /** 写入浴室数据库失败 */
+    const val SESSION_RELEASE_WRITE_FAILED = "session.release_write_failed"
+
+    /** 设备未在时限内确认释放 */
+    const val SESSION_RELEASE_TIMEOUT = "session.release_timeout"
+
     /** 该位置没有可点击的控件 */
     const val UI_NO_TARGET_AT_POINT = "ui.no_target_at_point"
 

@@ -23,6 +23,7 @@ class CommandSchedulerChannelTest {
     private val expected: Map<String, CommandChannel> = mapOf(
         SupportedActions.SESSION_ASSIGN to CommandChannel.AUTOMATION,
         SupportedActions.SESSION_SETTLE to CommandChannel.AUTOMATION,
+        SupportedActions.SESSION_RELEASE to CommandChannel.AUTOMATION,
         SupportedActions.UI_TOUCH to CommandChannel.AUTOMATION,
         SupportedActions.UI_KEY to CommandChannel.AUTOMATION,
         SupportedActions.UI_INPUT to CommandChannel.AUTOMATION,

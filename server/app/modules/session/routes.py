@@ -7,9 +7,9 @@
 HTTP 复用同一条路径。HTTP 侧只多做一件事：把命令放进每设备串行执行器，
 与后台自动化共用同一条决策边界。
 
-守卫：`session:write` + 对象级设备范围检查（auth.dependencies），外部业务
-系统凭 Casdoor access token 与项目成员角色即可调用（OAuth scope 不承载业务权限）。摄像头拍照（device:photo）
-是设备能力，归设备域（devices/routes.py）。
+守卫：分配与结算使用 `session:write`，释放使用 `session:release`，均叠加对象级设备范围检查
+（auth.dependencies），外部业务系统凭 Casdoor access token 与项目成员角色即可调用
+（OAuth scope 不承载业务权限）。摄像头拍照（device:photo）是设备能力，归设备域（devices/routes.py）。
 """
 
 from typing import cast
@@ -25,11 +25,11 @@ from app.core.problems import ApiProblemError
 from app.modules.auth.dependencies import require_device
 from app.modules.auth.permissions import Permission
 from app.modules.session import service
-from app.modules.session.schemas import AssignRequest, SettleRequest
+from app.modules.session.schemas import AssignRequest, ReleaseRequest, SettleRequest
 
 router = APIRouter(prefix="/api/v1", tags=["sessions"])
 
-#: 分配/结算的公共错误面：守卫三件套（401/403/404）、设备与喷头状态冲突（409）、
+#: 会话动作的公共错误面：守卫三件套（401/403/404）、设备与喷头状态冲突（409）、
 #: 请求体校验（422）。执行器排队超时沿用命令层的超时结果，不新增 HTTP 状态。
 _ACTION_RESPONSES = problem_responses(401, 403, 404, 409, 422)
 
@@ -39,6 +39,16 @@ def _queue_timeout_outcome() -> CommandOutcome:
         status=outcomes.TIMEOUT.value,
         reason_code=reason_codes.DEADLINE_EXCEEDED.code,
         terminal_message=reason_codes.describe(reason_codes.DEADLINE_EXCEEDED.code),
+        data=None,
+    )
+
+
+def _release_timeout_outcome() -> CommandOutcome:
+    """释放任务超时：设备侧可能已写入 closeTime，提示必须说明稍后仍可能生效。"""
+    return CommandOutcome(
+        status=outcomes.TIMEOUT.value,
+        reason_code=reason_codes.SESSION_RELEASE_TIMEOUT.code,
+        terminal_message=service.RELEASE_TIMEOUT_MESSAGE,
         data=None,
     )
 
@@ -94,4 +104,31 @@ async def settle(device_id: str, req: SettleRequest) -> CommandOutcome:
         raise ApiProblemError(problems.SERVER_OVERLOADED, "设备自动化队列已满，请稍后重试") from exc
     except device_automation.JobTimeoutError:
         return _queue_timeout_outcome()
+    return cast(CommandOutcome, result)
+
+
+@router.post(
+    "/devices/{device_id}/release",
+    dependencies=[Security(require_device(Permission.SESSION_RELEASE))],
+    responses=_ACTION_RESPONSES,
+)
+async def release(device_id: str, req: ReleaseRequest) -> CommandOutcome:
+    """释放喷头。要求 session:release 且设备在设备范围内。"""
+
+    async def job(context: device_automation.JobContext) -> CommandOutcome:
+        budget = settings.settle_timeout_s if context.remaining_s is None else context.remaining_s
+        return await service.perform_release(device_id, req, timeout_s=budget)
+
+    try:
+        result = await device_automation.run(
+            device_id,
+            f"session.release:{uuid4().hex}",
+            job,
+            timeout_s=settings.settle_timeout_s,
+            origin=CommandOrigin.API,
+        )
+    except device_automation.QueueFullError as exc:
+        raise ApiProblemError(problems.SERVER_OVERLOADED, "设备自动化队列已满，请稍后重试") from exc
+    except device_automation.JobTimeoutError:
+        return _release_timeout_outcome()
     return cast(CommandOutcome, result)

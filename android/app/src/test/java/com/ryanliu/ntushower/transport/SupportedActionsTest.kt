@@ -19,6 +19,7 @@ class SupportedActionsTest {
         val dispatched = setOf(
             "session.assign",
             "session.settle",
+            "session.release",
             "camera.capture",
             "screen.capture",
             "device.exec",
@@ -49,6 +50,7 @@ class SupportedActionsTest {
         // 常量与集合必须一致：新增常量忘了加进 ALL，服务端就会拒发该命令
         assertTrue(SupportedActions.SESSION_ASSIGN in SupportedActions.ALL)
         assertTrue(SupportedActions.SESSION_SETTLE in SupportedActions.ALL)
+        assertTrue(SupportedActions.SESSION_RELEASE in SupportedActions.ALL)
         assertTrue(SupportedActions.CAMERA_CAPTURE in SupportedActions.ALL)
         assertTrue(SupportedActions.SCREEN_CAPTURE in SupportedActions.ALL)
         assertTrue(SupportedActions.DEVICE_EXEC in SupportedActions.ALL)

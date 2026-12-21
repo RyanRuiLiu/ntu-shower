@@ -19,6 +19,7 @@ object SupportedActions {
     // ── 淋浴会话 ──
     const val SESSION_ASSIGN = "session.assign"
     const val SESSION_SETTLE = "session.settle"
+    const val SESSION_RELEASE = "session.release"
 
     // ── camera ──
     const val CAMERA_CAPTURE = "camera.capture"
@@ -66,6 +67,7 @@ object SupportedActions {
     val ALL: Set<String> = setOf(
         SESSION_ASSIGN,
         SESSION_SETTLE,
+        SESSION_RELEASE,
         CAMERA_CAPTURE,
         WATER_OPEN,
         WATER_CLOSE,

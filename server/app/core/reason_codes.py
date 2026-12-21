@@ -71,6 +71,11 @@ DOOR_NOT_FREE = Reason("door.not_free", "喷头不是空闲状态")
 DOOR_NOT_FOUND = Reason("door.not_found", "找不到喷头")
 DOOR_UNOCCUPIED = Reason("door.unoccupied", "该学号没有正在使用的喷头")
 
+SESSION_RELEASE_INVALID_STATE = Reason("session.release_invalid_state", "喷头当前状态不允许释放")
+SESSION_RELEASE_STATE_CHANGED = Reason("session.release_state_changed", "释放前喷头状态已变化")
+SESSION_RELEASE_WRITE_FAILED = Reason("session.release_write_failed", "写入浴室数据库失败")
+SESSION_RELEASE_TIMEOUT = Reason("session.release_timeout", "设备未在时限内确认释放")
+
 # ── 界面操作（无障碍）──
 
 UI_NO_TARGET_AT_POINT = Reason("ui.no_target_at_point", "该位置没有可点击的控件")
@@ -126,6 +131,10 @@ REGISTRY: tuple[Reason, ...] = (
     DOOR_NOT_FREE,
     DOOR_NOT_FOUND,
     DOOR_UNOCCUPIED,
+    SESSION_RELEASE_INVALID_STATE,
+    SESSION_RELEASE_STATE_CHANGED,
+    SESSION_RELEASE_WRITE_FAILED,
+    SESSION_RELEASE_TIMEOUT,
     UI_NO_TARGET_AT_POINT,
     UI_NO_EDITABLE_FIELD,
     UI_KEY_REJECTED,

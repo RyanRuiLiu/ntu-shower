@@ -87,6 +87,7 @@ def test_spot_mappings_are_pinned(openapi_spec: dict) -> None:
     """关键映射抽查：会话、设备管理、配置、审计、OTA、后台任务与访问控制。"""
     assert _operation_required(openapi_spec, "/api/v1/devices/{device_id}/assign", "post") == ["session:write"]
     assert _operation_required(openapi_spec, "/api/v1/devices/{device_id}/settle", "post") == ["session:write"]
+    assert _operation_required(openapi_spec, "/api/v1/devices/{device_id}/release", "post") == ["session:release"]
     assert _operation_required(openapi_spec, "/api/v1/devices/{device_id}/exec", "post") == ["device:write"]
     assert _operation_required(openapi_spec, "/api/v1/config", "put") == ["config:write"]
     assert _operation_required(openapi_spec, "/api/v1/audit/calls", "get") == ["audit:read"]
@@ -125,11 +126,17 @@ def test_catalog_definitions_are_well_formed() -> None:
 
 
 def test_user_actions_follow_permission_catalog() -> None:
-    """actions 展示字段的唯一来源：会话权限→assign/settle，拍照权限→photo。"""
+    """actions 展示字段的唯一来源：会话写→assign/settle，释放→release，拍照→photo。"""
     assert allowed_actions(["session:write"]) == ["assign", "settle"]
+    assert allowed_actions(["session:release"]) == ["release"]
     assert allowed_actions(["device:photo"]) == ["photo"]
     assert allowed_actions(["device:write"]) == []
-    assert allowed_actions(["session:write", "device:photo"]) == ["assign", "settle", "photo"]
+    assert allowed_actions(["session:write", "session:release", "device:photo"]) == [
+        "assign",
+        "settle",
+        "release",
+        "photo",
+    ]
     assert allowed_actions([]) == []
 
 

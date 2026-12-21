@@ -15,6 +15,7 @@ class Permission(StrEnum):
     """项目内可授予的权限标识，格式为 ``资源类型:动作``。"""
 
     SESSION_WRITE = "session:write"
+    SESSION_RELEASE = "session:release"
     DEVICE_READ = "device:read"
     DEVICE_WRITE = "device:write"
     DEVICE_PHOTO = "device:photo"
@@ -59,6 +60,10 @@ PERMISSION_DEFINITIONS: dict[Permission, PermissionDefinition] = {
     Permission.SESSION_WRITE: _definition(
         Permission.SESSION_WRITE,
         label="操作洗浴会话（分配与结算）",
+    ),
+    Permission.SESSION_RELEASE: _definition(
+        Permission.SESSION_RELEASE,
+        label="释放被占用喷头",
     ),
     Permission.DEVICE_READ: _definition(
         Permission.DEVICE_READ,
@@ -133,10 +138,11 @@ PERMISSIONS_BY_KEY: dict[str, PermissionDefinition] = {
 ALL_PERMISSIONS: tuple[Permission, ...] = tuple(PERMISSION_DEFINITIONS)
 ALL_PERMISSION_KEYS: tuple[str, ...] = tuple(permission.value for permission in ALL_PERMISSIONS)
 
-_ACTION_ORDER = ("assign", "settle", "photo")
+_ACTION_ORDER = ("assign", "settle", "release", "photo")
 _ACTION_PERMISSIONS = {
     "assign": Permission.SESSION_WRITE,
     "settle": Permission.SESSION_WRITE,
+    "release": Permission.SESSION_RELEASE,
     "photo": Permission.DEVICE_PHOTO,
 }
 

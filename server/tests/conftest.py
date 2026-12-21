@@ -297,6 +297,20 @@ def ops_headers(fresh_db: str) -> dict[str, str]:
 
 
 @pytest.fixture
+def release_headers(fresh_db: str) -> dict[str, str]:
+    """拥有独立 session:release 权限的调用方，全部设备范围。"""
+    from tests import identity
+
+    _ = fresh_db
+    return identity.issue_headers(
+        "releaser",
+        ["session:release"],
+        {"all_devices": True, "device_ids": []},
+        display_name="释放测试",
+    )
+
+
+@pytest.fixture
 def client(fresh_db: str, app: FastAPI) -> Iterator[TestClient]:
     """应用客户端：with 上下文持有常驻事件循环（portal）。
 

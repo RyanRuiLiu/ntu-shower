@@ -48,11 +48,26 @@ class CommandScheduler(
     private val automationExecutor: Executor = Executors.newSingleThreadExecutor(),
     private val captureExecutor: Executor = Executors.newSingleThreadExecutor(),
     private val waterExecutor: Executor = Executors.newSingleThreadExecutor(),
+    private val releaseAction: ReleaseAction = ReleaseAction(),
 ) {
 
     sealed class Command(val id: String) {
+        /** 入队时由 [dispatch] 写入的本机单调时钟截止时刻；执行前过期判定与需要时限的命令共用。 */
+        var expireAtMs: Long = 0L
+
         class Assign(id: String, val doorNo: Int, val certNo: String, val password: String) : Command(id)
         class Settle(id: String, val certNo: String, val password: String) : Command(id)
+
+        class Release(
+            id: String,
+            val doorNo: Int,
+            val expectedState: String,
+            val expectedCertNo: String,
+            val expectedAccNo: String,
+            val expectedBathTimeS: Int,
+            val expectedStatusRaw: Int,
+        ) : Command(id)
+
         class Photo(id: String) : Command(id)
 
         /** 全屏截图（远程调试验收能力，screenrecord+MediaCodec 方案）。 */
@@ -165,6 +180,7 @@ class CommandScheduler(
             )
             return
         }
+        command.expireAtMs = expireAtMs
         when (val result = queue.enqueue(command)) {
             is SerialCommandQueue.EnqueueResult.Run -> {
                 Log.i(TAG, "enqueued: ${command.id} (${command::class.java.simpleName})")
@@ -291,6 +307,8 @@ class CommandScheduler(
 
             is Command.Settle -> SettleAction(command.certNo, command.password)
 
+            is Command.Release -> return executeRelease(command)
+
             // 界面操作不经过浴室 APP 的固定流程，直接作用于当前界面
             else -> return executeUiAction(command)
         }
@@ -305,6 +323,37 @@ class CommandScheduler(
             }
             onNeedsFinish(true)
             return CommandOutcome(command.id, OutcomeStatus.OK, "", result.terminalMessage)
+        } finally {
+            A11yRuntime.automationInProgress = false
+        }
+    }
+
+    /** 执行释放动作：不经过无障碍界面流程，但仍与界面操作共用自动化串行队列。 */
+    private fun executeRelease(command: Command.Release): CommandOutcome {
+        A11yRuntime.automationInProgress = true
+        return try {
+            when (val result = releaseAction.run(command, command.expireAtMs)) {
+                is ReleaseResult.Ok -> CommandOutcome(
+                    command.id,
+                    OutcomeStatus.OK,
+                    "",
+                    "已释放喷头 ${result.doorNo}",
+                )
+
+                is ReleaseResult.Failed -> CommandOutcome(
+                    command.id,
+                    OutcomeStatus.FAILED,
+                    result.reasonCode,
+                    result.message,
+                )
+
+                is ReleaseResult.Rejected -> CommandOutcome(
+                    command.id,
+                    OutcomeStatus.REJECTED,
+                    result.reasonCode,
+                    result.message,
+                )
+            }
         } finally {
             A11yRuntime.automationInProgress = false
         }

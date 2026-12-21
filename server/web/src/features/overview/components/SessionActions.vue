@@ -4,27 +4,33 @@ import { api } from '@/api'
 import { NEED_DEVICE } from '@/shared/copy'
 import { outcomeText } from '@/shared/outcome'
 import { useDevicesStore } from '@/stores/devices'
+import { useDoorsStore } from '@/stores/doors'
+import { confirmModal } from '@/stores/modal'
 import { useToastStore } from '@/stores/toast'
+import { DOOR_STATE_LABELS } from '../utils/doorState'
 
 /**
- * 会话操作：拍照留证 + 分配/结算（无障碍驱动浴室 App 的主流程入口）。
+ * 会话操作：拍照留证 + 分配/结算 + 释放喷头。
  *
  * 分配需要喷头号；结算不需要——同一学号在同一设备上只有一条进行中的会话。
- * 学号与密码缺一不可，缺了当场拦，不发给服务端。操作结果走全局通知，
- * 进行中由按钮自身表达（标签 + 禁用）。
+ * 学号与密码缺一不可，缺了当场拦，不发给服务端。释放只需喷头号，
+ * 使用独立权限 session:release；操作结果走全局通知，进行中由按钮自身表达。
  */
 const devices = useDevicesStore()
+const doors = useDoorsStore()
 const toast = useToastStore()
 const deviceActions = computed(() => devices.currentDevice?.actions ?? [])
 const canSessions = computed(
   () => deviceActions.value.includes('assign') || deviceActions.value.includes('settle'),
 )
+const canRelease = computed(() => deviceActions.value.includes('release'))
 const canPhoto = computed(() => deviceActions.value.includes('photo'))
 
 const doorNo = ref('')
+const releaseDoorNo = ref('')
 const certNo = ref('')
 const password = ref('')
-const busy = ref<'' | 'assign' | 'settle' | 'photo'>('')
+const busy = ref<'' | 'assign' | 'settle' | 'release' | 'photo'>('')
 const photoUrl = ref('')
 const hasPhoto = ref(false)
 
@@ -82,6 +88,43 @@ async function doSettle() {
       cert_no: credentials.cert,
       password: credentials.password,
     })
+    toast.show(outcomeText(result), result.status === 'ok' ? 'success' : 'error')
+  } catch (error) {
+    toast.showError(error)
+  } finally {
+    busy.value = ''
+  }
+}
+
+async function doRelease() {
+  const door = Number(releaseDoorNo.value)
+  if (!Number.isInteger(door) || door < 1) {
+    toast.showFailure('请先填写喷头编号')
+    return
+  }
+  const deviceId = currentDeviceId()
+  if (!deviceId) return
+  const target = doors.doors.find((item) => item.door_no === door)
+  const stateText = target ? DOOR_STATE_LABELS[target.state] : '未在概览中加载'
+  let message = `喷头 ${door} 当前状态：${stateText}。`
+  if (target?.state === 'paused') {
+    message += '释放后浴室 App 会按超时结算规则处理，可能产生费用。'
+  } else if (target?.state === 'waiting') {
+    message += '等待开阀状态释放不产生费用。'
+  } else {
+    message += '仅「已暂停」或「等待开阀」状态可以释放。'
+  }
+  message += '若命令超时未确认清库，提前写入的释放时间不会恢复，设备恢复后可能继续自动结算。'
+  const confirmed = await confirmModal({
+    title: '确认释放喷头',
+    message,
+    danger: true,
+    confirmText: '确认释放',
+  })
+  if (!confirmed) return
+  busy.value = 'release'
+  try {
+    const result = await api.release(deviceId, { door_no: door })
     toast.show(outcomeText(result), result.status === 'ok' ? 'success' : 'error')
   } catch (error) {
     toast.showError(error)
@@ -156,6 +199,26 @@ async function doPhoto() {
           </button>
           <button type="button" class="btn btn-ghost" :disabled="busy !== ''" @click="doSettle">
             {{ busy === 'settle' ? '正在结算…' : '结算' }}
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section v-if="canRelease" class="panel">
+      <div class="panel-head">
+        <span class="panel-title">释放喷头</span>
+      </div>
+      <div class="panel-body">
+        <div class="field">
+          <label for="inReleaseDoor">喷头编号</label>
+          <input id="inReleaseDoor" v-model="releaseDoorNo" type="number" min="1" />
+        </div>
+        <p class="muted">
+          仅「已暂停」或「等待开阀」状态可释放；释放由浴室 App 自身超时结算流程完成。
+        </p>
+        <div class="btn-row">
+          <button type="button" class="btn" :disabled="busy !== ''" @click="doRelease">
+            {{ busy === 'release' ? '正在释放…' : '释放喷头' }}
           </button>
         </div>
       </div>

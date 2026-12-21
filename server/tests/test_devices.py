@@ -43,13 +43,13 @@ def test_device_list_is_public_and_anonymous_actions_are_empty(client: TestClien
 
 
 def test_device_list_actions_follow_capabilities(client: TestClient, admin_headers: dict[str, str]) -> None:
-    """带身份时 actions 按权限目录算：session:write→assign/settle，device:photo→photo。"""
+    """带身份时 actions 按权限目录算：session:write→assign/settle，session:release→release，device:photo→photo。"""
     device_link.register_trusted_device(DEVICE_ID)
 
     r = client.get("/api/v1/devices", headers=admin_headers)
 
     listed = next(item for item in r.json() if item["device_id"] == DEVICE_ID)
-    assert listed["actions"] == ["assign", "settle", "photo"]
+    assert listed["actions"] == ["assign", "settle", "release", "photo"]
 
 
 def test_device_list_actions_empty_outside_scope(client: TestClient, fresh_db: str) -> None:

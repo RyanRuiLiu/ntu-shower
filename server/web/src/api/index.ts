@@ -142,6 +142,15 @@ export const api = {
     )
   },
 
+  async release(deviceId: string, body: { door_no: number }) {
+    return unwrap(
+      client.POST('/api/v1/devices/{device_id}/release', {
+        params: { path: { device_id: deviceId } },
+        body,
+      }),
+    )
+  },
+
   // ── 设备档案与远程命令 ──
   async patchDevice(
     deviceId: string,

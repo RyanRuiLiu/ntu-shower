@@ -271,6 +271,11 @@ def is_occupied(session: Session, device_id: str, cert_no: str) -> bool:
     return crud.get_occupied_by_cert(session, device_id, cert_no) is not None
 
 
+def door_live(session: Session, device_id: str, door_no: int) -> DoorLiveView | None:
+    """返回指定喷头的当前完整现态；从未被上报时返回 None。"""
+    return crud.get_door_live(session, device_id, door_no)
+
+
 def derive_state(door: JsonObject) -> DoorState:
     """根据单帧数据派生喷头状态（判据见模块文档）。"""
     status = as_int(door.get("status_raw"))

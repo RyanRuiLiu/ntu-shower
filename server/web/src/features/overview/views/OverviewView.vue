@@ -24,7 +24,10 @@ const session = useSessionStore()
 const devices = useDevicesStore()
 const showSessionActions = computed(() => {
   const actions = devices.currentDevice?.actions ?? []
-  return actions.some((action) => action === 'assign' || action === 'settle' || action === 'photo')
+  return actions.some(
+    (action) =>
+      action === 'assign' || action === 'settle' || action === 'release' || action === 'photo',
+  )
 })
 
 const cards = computed(() => {

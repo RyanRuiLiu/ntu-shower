@@ -6,6 +6,19 @@
 > 0.6.3 直接升到 0.6.5（提交 d9e29d2），该节原为一次记档性条目。其内容已并入
 > 下方 0.6.5 的 Fixed；不保留一个没有对应版本状态的版本号。
 
+## [0.13.0] - 2026-12-22
+
+### Added
+
+- **喷头释放动作**：新增设备动作 `session.release` 与 `POST /api/v1/devices/{device_id}/release`，仅允许服务端派生为 `paused` 或 `waiting`（`bathTime=0`）且满足完整字段快照的喷头；设备端以设备本地时钟将 `closeTime` 写早 1 秒余量，由浴室 App 原有超时分支完成关阀、临时流水与清库。
+- **独立权限 `session:release`**：系统角色 `admin` 自动拥有，非系统角色由管理员在「成员与权限」页显式授予；`/api/v1/devices` 的 `actions` 增加 `release`。
+- **管理台释放入口**：会话操作面板新增「释放喷头」区域，确认框展示喷头状态、`paused` 可能产生费用与 `waiting` 不产生费用，并提示超时失败后提前的 `closeTime` 不会恢复、后续可能继续生效。
+
+### Changed
+
+- **多版本浴室 App 行为文档化**：V1/V2/V3 的 `paused` 释放均由 App 原生分支计费（V3 保留 `accno == certno` 免计费例外），`waiting` 在所有版本均无临时流水；新增 [ADR-0032](docs/adr/0032-bath-db-release.md) 记录 `bath.db` 受控写入边界与失败语义。
+- **契约与 OpenAPI**：同步生成 `SupportedActions.kt`、`ReasonCodes.kt` 与 `protocol/openapi.json`、网页端 `schema.d.ts`；新增问题类型 `door-not-releasable` 与原因码 `session.release_*`。
+
 ## [0.12.0] - 2026-12-19
 
 ### Added

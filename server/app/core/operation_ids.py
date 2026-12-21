@@ -13,6 +13,7 @@ OPERATION_IDS: dict[tuple[str, str], str] = {
     ("/api/v1/doors", "GET"): "doors_list",
     ("/api/v1/devices/{device_id}/assign", "POST"): "devices_assign",
     ("/api/v1/devices/{device_id}/settle", "POST"): "devices_settle",
+    ("/api/v1/devices/{device_id}/release", "POST"): "devices_release",
     ("/api/v1/devices/enroll", "POST"): "devices_enroll",
     ("/api/v1/devices", "GET"): "devices_list",
     ("/api/v1/devices", "PATCH"): "devices_order_update",

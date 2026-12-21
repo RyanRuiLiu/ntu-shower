@@ -10,13 +10,20 @@ HTTP 路径遵循同一命名规则：集合使用复数且不含动词，对单
 
 # ── 淋浴会话 ──
 # 无障碍服务驱动浴室 APP 完成流程，经设备端串行队列执行：界面操作并发会让节点
-# 定位互相错位。分配与结算共同要求项目权限 session:write。
+# 定位互相错位。分配与结算要求项目权限 session:write；释放要求独立权限 session:release。
 
 SESSION_ASSIGN = "session.assign"
 """分配：把学号凭证分配到某个喷头。喷头须空闲，同一学号不能有进行中的会话。"""
 
 SESSION_SETTLE = "session.settle"
 """结算：结束该学号在该设备上的进行中会话。"""
+
+SESSION_RELEASE = "session.release"
+"""释放：将指定喷头的提前 closeTime 写入浴室数据库，由浴室 App 超时分支结算或清库。
+
+仅适用于服务端派生为 paused 或 waiting（bathTime=0）且通过完整前置校验的喷头；
+设备端确认数据库行恢复空闲后返回 ok；命令到期仍未确认时保留提前的 closeTime 并返回
+失败，后续设备恢复时仍可能自动结算。"""
 
 CAMERA_CAPTURE = "camera.capture"
 """拍照：抓取一次现场画面，结果在 data.image_base64。
@@ -195,6 +202,7 @@ keys 经 shell 注入（仅限 ASCII），非 ASCII 字符会被明确拒绝，�
 ALL_ACTIONS: tuple[str, ...] = (
     SESSION_ASSIGN,
     SESSION_SETTLE,
+    SESSION_RELEASE,
     CAMERA_CAPTURE,
     WATER_OPEN,
     WATER_CLOSE,
@@ -223,7 +231,7 @@ ALL_ACTIONS: tuple[str, ...] = (
 # 一致，否则服务端会拒绝设备实际支持的操作。
 
 CHANNEL_AUTOMATION = "automation"
-"""串行操作浴室 APP 界面：分配、结算与全部 ui.* 动作。"""
+"""串行执行会话动作与界面操作：分配、结算、释放与全部 ui.* 动作。"""
 
 CHANNEL_CAPTURE = "capture"
 """采集类操作：拍照与截屏；与自动化并行执行，单次较慢的截图不会阻塞操作序列。"""
@@ -242,6 +250,7 @@ CHANNEL_WATER = "water"
 ACTION_CHANNELS: dict[str, str] = {
     SESSION_ASSIGN: CHANNEL_AUTOMATION,
     SESSION_SETTLE: CHANNEL_AUTOMATION,
+    SESSION_RELEASE: CHANNEL_AUTOMATION,
     UI_TOUCH: CHANNEL_AUTOMATION,
     UI_KEY: CHANNEL_AUTOMATION,
     UI_INPUT: CHANNEL_AUTOMATION,

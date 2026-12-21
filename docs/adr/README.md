@@ -31,6 +31,7 @@
 | [ADR-0029](0029-frame-pipeline-and-read-model.md) | 帧处理管线与读模型——事件循环零同步 IO、连接边界新鲜度 | Accepted |
 | [ADR-0030](0030-casdoor-oidc-auth.md) | 账号体系以 Casdoor 为中心——OIDC 登录、服务端会话与标准令牌校验 | Accepted（授权架构部分被 ADR-0031 取代） |
 | [ADR-0031](0031-casdoor-opa-authorization.md) | 授权边界——Casdoor 身份认证、Open Policy Agent 策略决策与应用内策略执行 | Accepted |
+| [ADR-0032](0032-bath-db-release.md) | 浴室数据库受控写入——喷头释放动作 | Accepted |
 
 ADR-0004、ADR-0008、ADR-0019 与 ADR-0023 已删除；ADR-0004 仍可复用的口径见
 [ADR-0003](0003-data-layering.md) 的后记，现行账号模型见 [ADR-0030](0030-casdoor-oidc-auth.md)，

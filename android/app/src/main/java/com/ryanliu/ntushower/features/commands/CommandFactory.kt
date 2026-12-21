@@ -37,6 +37,16 @@ object CommandFactory {
             password = params.optString("password"),
         )
 
+        SupportedActions.SESSION_RELEASE -> CommandScheduler.Command.Release(
+            id = commandId,
+            doorNo = params.optInt("door_no"),
+            expectedState = params.optString("expected_state"),
+            expectedCertNo = params.optString("expected_cert_no"),
+            expectedAccNo = params.optString("expected_acc_no"),
+            expectedBathTimeS = params.optInt("expected_bath_time_s"),
+            expectedStatusRaw = params.optInt("expected_status_raw"),
+        )
+
         SupportedActions.CAMERA_CAPTURE -> CommandScheduler.Command.Photo(commandId)
 
         SupportedActions.SCREEN_CAPTURE -> CommandScheduler.Command.Screen(commandId)

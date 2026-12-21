@@ -34,3 +34,9 @@ class SettleRequest(BaseModel):
 
     cert_no: str = Field(min_length=1)
     password: str = Field(min_length=1)
+
+
+class ReleaseRequest(BaseModel):
+    """释放：提前写入指定喷头的 closeTime，由浴室 App 完成结算或清库。"""
+
+    door_no: int = Field(ge=1)

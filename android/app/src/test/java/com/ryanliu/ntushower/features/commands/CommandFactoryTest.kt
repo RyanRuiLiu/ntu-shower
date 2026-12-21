@@ -47,6 +47,25 @@ class CommandFactoryTest {
     }
 
     @Test
+    fun `release carries target door and expected snapshot`() {
+        val payload = """
+            {"door_no":7,"expected_state":"paused","expected_cert_no":"C",
+             "expected_acc_no":"A","expected_bath_time_s":60,"expected_status_raw":0}
+        """.trimIndent()
+        val command = create(SupportedActions.SESSION_RELEASE, payload)
+
+        assertTrue(command is CommandScheduler.Command.Release)
+        val release = command as CommandScheduler.Command.Release
+        assertEquals(COMMAND_ID, release.id)
+        assertEquals(7, release.doorNo)
+        assertEquals("paused", release.expectedState)
+        assertEquals("C", release.expectedCertNo)
+        assertEquals("A", release.expectedAccNo)
+        assertEquals(60, release.expectedBathTimeS)
+        assertEquals(0, release.expectedStatusRaw)
+    }
+
+    @Test
     fun `photo screen and tree take no parameters`() {
         assertTrue(create(SupportedActions.CAMERA_CAPTURE) is CommandScheduler.Command.Photo)
         assertTrue(create(SupportedActions.SCREEN_CAPTURE) is CommandScheduler.Command.Screen)

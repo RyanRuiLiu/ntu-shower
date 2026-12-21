@@ -24,7 +24,7 @@ def _seed_door(device_id: str, door_no: int, **fields: object) -> None:
             "door_no": door_no,
             "card_no": fields.get("card_no", 0),
             "cert_no": fields.get("cert_no", ""),
-            "acc_no": "",
+            "acc_no": fields.get("acc_no", ""),
             "open_time": fields.get("open_time"),
             "in_time": fields.get("in_time"),
             "close_time": fields.get("close_time"),
@@ -319,3 +319,228 @@ def test_validation_error_is_problem_json(client: TestClient, ops_headers: dict[
 def test_assignable_states_are_free_and_selected() -> None:
     """可分配状态集合：free 与 selected；repair/disabled 必须被拒。"""
     assert {DoorState.FREE, DoorState.SELECTED} == ASSIGNABLE_STATES
+
+
+RELEASE_PAYLOAD = {"door_no": 1}
+PAUSED_FIELDS = {
+    "card_no": 0,
+    "cert_no": "C",
+    "acc_no": "A",
+    "open_time": "2026-09-30T12:00:00.000Z",
+    "close_time": "2026-09-30T12:05:00.000Z",
+    "bath_time_s": 60,
+}
+WAITING_FIELDS = {
+    "card_no": 0,
+    "cert_no": "C",
+    "acc_no": "A",
+    "open_time": "2026-09-30T12:00:00.000Z",
+}
+
+
+def test_release_requires_session_release_permission(
+    client: TestClient,
+    ops_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    with device_link.trusted_online(client, TRUSTED, admin_headers):
+        _seed_door(TRUSTED, 1, **PAUSED_FIELDS)
+        r = client.post(f"/api/v1/devices/{TRUSTED}/release", json=RELEASE_PAYLOAD, headers=ops_headers)
+
+    assert r.status_code == 403
+    assert r.json()["type"].endswith("/problems/insufficient-scope")
+
+
+def test_release_requires_identity(client: TestClient) -> None:
+    r = client.post(f"/api/v1/devices/{TRUSTED}/release", json=RELEASE_PAYLOAD)
+
+    assert r.status_code == 401
+
+
+def test_release_reports_unreported_door_as_not_found(
+    client: TestClient,
+    release_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    with device_link.trusted_online(client, TRUSTED, admin_headers):
+        _seed_door(TRUSTED, 1, **PAUSED_FIELDS)
+        r = client.post(
+            f"/api/v1/devices/{TRUSTED}/release",
+            json={"door_no": 9},
+            headers=release_headers,
+        )
+
+    assert r.status_code == 404
+    assert r.json()["type"].endswith("/problems/door-not-found")
+
+
+@pytest.mark.parametrize(
+    ("label", "fields"),
+    [
+        ("空闲", {}),
+        ("已选中", {"status_raw": 2}),
+        ("报修", {"status_raw": 1}),
+        ("停用", {"status_raw": 3}),
+        (
+            "淋浴中",
+            {
+                "card_no": 0,
+                "cert_no": "C",
+                "acc_no": "A",
+                "open_time": "2026-09-30T12:00:00.000Z",
+                "in_time": "2026-09-30T12:00:05.000Z",
+            },
+        ),
+        (
+            "waiting 但 bathTime>0",
+            {
+                "card_no": 0,
+                "cert_no": "C",
+                "acc_no": "A",
+                "open_time": "2026-09-30T12:00:00.000Z",
+                "bath_time_s": 60,
+            },
+        ),
+        (
+            "暂停但 card_no 非 0",
+            {**PAUSED_FIELDS, "card_no": 7},
+        ),
+    ],
+)
+def test_release_rejects_ineligible_states(
+    client: TestClient,
+    release_headers: dict[str, str],
+    admin_headers: dict[str, str],
+    label: str,
+    fields: dict[str, object],
+) -> None:
+    with device_link.trusted_online(client, TRUSTED, admin_headers):
+        _seed_door(TRUSTED, 1, **fields)
+        r = client.post(f"/api/v1/devices/{TRUSTED}/release", json=RELEASE_PAYLOAD, headers=release_headers)
+
+    assert r.status_code == 409, label
+    assert r.json()["type"].endswith("/problems/door-not-releasable")
+
+
+@pytest.mark.parametrize(
+    ("state_label", "fields", "expected_state"),
+    [
+        ("paused", PAUSED_FIELDS, "paused"),
+        ("waiting", WAITING_FIELDS, "waiting"),
+    ],
+)
+def test_release_round_trip_sends_expected_snapshot_and_notifies_settled(
+    client: TestClient,
+    release_headers: dict[str, str],
+    admin_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    state_label: str,
+    fields: dict[str, object],
+    expected_state: str,
+) -> None:
+    from app.modules.session import service as session_service
+
+    events: list[object] = []
+    monkeypatch.setattr(session_service, "_notify_settled", events.append)
+    with device_link.trusted_online(client, TRUSTED, admin_headers) as ws:
+        _seed_door(TRUSTED, 1, **fields)
+        outcome: dict[str, Any] = {}
+
+        def call() -> None:
+            outcome["r"] = client.post(
+                f"/api/v1/devices/{TRUSTED}/release", json=RELEASE_PAYLOAD, headers=release_headers
+            )
+
+        thread = Thread(target=call)
+        thread.start()
+        command = frames.recv_until(ws, "device.command")
+        assert command["payload"]["action"] == "session.release", state_label
+        assert command["payload"]["params"] == {
+            "door_no": 1,
+            "expected_state": expected_state,
+            "expected_cert_no": "C",
+            "expected_acc_no": "A",
+            "expected_bath_time_s": fields.get("bath_time_s", 0),
+            "expected_status_raw": 0,
+        }
+        ws.send_text(
+            frames.frame(
+                "device.command_result",
+                {"status": "ok", "reason_code": "", "terminal_message": "已释放喷头 1", "data": None},
+                reply_to=command["id"],
+            )
+        )
+        thread.join(timeout=10)
+
+    assert outcome["r"].status_code == 200
+    body = outcome["r"].json()
+    assert body["status"] == "ok"
+    assert body["terminal_message"] == "已释放喷头 1"
+    assert events == [session_service.SessionSettled(device_id=TRUSTED, cert_no="C")]
+
+
+def test_release_route_job_timeout_mentions_delayed_effect(
+    client: TestClient,
+    release_headers: dict[str, str],
+    admin_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def timeout(*_args: object, **_kwargs: object) -> object:
+        message = "超时"
+        raise device_automation.JobTimeoutError(message)
+
+    monkeypatch.setattr(session_routes.device_automation, "run", timeout)
+    with device_link.trusted_online(client, TRUSTED, admin_headers):
+        r = client.post(f"/api/v1/devices/{TRUSTED}/release", json=RELEASE_PAYLOAD, headers=release_headers)
+
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == outcomes.TIMEOUT.value
+    assert body["reason_code"] == reason_codes.SESSION_RELEASE_TIMEOUT.code
+    assert "可能已保留" in body["terminal_message"]
+
+
+def test_release_service_deadline_is_mapped_to_release_timeout_with_warning(
+    client: TestClient,
+    release_headers: dict[str, str],
+    admin_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.modules.session import service as session_service
+
+    async def deadline(*_args: object, **_kwargs: object) -> dict[str, object]:
+        return {
+            "status": outcomes.TIMEOUT.value,
+            "reason_code": reason_codes.DEADLINE_EXCEEDED.code,
+            "terminal_message": "",
+            "data": None,
+        }
+
+    monkeypatch.setattr(session_service.device_actions, "send_command_and_wait", deadline)
+    with device_link.trusted_online(client, TRUSTED, admin_headers):
+        _seed_door(TRUSTED, 1, **PAUSED_FIELDS)
+        r = client.post(f"/api/v1/devices/{TRUSTED}/release", json=RELEASE_PAYLOAD, headers=release_headers)
+
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == outcomes.TIMEOUT.value
+    assert body["reason_code"] == reason_codes.SESSION_RELEASE_TIMEOUT.code
+    assert "可能已保留" in body["terminal_message"]
+
+
+def test_release_reports_queue_full_as_overloaded(
+    client: TestClient,
+    release_headers: dict[str, str],
+    admin_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def full(*_args: object, **_kwargs: object) -> object:
+        message = "满"
+        raise device_automation.QueueFullError(message)
+
+    monkeypatch.setattr(session_routes.device_automation, "run", full)
+    with device_link.trusted_online(client, TRUSTED, admin_headers):
+        r = client.post(f"/api/v1/devices/{TRUSTED}/release", json=RELEASE_PAYLOAD, headers=release_headers)
+
+    assert r.status_code == 409
+    assert r.json()["type"].endswith("/problems/server-overloaded")

@@ -10,17 +10,19 @@ devices.actions：该部分属于设备 I/O，不归属于单个业务功能。
 
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.contracts import CommandOutcome
-from app.core import actions, outcomes
+from app.contracts import CommandOutcome, DoorState
+from app.core import actions, outcomes, reason_codes
 from app.core.config import settings
 from app.core.logging import log_event
 from app.core.problems import (
     DOOR_NOT_FOUND,
     DOOR_NOT_FREE,
+    DOOR_NOT_RELEASABLE,
     DUPLICATE_SESSION,
     NO_OCCUPIED_DOOR,
     ApiProblemError,
@@ -29,7 +31,7 @@ from app.db.session import run_with_session
 from app.modules.auth.dependencies import require_trusted_online_device
 from app.modules.device import commands as device_actions
 from app.modules.door import service as doors_service
-from app.modules.session.schemas import AssignRequest, SessionSettled, SettleRequest
+from app.modules.session.schemas import AssignRequest, ReleaseRequest, SessionSettled, SettleRequest
 
 #: 结算成功后的跨域订阅者（power 用于取消该学号的 hold 重分配）。
 #: 订阅关系由组合根装配；本模块不 import 任何业务模块。
@@ -201,4 +203,81 @@ async def perform_settle(
     if outcome.get("status") == outcomes.OK.value:
         # 订阅者（power 取消 hold 重分配）写数据库：放线程池执行，不占事件循环
         await run_in_threadpool(_notify_settled, SessionSettled(device_id=device_id, cert_no=req.cert_no))
+    return outcome
+
+
+#: 释放命令超时时的提示：设备端可能已写入提前的 closeTime 且不会恢复。
+RELEASE_TIMEOUT_MESSAGE = (
+    "未在时限内确认结果；若命令已到达设备，提前的 closeTime 可能已保留，设备恢复后可能继续自动结算"
+)
+
+
+@dataclass(frozen=True)
+class _ReleaseTarget:
+    cert_no: str
+    params: dict[str, object]
+
+
+def _precheck_release(session: Session, device_id: str, door_no: int) -> _ReleaseTarget:
+    """释放前固化服务端现态快照；仅 paused 与 waiting(bathTime=0) 允许。"""
+    require_trusted_online_device(device_id, session)
+    live = doors_service.door_live(session, device_id, door_no)
+    if live is None:
+        raise ApiProblemError(DOOR_NOT_FOUND, f"喷头 {door_no} 从未被上报")
+    state = live["state"]
+    if state is DoorState.WAITING:
+        if live["bath_time_s"] != 0:
+            raise ApiProblemError(DOOR_NOT_RELEASABLE, f"喷头 {door_no} 的等待态数据不一致")
+    elif state is DoorState.PAUSED:
+        if live["bath_time_s"] <= 0:
+            raise ApiProblemError(DOOR_NOT_RELEASABLE, f"喷头 {door_no} 的暂停态数据不一致")
+    else:
+        raise ApiProblemError(DOOR_NOT_RELEASABLE, f"喷头 {door_no} 当前状态：{state.value}")
+    if live["status_raw"] != 0 or live["card_no"] != 0:
+        raise ApiProblemError(DOOR_NOT_RELEASABLE, f"喷头 {door_no} 不是无卡正常状态")
+    cert_no = live["cert_no"]
+    acc_no = live["acc_no"]
+    if not cert_no or not acc_no:
+        raise ApiProblemError(DOOR_NOT_RELEASABLE, f"喷头 {door_no} 缺少占用者信息")
+    return _ReleaseTarget(
+        cert_no=cert_no,
+        params={
+            "door_no": door_no,
+            "expected_state": state.value,
+            "expected_cert_no": cert_no,
+            "expected_acc_no": acc_no,
+            "expected_bath_time_s": live["bath_time_s"],
+            "expected_status_raw": live["status_raw"],
+        },
+    )
+
+
+async def perform_release(
+    device_id: str,
+    req: ReleaseRequest,
+    *,
+    timeout_s: float | None = None,
+) -> CommandOutcome:
+    """释放喷头的领域逻辑：成功判定与结算一致，不等待后续帧。"""
+    target = await run_with_session(_precheck_release, device_id, req.door_no)
+    budget = settings.settle_timeout_s if timeout_s is None else timeout_s
+    result = await device_actions.send_command_and_wait(
+        device_id,
+        actions.SESSION_RELEASE,
+        target.params,
+        timeout_s=budget,
+    )
+    outcome = device_actions.reject_overloaded(result)
+    if (
+        outcome.get("status") == outcomes.TIMEOUT.value
+        and outcome.get("reason_code") == reason_codes.DEADLINE_EXCEEDED.code
+    ):
+        outcome = CommandOutcome(
+            status=outcomes.TIMEOUT.value,
+            reason_code=reason_codes.SESSION_RELEASE_TIMEOUT.code,
+            terminal_message=RELEASE_TIMEOUT_MESSAGE,
+            data=outcome.get("data"),
+        )
+    if outcome.get("status") == outcomes.OK.value:
+        await run_in_threadpool(_notify_settled, SessionSettled(device_id=device_id, cert_no=target.cert_no))
     return outcome
