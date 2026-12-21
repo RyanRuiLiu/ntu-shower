@@ -22,12 +22,12 @@ import {
 } from '@/features/water/copy'
 
 /**
- * 喷头卡片：头部（编号、状态、上次使用）、水控板行（管理可见）、占用明细字段与释放操作行。
+ * 喷头卡片：头部（编号、状态、上次使用）、水控板行（管理可见）、占用明细字段与释放按钮。
  *
  * 明细字段按状态增减：占用中的喷头显示学号、分配、开阀、关阀时刻与各项时长，
  * 时长按"当前时刻减开始时刻"每秒重新计算，仅显示状态词无法判断喷头是否异常。
- * 空闲时不渲染明细，卡片仅显示头部一行。释放操作仅在设备 actions 含 release 且
- * 派生状态可释放（paused，或 waiting 且 bath_time_s = 0）时渲染。
+ * 空闲时不渲染明细，卡片仅显示头部一行。释放按钮与水控按钮同行，按 session:release
+ * 权限与设备范围显示，仅可释放状态（paused，或 waiting 且 bath_time_s = 0）可用。
  */
 const props = defineProps<{ door: DoorView }>()
 
@@ -69,7 +69,7 @@ const STATE_BADGES: Record<string, string> = {
 }
 
 const RELEASE_TITLE =
-  '提前写入 closeTime，由浴室 App 超时分支完成结算或清库；已暂停可能产生费用，等待开阀不产生费用；超时未确认清库时，提前写入的 closeTime 不恢复，设备恢复后可能继续自动结算'
+  '仅「已暂停」或「等待开阀」可释放；提前写入 closeTime，由浴室 App 超时分支完成结算或清库；已暂停可能产生费用，等待开阀不产生费用；超时未确认清库时，提前写入的 closeTime 不恢复，设备恢复后可能继续自动结算'
 
 const devices = useDevicesStore()
 const session = useSessionStore()
@@ -91,13 +91,14 @@ const canReadWater = computed(
 const canWriteWater = computed(
   () => session.canAccess(['water:write']) && session.inDeviceScope(devices.deviceId),
 )
-/** 释放动作按服务端下发的设备 actions 判定，权限与设备范围已在服务端叠加。 */
-const canRelease = computed(() => devices.currentDevice?.actions.includes('release') ?? false)
-const showRelease = computed(
+/** 释放权限与设备范围判定与水控一致，按钮常驻显示，仅可释放状态可用。 */
+const canRelease = computed(
+  () => session.canAccess(['session:release']) && session.inDeviceScope(devices.deviceId),
+)
+const releaseEnabled = computed(
   () =>
-    canRelease.value &&
-    (props.door.state === 'paused' ||
-      (props.door.state === 'waiting' && props.door.bath_time_s === 0)),
+    props.door.state === 'paused' ||
+    (props.door.state === 'waiting' && props.door.bath_time_s === 0),
 )
 const found = computed(() => water.doorFor(props.door.door_no))
 const pending = ref<'' | 'open' | 'close' | 'release'>('')
@@ -203,7 +204,7 @@ watch(
       </span>
     </div>
 
-    <div v-if="canReadWater || canWriteWater" class="door-water">
+    <div v-if="canReadWater || canWriteWater || canRelease" class="door-water">
       <!-- 徽章即可重读入口：水控板状态是现场现读的硬件值，读失败点它重来 -->
       <button
         v-if="canReadWater"
@@ -229,24 +230,36 @@ watch(
                 : WATER_COPY.notRead
         }}
       </button>
-      <div v-if="canWriteWater" class="btn-row">
+      <div v-if="canWriteWater || canRelease" class="btn-row">
+        <template v-if="canWriteWater">
+          <button
+            type="button"
+            class="btn btn-sm"
+            :disabled="pending !== '' || !authEnabled"
+            :title="WATER_COPY.authorizeTitle"
+            @click="control('open')"
+          >
+            {{ WATER_COPY.authorize }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            :disabled="pending !== '' || !cutEnabled"
+            :title="WATER_COPY.cutTitle"
+            @click="control('close')"
+          >
+            {{ WATER_COPY.cut }}
+          </button>
+        </template>
         <button
-          type="button"
-          class="btn btn-sm"
-          :disabled="pending !== '' || !authEnabled"
-          :title="WATER_COPY.authorizeTitle"
-          @click="control('open')"
-        >
-          {{ WATER_COPY.authorize }}
-        </button>
-        <button
+          v-if="canRelease"
           type="button"
           class="btn btn-ghost btn-sm"
-          :disabled="pending !== '' || !cutEnabled"
-          :title="WATER_COPY.cutTitle"
-          @click="control('close')"
+          :disabled="pending !== '' || !releaseEnabled"
+          :title="RELEASE_TITLE"
+          @click="releaseDoor"
         >
-          {{ WATER_COPY.cut }}
+          {{ pending === 'release' ? '正在释放…' : '释放喷头' }}
         </button>
       </div>
     </div>
@@ -271,18 +284,6 @@ watch(
         <span class="k">{{ LABELS[field] }}</span>
         <span class="v" :class="TONE[field]">{{ valueOf(field) }}</span>
       </div>
-    </div>
-
-    <div v-if="showRelease" class="door-actions">
-      <button
-        type="button"
-        class="btn btn-sm"
-        :disabled="pending !== ''"
-        :title="RELEASE_TITLE"
-        @click="releaseDoor"
-      >
-        {{ pending === 'release' ? '正在释放…' : '释放喷头' }}
-      </button>
     </div>
   </div>
 </template>
@@ -402,13 +403,6 @@ watch(
 }
 
 .door-water + .door-grid {
-  margin-top: var(--sp-2);
-}
-
-/* ── 释放操作行：仅可释放状态渲染，按钮靠右与水控行一致 ── */
-.door-actions {
-  display: flex;
-  justify-content: flex-end;
   margin-top: var(--sp-2);
 }
 </style>
