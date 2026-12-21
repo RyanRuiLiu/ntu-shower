@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { api } from '@/api'
 import type { DoorView } from '@/api/types'
 import { useServerNow } from '@/composables/useServerNow'
+import { NEED_DEVICE } from '@/shared/copy'
 import { PLACEHOLDER } from '@/shared/constants'
+import { outcomeText } from '@/shared/outcome'
 import { fmtDateTime, fmtDuration, fmtTime } from '@/shared/time'
 import { useToastStore } from '@/stores/toast'
 import { useDevicesStore } from '@/stores/devices'
@@ -19,11 +22,12 @@ import {
 } from '@/features/water/copy'
 
 /**
- * 喷头卡片：头部（编号、状态、上次使用）、水控板行（管理可见）与占用明细字段。
+ * 喷头卡片：头部（编号、状态、上次使用）、水控板行（管理可见）、占用明细字段与释放操作行。
  *
  * 明细字段按状态增减：占用中的喷头显示学号、分配、开阀、关阀时刻与各项时长，
  * 时长按"当前时刻减开始时刻"每秒重新计算，仅显示状态词无法判断喷头是否异常。
- * 空闲时不渲染明细，卡片仅显示头部一行。
+ * 空闲时不渲染明细，卡片仅显示头部一行。释放操作仅在设备 actions 含 release 且
+ * 派生状态可释放（paused，或 waiting 且 bath_time_s = 0）时渲染。
  */
 const props = defineProps<{ door: DoorView }>()
 
@@ -64,6 +68,9 @@ const STATE_BADGES: Record<string, string> = {
   paused: 'badge-orange',
 }
 
+const RELEASE_TITLE =
+  '提前写入 closeTime，由浴室 App 超时分支完成结算或清库；已暂停可能产生费用，等待开阀不产生费用；超时未确认清库时，提前写入的 closeTime 不恢复，设备恢复后可能继续自动结算'
+
 const devices = useDevicesStore()
 const session = useSessionStore()
 const water = useWaterStore()
@@ -84,8 +91,16 @@ const canReadWater = computed(
 const canWriteWater = computed(
   () => session.canAccess(['water:write']) && session.inDeviceScope(devices.deviceId),
 )
+/** 释放动作按服务端下发的设备 actions 判定，权限与设备范围已在服务端叠加。 */
+const canRelease = computed(() => devices.currentDevice?.actions.includes('release') ?? false)
+const showRelease = computed(
+  () =>
+    canRelease.value &&
+    (props.door.state === 'paused' ||
+      (props.door.state === 'waiting' && props.door.bath_time_s === 0)),
+)
 const found = computed(() => water.doorFor(props.door.door_no))
-const pending = ref<'' | 'open' | 'close'>('')
+const pending = ref<'' | 'open' | 'close' | 'release'>('')
 const authEnabled = computed(() => canAuthorize(found.value?.door.status))
 const cutEnabled = computed(() => canCut(found.value?.door.status))
 
@@ -100,6 +115,24 @@ async function control(action: 'open' | 'close') {
     return
   }
   toast.show(waterActionResult(action, result.status), 'success')
+}
+
+async function releaseDoor() {
+  if (pending.value) return
+  const deviceId = devices.deviceId
+  if (!deviceId) {
+    toast.showFailure(NEED_DEVICE)
+    return
+  }
+  pending.value = 'release'
+  try {
+    const result = await api.release(deviceId, { door_no: props.door.door_no })
+    toast.show(outcomeText(result), result.status === 'ok' ? 'success' : 'error')
+  } catch (error) {
+    toast.showError(error)
+  } finally {
+    pending.value = ''
+  }
 }
 
 function refreshWater() {
@@ -239,6 +272,18 @@ watch(
         <span class="v" :class="TONE[field]">{{ valueOf(field) }}</span>
       </div>
     </div>
+
+    <div v-if="showRelease" class="door-actions">
+      <button
+        type="button"
+        class="btn btn-sm"
+        :disabled="pending !== ''"
+        :title="RELEASE_TITLE"
+        @click="releaseDoor"
+      >
+        {{ pending === 'release' ? '正在释放…' : '释放喷头' }}
+      </button>
+    </div>
   </div>
 </template>
 
@@ -357,6 +402,13 @@ watch(
 }
 
 .door-water + .door-grid {
+  margin-top: var(--sp-2);
+}
+
+/* ── 释放操作行：仅可释放状态渲染，按钮靠右与水控行一致 ── */
+.door-actions {
+  display: flex;
+  justify-content: flex-end;
   margin-top: var(--sp-2);
 }
 </style>

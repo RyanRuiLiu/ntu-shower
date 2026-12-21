@@ -39,6 +39,7 @@ vi.stubGlobal('ResizeObserver', ResizeObserverStub)
 
 const ALL_PERMISSIONS = [
   'session:write',
+  'session:release',
   'device:read',
   'device:write',
   'device:photo',
@@ -117,6 +118,7 @@ function setup() {
 function actionsFor(permissions: string[]): string[] {
   const actions: string[] = []
   if (permissions.includes('session:write')) actions.push('assign', 'settle')
+  if (permissions.includes('session:release')) actions.push('release')
   if (permissions.includes('device:photo')) actions.push('photo')
   return actions
 }
@@ -218,6 +220,34 @@ describe('视图冒烟测试', () => {
     const labels = view.findAll('button').map((button) => button.text())
     expect(labels).toContain('分配喷头')
     expect(labels).toContain('结算')
+  })
+
+  it('仅释放权限时在可释放喷头卡片显示释放按钮且不显示其他面板', async () => {
+    const view = await render(OverviewView, true, ['session:release'])
+    useDoorsStore().setAll([
+      {
+        device_id: 'dev-a1',
+        door_no: 2,
+        state: 'paused',
+        card_no: 0,
+        cert_no: '2530110052',
+        acc_no: '2530110052',
+        open_time: '2026-11-30T00:00:00Z',
+        in_time: '',
+        close_time: '2026-11-30T00:05:00Z',
+        bath_time_s: 60,
+        status_raw: 0,
+        reported_at: '2026-11-30T00:05:00Z',
+        last_used_at: '',
+        last_used_s: 0,
+        last_used_cert: '',
+      },
+    ])
+    await flushPromises()
+
+    expect(view.text()).toContain('释放喷头')
+    expect(view.text()).not.toContain('分配 / 结算')
+    expect(view.text()).not.toContain('拍照')
   })
 
   it('仅有拍照权限时只显示拍照面板', async () => {

@@ -10,9 +10,9 @@
 
 ### Added
 
-- **喷头释放动作**：新增设备动作 `session.release` 与 `POST /api/v1/devices/{device_id}/release`，仅允许服务端派生为 `paused` 或 `waiting`（`bathTime=0`）且满足完整字段快照的喷头；设备端以设备本地时钟将 `closeTime` 写早 1 秒余量，由浴室 App 原有超时分支完成关阀、临时流水与清库。
+- **喷头释放动作**：新增设备动作 `session.release` 与 `POST /api/v1/devices/{device_id}/release`，仅允许服务端派生为 `paused` 或 `waiting`（`bathTime=0`）且满足完整字段快照的喷头；设备端以设备本地时钟将 `closeTime` 写为阈值前 1 秒余量，由浴室 App 原有超时分支完成关阀、临时流水与清库。
 - **独立权限 `session:release`**：系统角色 `admin` 自动拥有，非系统角色由管理员在「成员与权限」页显式授予；`/api/v1/devices` 的 `actions` 增加 `release`。
-- **管理台释放入口**：会话操作面板新增「释放喷头」区域，确认框展示喷头状态、`paused` 可能产生费用与 `waiting` 不产生费用，并提示超时失败后提前的 `closeTime` 不会恢复、后续可能继续生效。
+- **管理台释放入口**：概览喷头卡片在设备 `actions` 含 `release` 且派生状态为 `paused` 或 `waiting`（`bathTime=0`）时显示「释放喷头」按钮，点击直接下发并在按钮上表达进行中，结果经全局通知；悬停说明已暂停可能产生费用、等待开阀不产生费用，以及超时未确认清库时提前写入的 `closeTime` 不恢复、设备恢复后可能继续自动结算。
 
 ### Changed
 
