@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { api } from '@/api'
 import type { DoorView } from '@/api/types'
 import { useServerNow } from '@/composables/useServerNow'
-import { NEED_DEVICE } from '@/shared/copy'
+import { COPY, NEED_DEVICE } from '@/shared/copy'
 import { PLACEHOLDER } from '@/shared/constants'
 import { outcomeText } from '@/shared/outcome'
 import { fmtDateTime, fmtDuration, fmtTime } from '@/shared/time'
@@ -68,8 +68,11 @@ const STATE_BADGES: Record<string, string> = {
   paused: 'badge-orange',
 }
 
-const RELEASE_TITLE =
-  '仅「已暂停」或「等待开阀」可释放；提前写入 closeTime，由浴室 App 超时分支完成结算或清库；已暂停可能产生费用，等待开阀不产生费用；超时未确认清库时，提前写入的 closeTime 不恢复，设备恢复后可能继续自动结算'
+const RELEASE_COPY = {
+  label: '释放喷头',
+  title:
+    '提前写入关阀时间，由浴室 App 超时分支完成结算或清库；已暂停可能产生费用，等待开阀不产生费用；超时未确认时提前写入的关阀时间不恢复，设备恢复后可能继续自动结算',
+} as const
 
 const devices = useDevicesStore()
 const session = useSessionStore()
@@ -112,10 +115,13 @@ async function control(action: 'open' | 'close') {
     action === 'open' ? await water.open(props.door.door_no) : await water.close(props.door.door_no)
   pending.value = ''
   if (!result.ok) {
-    toast.show(result.message, 'error')
+    toast.show(
+      result.message.startsWith('失败 · ') ? result.message : `失败 · ${result.message}`,
+      'error',
+    )
     return
   }
-  toast.show(waterActionResult(action, result.status), 'success')
+  toast.show(`已完成 · ${waterActionResult(action, result.status)}`, 'success')
 }
 
 async function releaseDoor() {
@@ -128,8 +134,16 @@ async function releaseDoor() {
   pending.value = 'release'
   try {
     const result = await api.release(deviceId, { door_no: props.door.door_no })
+    if (deviceId !== devices.deviceId) {
+      toast.showFailure(COPY.deviceSwitched)
+      return
+    }
     toast.show(outcomeText(result), result.status === 'ok' ? 'success' : 'error')
   } catch (error) {
+    if (deviceId !== devices.deviceId) {
+      toast.showFailure(COPY.deviceSwitched)
+      return
+    }
     toast.showError(error)
   } finally {
     pending.value = ''
@@ -256,10 +270,10 @@ watch(
           type="button"
           class="btn btn-ghost btn-sm"
           :disabled="pending !== '' || !releaseEnabled"
-          :title="RELEASE_TITLE"
+          :title="RELEASE_COPY.title"
           @click="releaseDoor"
         >
-          {{ pending === 'release' ? '正在释放…' : '释放喷头' }}
+          {{ RELEASE_COPY.label }}
         </button>
       </div>
     </div>

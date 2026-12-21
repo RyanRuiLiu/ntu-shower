@@ -22,7 +22,7 @@ class AssignAction(override val certNo: String, override val password: String, p
 
     override fun perform(a11y: A11yNodeSource, trace: AutomationTrace.Trace?): FlowError? {
         var door = BathAppNavigator.findDoor(a11y, doorNo)
-            ?: return FlowError(ReasonCodes.DOOR_NOT_FOUND, "喷头 $doorNo 不存在")
+            ?: return FlowError(ReasonCodes.DOOR_NOT_FOUND, "$doorNo 号喷头不存在")
         trace?.mark("find-door")
         // 标记取在点击**之前**：点击后再取，本次操作引起的变化会落在标记之外，
         // 于是又退回"等待完整固定间隔"——该标记机制正是为了消除这种无效等待
@@ -35,7 +35,7 @@ class AssignAction(override val certNo: String, override val password: String, p
             A11yRuntime.awaitPageChangeAfter(mark, AutomationFlow.uiSettleMs())
             BathAppPage.refresh()
             door = BathAppNavigator.findDoor(a11y, doorNo)
-                ?: return FlowError(ReasonCodes.UI_CLICK_NO_EFFECT, "点击喷头失败（重试时找不到喷头 $doorNo）")
+                ?: return FlowError(ReasonCodes.UI_CLICK_NO_EFFECT, "点击喷头失败（重试时找不到 $doorNo 号喷头）")
             awaitMark = A11yRuntime.pageChangeMark()
             clicked = a11y.performClick(door)
             door.recycle()

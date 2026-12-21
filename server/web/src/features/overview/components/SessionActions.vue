@@ -124,7 +124,10 @@ async function doPhoto() {
       </div>
       <div class="panel-body">
         <button type="button" class="btn" :disabled="busy !== ''" @click="doPhoto">
-          {{ busy === 'photo' ? '正在拍照…' : '拍照' }}
+          <span class="btn-stack">
+            <span :class="{ 'is-hidden': busy === 'photo' }">拍照</span>
+            <span :class="{ 'is-hidden': busy !== 'photo' }">正在拍照…</span>
+          </span>
         </button>
         <div class="photo-box">
           <span v-if="!hasPhoto" class="muted">点击「拍照」获取现场画面</span>
@@ -152,10 +155,16 @@ async function doPhoto() {
         </div>
         <div class="btn-row">
           <button type="button" class="btn" :disabled="busy !== ''" @click="doAssign">
-            {{ busy === 'assign' ? '正在分配…' : '分配喷头' }}
+            <span class="btn-stack">
+              <span :class="{ 'is-hidden': busy === 'assign' }">分配喷头</span>
+              <span :class="{ 'is-hidden': busy !== 'assign' }">正在分配…</span>
+            </span>
           </button>
           <button type="button" class="btn btn-ghost" :disabled="busy !== ''" @click="doSettle">
-            {{ busy === 'settle' ? '正在结算…' : '结算' }}
+            <span class="btn-stack">
+              <span :class="{ 'is-hidden': busy === 'settle' }">结算</span>
+              <span :class="{ 'is-hidden': busy !== 'settle' }">正在结算…</span>
+            </span>
           </button>
         </div>
       </div>

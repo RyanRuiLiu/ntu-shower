@@ -60,7 +60,7 @@ object WaterHandler {
             ?: return failure(
                 commandId,
                 ReasonCodes.WATER_TARGET_NOT_FOUND,
-                "喷头 $doorNo 不在 waterList 的映射范围内",
+                "$doorNo 号喷头不在 waterList 的映射范围内",
             )
         return try {
             val response = if (open) {

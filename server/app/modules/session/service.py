@@ -31,6 +31,7 @@ from app.db.session import run_with_session
 from app.modules.auth.dependencies import require_trusted_online_device
 from app.modules.device import commands as device_actions
 from app.modules.door import service as doors_service
+from app.modules.door.schemas import state_label
 from app.modules.session.schemas import AssignRequest, ReleaseRequest, SessionSettled, SettleRequest
 
 #: 结算成功后的跨域订阅者（power 用于取消该学号的 hold 重分配）。
@@ -57,6 +58,13 @@ def _notify_settled(event: SessionSettled) -> None:
             )
 
 
+def _state_text(raw_state: str) -> str:
+    try:
+        return state_label(DoorState(raw_state))
+    except ValueError:
+        return raw_state
+
+
 def _require_assignable_door(session: Session, device_id: str, door_no: int) -> None:
     """返回分配前的喷头当前状态预检结果。
 
@@ -65,17 +73,17 @@ def _require_assignable_door(session: Session, device_id: str, door_no: int) -> 
     """
     found = doors_service.can_assign(session, device_id, door_no)
     if found is None:
-        raise ApiProblemError(DOOR_NOT_FOUND, f"喷头 {door_no} 从未被上报")
+        raise ApiProblemError(DOOR_NOT_FOUND, f"{door_no} 号喷头从未被上报")
     assignable, raw_state = found
     if not assignable:
-        raise ApiProblemError(DOOR_NOT_FREE, f"喷头 {door_no} 当前状态：{raw_state}")
+        raise ApiProblemError(DOOR_NOT_FREE, f"{door_no} 号喷头当前状态：{_state_text(raw_state)}")
 
 
 def _reject_duplicate_session(session: Session, device_id: str, cert_no: str) -> None:
     """同一学号已有活跃会话时拒绝分配。"""
     door_no = doors_service.open_session_door(session, device_id, cert_no)
     if door_no is not None:
-        raise ApiProblemError(DUPLICATE_SESSION, f"该学号已在喷头 {door_no} 有进行中的会话")
+        raise ApiProblemError(DUPLICATE_SESSION, f"该学号已在 {door_no} 号喷头有进行中的会话")
 
 
 #: 分配命令结束后继续保留租约的观察宽限（秒）。命令结果与帧派生之间存在窗口：
@@ -104,7 +112,7 @@ def _reject_pending_assign(device_id: str, door_no: int, cert_no: str) -> None:
     """进行中分配租约检查：覆盖命令已下发、会话记录尚未派生的窗口。"""
     _prune_pending()
     if (device_id, "door", str(door_no)) in _pending_assigns:
-        raise ApiProblemError(DOOR_NOT_FREE, f"喷头 {door_no} 正在分配中")
+        raise ApiProblemError(DOOR_NOT_FREE, f"{door_no} 号喷头正在分配中")
     if (device_id, "cert", cert_no) in _pending_assigns:
         raise ApiProblemError(DUPLICATE_SESSION, "该学号已有分配正在执行")
 
@@ -206,10 +214,12 @@ async def perform_settle(
     return outcome
 
 
-#: 释放命令超时时的提示：设备端可能已写入提前的 closeTime 且不会恢复。
-RELEASE_TIMEOUT_MESSAGE = (
-    "未在时限内确认结果；若命令已到达设备，提前的 closeTime 可能已保留，设备恢复后可能继续自动结算"
-)
+def release_timeout_message(door_no: int) -> str:
+    """释放命令超时时的提示：设备端可能已写入提前的关阀时间且不会恢复。"""
+    return (
+        f"{door_no} 号喷头未在时限内确认释放结果；若命令已到达设备，"
+        "提前写入的关阀时间可能已保留，设备恢复后可能继续自动结算"
+    )
 
 
 @dataclass(frozen=True)
@@ -223,22 +233,22 @@ def _precheck_release(session: Session, device_id: str, door_no: int) -> _Releas
     require_trusted_online_device(device_id, session)
     live = doors_service.door_live(session, device_id, door_no)
     if live is None:
-        raise ApiProblemError(DOOR_NOT_FOUND, f"喷头 {door_no} 从未被上报")
+        raise ApiProblemError(DOOR_NOT_FOUND, f"{door_no} 号喷头从未被上报")
     state = live["state"]
     if state is DoorState.WAITING:
         if live["bath_time_s"] != 0:
-            raise ApiProblemError(DOOR_NOT_RELEASABLE, f"喷头 {door_no} 的等待态数据不一致")
+            raise ApiProblemError(DOOR_NOT_RELEASABLE, f"{door_no} 号喷头的等待态数据不一致")
     elif state is DoorState.PAUSED:
         if live["bath_time_s"] <= 0:
-            raise ApiProblemError(DOOR_NOT_RELEASABLE, f"喷头 {door_no} 的暂停态数据不一致")
+            raise ApiProblemError(DOOR_NOT_RELEASABLE, f"{door_no} 号喷头的暂停态数据不一致")
     else:
-        raise ApiProblemError(DOOR_NOT_RELEASABLE, f"喷头 {door_no} 当前状态：{state.value}")
+        raise ApiProblemError(DOOR_NOT_RELEASABLE, f"{door_no} 号喷头当前状态：{state_label(state)}")
     if live["status_raw"] != 0 or live["card_no"] != 0:
-        raise ApiProblemError(DOOR_NOT_RELEASABLE, f"喷头 {door_no} 不是无卡正常状态")
+        raise ApiProblemError(DOOR_NOT_RELEASABLE, f"{door_no} 号喷头不是无卡正常状态")
     cert_no = live["cert_no"]
     acc_no = live["acc_no"]
     if not cert_no or not acc_no:
-        raise ApiProblemError(DOOR_NOT_RELEASABLE, f"喷头 {door_no} 缺少占用者信息")
+        raise ApiProblemError(DOOR_NOT_RELEASABLE, f"{door_no} 号喷头缺少占用者信息")
     return _ReleaseTarget(
         cert_no=cert_no,
         params={
@@ -275,7 +285,7 @@ async def perform_release(
         outcome = CommandOutcome(
             status=outcomes.TIMEOUT.value,
             reason_code=reason_codes.SESSION_RELEASE_TIMEOUT.code,
-            terminal_message=RELEASE_TIMEOUT_MESSAGE,
+            terminal_message=release_timeout_message(req.door_no),
             data=outcome.get("data"),
         )
     if outcome.get("status") == outcomes.OK.value:

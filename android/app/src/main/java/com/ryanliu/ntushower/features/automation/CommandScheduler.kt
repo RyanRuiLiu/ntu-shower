@@ -337,7 +337,7 @@ class CommandScheduler(
                     command.id,
                     OutcomeStatus.OK,
                     "",
-                    "已释放喷头 ${result.doorNo}",
+                    "已释放 ${result.doorNo} 号喷头",
                 )
 
                 is ReleaseResult.Failed -> CommandOutcome(

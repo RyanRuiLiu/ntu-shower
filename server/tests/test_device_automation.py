@@ -366,3 +366,22 @@ def test_a_new_event_loop_gets_a_new_worker() -> None:
     asyncio.run(round_one())
     asyncio.run(round_two())
     assert calls == ["job", "job", "job"]
+
+
+def test_reset_tolerates_task_left_on_closed_loop() -> None:
+    """事件循环已关闭时残留任务无法取消，清理不得再抛出 Event loop is closed。"""
+    loop = asyncio.new_event_loop()
+
+    async def idle() -> None:
+        await asyncio.Event().wait()
+
+    task = loop.create_task(idle())
+    loop.run_until_complete(asyncio.sleep(0))
+    loop.close()
+    worker = device_automation._Worker(device_id="closed-loop", loop=loop)
+    worker.task = task
+    device_automation._workers["closed-loop"] = worker
+
+    device_automation._reset()
+
+    assert device_automation._workers == {}

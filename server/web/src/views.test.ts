@@ -217,7 +217,9 @@ describe('视图冒烟测试', () => {
 
   it('会话权限同时控制分配与结算按钮', async () => {
     const view = await render(OverviewView, true, ['session:write'])
-    const labels = view.findAll('button').map((button) => button.text())
+    const labels = view
+      .findAll('button .btn-stack > span:not(.is-hidden)')
+      .map((label) => label.text())
     expect(labels).toContain('分配喷头')
     expect(labels).toContain('结算')
   })

@@ -396,17 +396,17 @@ def test_terminal_message_from_device_is_preserved(fresh_db: str, monkeypatch: p
         command = json.loads(fake.sent[0])
         service.resolve(
             str(command["id"]),
-            {"status": "failed", "reason_code": "door.not_free", "terminal_message": "喷头 3 不存在", "data": None},
+            {"status": "failed", "reason_code": "door.not_free", "terminal_message": "3 号喷头不存在", "data": None},
         )
         return await task
 
     result = asyncio.run(flow())
     assert result["status"] == "failed"
-    assert result["terminal_message"] == "喷头 3 不存在"
+    assert result["terminal_message"] == "3 号喷头不存在"
 
     with _svc_session() as session:
         rows = command_audit.list_commands(session, device_id="dev-msg")
-    assert rows[0]["terminal_message"] == "喷头 3 不存在"  # 设备原始消息写入审计记录。
+    assert rows[0]["terminal_message"] == "3 号喷头不存在"  # 设备原始消息写入审计记录。
 
 
 def test_config_push_ack_round_trip(fresh_db: str, monkeypatch: pytest.MonkeyPatch) -> None:

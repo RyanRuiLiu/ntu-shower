@@ -32,6 +32,7 @@ worker 与创建它的事件循环绑定：队列在首次等待时绑定事件�
 from __future__ import annotations
 
 import asyncio
+import inspect
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -130,13 +131,26 @@ async def stop() -> None:
 
 
 def _reset() -> None:
-    """测试隔离：清空进程内 worker 与运行标记（不等待任务收尾）。"""
+    """测试隔离：清空进程内 worker 与运行标记（不等待任务收尾）。
+
+    测试可能在已关闭的事件循环上留下任务：关闭循环上的任务无法取消，跳过取消并关闭未启动
+    协程，避免清理阶段再次抛出 `Event loop is closed` 或留下未等待协程警告。
+    """
     global _running
-    for worker in _workers.values():
-        if worker.task is not None:
-            worker.task.cancel()
+    workers = list(_workers.values())
     _workers.clear()
     _running = False
+    for worker in workers:
+        task = worker.task
+        if task is None:
+            continue
+        if task.done():
+            coro = task.get_coro()
+            if inspect.iscoroutine(coro):
+                coro.close()
+            continue
+        if not task.get_loop().is_closed():
+            task.cancel()
 
 
 def _job_trace_id() -> str:

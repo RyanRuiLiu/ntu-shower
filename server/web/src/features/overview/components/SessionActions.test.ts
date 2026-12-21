@@ -63,7 +63,7 @@ describe('会话操作面板', () => {
   })
 
   it('分配传喷头编号与凭据并按结果通知', async () => {
-    mocks.assign.mockResolvedValue({ status: 'ok', terminal_message: '已分配喷头 7' })
+    mocks.assign.mockResolvedValue({ status: 'ok', terminal_message: '已分配 7 号喷头' })
     mounted(['assign', 'settle'])
     await wrapper!.find('#inDoor').setValue('7')
     await wrapper!.find('#inSid').setValue('2530110052')
@@ -77,7 +77,7 @@ describe('会话操作面板', () => {
     })
     expect(useToastStore().items.at(-1)).toMatchObject({
       kind: 'success',
-      message: '已完成 · 已分配喷头 7',
+      message: '已完成 · 已分配 7 号喷头',
     })
   })
 

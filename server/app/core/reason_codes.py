@@ -18,7 +18,7 @@ from dataclasses import dataclass
 class Reason:
     """一个失败原因：稳定 code 与默认中文说明。
 
-    设备端可提供更具体的 terminal_message（如"喷头 3 不存在"），没有时用
+    设备端可提供更具体的 terminal_message（如"3 号喷头不存在"），没有时用
     message 补齐。
     """
 

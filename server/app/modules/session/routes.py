@@ -43,12 +43,12 @@ def _queue_timeout_outcome() -> CommandOutcome:
     )
 
 
-def _release_timeout_outcome() -> CommandOutcome:
-    """释放任务超时：设备侧可能已写入 closeTime，提示必须说明稍后仍可能生效。"""
+def _release_timeout_outcome(door_no: int) -> CommandOutcome:
+    """释放任务超时：设备侧可能已写入关阀时间，提示必须说明稍后仍可能生效。"""
     return CommandOutcome(
         status=outcomes.TIMEOUT.value,
         reason_code=reason_codes.SESSION_RELEASE_TIMEOUT.code,
-        terminal_message=service.RELEASE_TIMEOUT_MESSAGE,
+        terminal_message=service.release_timeout_message(door_no),
         data=None,
     )
 
@@ -130,5 +130,5 @@ async def release(device_id: str, req: ReleaseRequest) -> CommandOutcome:
     except device_automation.QueueFullError as exc:
         raise ApiProblemError(problems.SERVER_OVERLOADED, "设备自动化队列已满，请稍后重试") from exc
     except device_automation.JobTimeoutError:
-        return _release_timeout_outcome()
+        return _release_timeout_outcome(req.door_no)
     return cast(CommandOutcome, result)

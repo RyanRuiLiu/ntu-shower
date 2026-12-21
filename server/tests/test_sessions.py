@@ -466,7 +466,7 @@ def test_release_round_trip_sends_expected_snapshot_and_notifies_settled(
         ws.send_text(
             frames.frame(
                 "device.command_result",
-                {"status": "ok", "reason_code": "", "terminal_message": "已释放喷头 1", "data": None},
+                {"status": "ok", "reason_code": "", "terminal_message": "已释放 1 号喷头", "data": None},
                 reply_to=command["id"],
             )
         )
@@ -475,7 +475,7 @@ def test_release_round_trip_sends_expected_snapshot_and_notifies_settled(
     assert outcome["r"].status_code == 200
     body = outcome["r"].json()
     assert body["status"] == "ok"
-    assert body["terminal_message"] == "已释放喷头 1"
+    assert body["terminal_message"] == "已释放 1 号喷头"
     assert events == [session_service.SessionSettled(device_id=TRUSTED, cert_no="C")]
 
 

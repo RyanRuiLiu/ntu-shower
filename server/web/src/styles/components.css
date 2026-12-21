@@ -72,6 +72,22 @@
   gap: var(--sp-2);
 }
 
+/* 执行中切换按钮文案时宽度不跳动：两份文案叠在同一网格单元，按较宽者定宽。 */
+.btn-stack {
+  display: inline-grid;
+  align-items: center;
+}
+
+.btn-stack > span {
+  grid-area: 1 / 1;
+  justify-self: center;
+  white-space: nowrap;
+}
+
+.btn-stack > .is-hidden {
+  visibility: hidden;
+}
+
 /* ── 徽标：22px 高的着色药丸，色随语义；与相邻 28px 控件居中对齐 ── */
 .badge {
   display: inline-flex;

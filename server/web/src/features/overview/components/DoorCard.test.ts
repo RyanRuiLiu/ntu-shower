@@ -141,16 +141,16 @@ describe('喷头卡片：释放喷头', () => {
     ).toBeUndefined()
   })
 
-  it('按钮悬停说明包含可释放状态、费用与超时边界', () => {
+  it('按钮悬停说明与费用与超时边界', () => {
     const title = releaseButton(mounted(pausedDoor()))!.attributes('title') ?? ''
-    expect(title).toContain('仅「已暂停」或「等待开阀」可释放')
+    expect(title).toContain('提前写入关阀时间')
     expect(title).toContain('已暂停可能产生费用')
     expect(title).toContain('等待开阀不产生费用')
-    expect(title).toContain('closeTime 不恢复')
+    expect(title).toContain('关阀时间不恢复')
     expect(title).toContain('设备恢复后可能继续自动结算')
   })
 
-  it('点击释放直接调用接口，进行中禁用并显示标签，成功后通知', async () => {
+  it('点击释放直接调用接口，进行中禁用且按钮文案不变，成功后通知', async () => {
     let respond!: (value: { status: string; terminal_message: string }) => void
     mocks.release.mockReturnValue(
       new Promise((resolve) => {
@@ -164,16 +164,16 @@ describe('喷头卡片：释放喷头', () => {
 
     expect(mocks.release).toHaveBeenCalledTimes(1)
     expect(mocks.release).toHaveBeenCalledWith('dev-1', { door_no: 7 })
-    expect(button.text()).toContain('正在释放…')
+    expect(button.text()).toBe('释放喷头')
     expect(button.attributes('disabled')).toBeDefined()
 
-    respond({ status: 'ok', terminal_message: '已释放喷头 7' })
+    respond({ status: 'ok', terminal_message: '已释放 7 号喷头' })
     await flushPromises()
     expect(button.text()).toBe('释放喷头')
     expect(button.attributes('disabled')).toBeUndefined()
     expect(useToastStore().items.at(-1)).toMatchObject({
       kind: 'success',
-      message: '已完成 · 已释放喷头 7',
+      message: '已完成 · 已释放 7 号喷头',
     })
   })
 

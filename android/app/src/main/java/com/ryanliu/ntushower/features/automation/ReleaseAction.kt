@@ -46,7 +46,7 @@ class ReleaseAction(
         val doors = readDoors() ?: return failed(ReasonCodes.SESSION_RELEASE_WRITE_FAILED, "读取浴室数据库失败")
         val rows = doors.filter { it.doorNo == command.doorNo }
         if (rows.size != 1) {
-            return failed(ReasonCodes.SESSION_RELEASE_INVALID_STATE, "喷头 ${command.doorNo} 数据库记录不存在或不唯一")
+            return failed(ReasonCodes.SESSION_RELEASE_INVALID_STATE, "${command.doorNo} 号喷头数据库记录不存在或不唯一")
         }
         val row = rows.single()
         validateRow(command, row)?.let { return it }
@@ -62,12 +62,12 @@ class ReleaseAction(
                 return failed(ReasonCodes.SESSION_RELEASE_WRITE_FAILED, "写入浴室数据库失败（行未修改）")
 
             WriteResult.Changed ->
-                return failed(ReasonCodes.SESSION_RELEASE_STATE_CHANGED, "释放前喷头状态已变化")
+                return failed(ReasonCodes.SESSION_RELEASE_STATE_CHANGED, "${command.doorNo} 号喷头释放前状态已变化")
 
             WriteResult.Ambiguous ->
                 return failed(
                     ReasonCodes.SESSION_RELEASE_WRITE_FAILED,
-                    "写入结果无法确认；若已写入，提前的 closeTime 将保留并可能继续生效",
+                    "写入结果无法确认；若已写入，提前写入的关阀时间将保留并可能继续生效",
                 )
 
             WriteResult.Applied -> Unit
@@ -81,22 +81,22 @@ class ReleaseAction(
         }
         validateBaseFields(command, row)?.let { return it }
         if (!matchesExpectedSnapshot(row, command)) {
-            return failed(ReasonCodes.SESSION_RELEASE_STATE_CHANGED, "释放前喷头 ${command.doorNo} 状态已变化")
+            return failed(ReasonCodes.SESSION_RELEASE_STATE_CHANGED, "${command.doorNo} 号喷头释放前状态已变化")
         }
         return validateStateFields(command, row)
     }
 
     private fun validateBaseFields(command: CommandScheduler.Command.Release, row: DoorRaw): ReleaseResult.Failed? {
         if (row.status != 0 || row.cardno != 0L) {
-            return failed(ReasonCodes.SESSION_RELEASE_INVALID_STATE, "喷头 ${command.doorNo} 不是无卡正常状态")
+            return failed(ReasonCodes.SESSION_RELEASE_INVALID_STATE, "${command.doorNo} 号喷头不是无卡正常状态")
         }
         if (row.certno.isEmpty() || row.accno.isEmpty() || row.accno == "0") {
-            return failed(ReasonCodes.SESSION_RELEASE_INVALID_STATE, "喷头 ${command.doorNo} 缺少占用者信息")
+            return failed(ReasonCodes.SESSION_RELEASE_INVALID_STATE, "${command.doorNo} 号喷头缺少占用者信息")
         }
         if (!isValidTimestamp(row.openTime) || row.inTime.isNotEmpty()) {
             return failed(
                 ReasonCodes.SESSION_RELEASE_INVALID_STATE,
-                "喷头 ${command.doorNo} 的分配或开阀字段不满足释放条件",
+                "${command.doorNo} 号喷头的分配或开阀字段不满足释放条件",
             )
         }
         return null
@@ -105,12 +105,12 @@ class ReleaseAction(
     private fun validateStateFields(command: CommandScheduler.Command.Release, row: DoorRaw): ReleaseResult.Failed? {
         if (command.expectedState == STATE_PAUSED) {
             if (row.bathTime <= 0 || row.closeTime.isEmpty() || !isValidTimestamp(row.closeTime)) {
-                return failed(ReasonCodes.SESSION_RELEASE_INVALID_STATE, "喷头 ${command.doorNo} 的暂停字段不完整")
+                return failed(ReasonCodes.SESSION_RELEASE_INVALID_STATE, "${command.doorNo} 号喷头的暂停字段不完整")
             }
             return null
         }
         if (row.bathTime != 0 || (row.closeTime.isNotEmpty() && !isValidTimestamp(row.closeTime))) {
-            return failed(ReasonCodes.SESSION_RELEASE_INVALID_STATE, "喷头 ${command.doorNo} 的等待字段不一致")
+            return failed(ReasonCodes.SESSION_RELEASE_INVALID_STATE, "${command.doorNo} 号喷头的等待字段不一致")
         }
         return null
     }
@@ -145,21 +145,21 @@ class ReleaseAction(
                     after != null && isFree(after) -> ReleaseResult.Ok(command.doorNo)
 
                     after != null && !matchesWritten(after, command, target) ->
-                        failed(ReasonCodes.SESSION_RELEASE_STATE_CHANGED, "释放过程中喷头状态已变化")
+                        failed(ReasonCodes.SESSION_RELEASE_STATE_CHANGED, "${command.doorNo} 号喷头释放过程中状态已变化")
 
-                    else -> failed(ReasonCodes.SESSION_RELEASE_TIMEOUT, TIMEOUT_MESSAGE)
+                    else -> failed(ReasonCodes.SESSION_RELEASE_TIMEOUT, timeoutMessage(command.doorNo))
                 }
             }
             sleepMs(minOf(POLL_INTERVAL_MS, remaining).coerceAtLeast(1L))
             val doors = readDoors() ?: continue
             val rows = doors.filter { it.doorNo == command.doorNo }
             if (rows.size != 1) {
-                return failed(ReasonCodes.SESSION_RELEASE_STATE_CHANGED, "释放过程中喷头记录已变化")
+                return failed(ReasonCodes.SESSION_RELEASE_STATE_CHANGED, "${command.doorNo} 号喷头释放过程中记录已变化")
             }
             val row = rows.single()
             if (isFree(row)) return ReleaseResult.Ok(command.doorNo)
             if (!matchesWritten(row, command, target)) {
-                return failed(ReasonCodes.SESSION_RELEASE_STATE_CHANGED, "释放过程中喷头状态已变化")
+                return failed(ReasonCodes.SESSION_RELEASE_STATE_CHANGED, "${command.doorNo} 号喷头释放过程中状态已变化")
             }
         }
     }
@@ -202,8 +202,11 @@ class ReleaseAction(
         private const val STATE_WAITING = "waiting"
         private const val MARGIN_MS = 1_000L
         private const val POLL_INTERVAL_MS = 200L
-        private const val TIMEOUT_MESSAGE =
-            "未在时限内确认清库；提前的 closeTime 已写入且不恢复，设备恢复后可能继续自动结算"
+
+        private fun timeoutMessage(doorNo: Int): String = buildString {
+            append(doorNo)
+            append(" 号喷头未在时限内确认清库；提前写入的关阀时间不恢复，设备恢复后可能继续自动结算")
+        }
 
         internal fun updateSql(command: CommandScheduler.Command.Release, row: DoorRaw, target: String): String =
             buildString {
