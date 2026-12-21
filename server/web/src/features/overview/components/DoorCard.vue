@@ -305,8 +305,9 @@ watch(
 /* 状态由头部彩色药丸表达，不再另画左侧色条 */
 .door-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-3);
+  gap: var(--sp-1) var(--sp-3);
 }
 
 .door-no {
@@ -347,9 +348,16 @@ watch(
 
 .door-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px var(--sp-3);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-1) var(--sp-3);
   margin-top: var(--sp-2);
+}
+
+/* 窄屏单列卡片放不下两列明细时改为单列，避免标签与值挤压 */
+@media (max-width: 400px) {
+  .door-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .door-cell .k,
@@ -390,15 +398,17 @@ watch(
   }
 }
 
-/* ── 水控行（管理可见）：徽章与按钮同行，按钮靠右 ── */
+/* ── 水控行（管理可见）：徽章与按钮同行，按钮靠右；窄卡片整行按钮折到下一行 ── */
 .door-water {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-3);
+  gap: var(--sp-2) var(--sp-3);
   margin-top: var(--sp-2);
 }
 
 .door-water .btn-row {
+  flex-wrap: nowrap;
   margin-left: auto;
 }
 

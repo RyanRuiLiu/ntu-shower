@@ -641,10 +641,23 @@ function detailEntries(row: Row): [string, unknown][] {
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 1080px) {
+/* 窄屏或矮视口：不再把页面锁在视口高度内；表格区保底可用高度并允许页面滚动 */
+@media (max-width: 1080px), (max-height: 520px) {
+  .audit {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
   .audit-split {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 1.2fr) minmax(0, 0.8fr);
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    min-height: auto;
+  }
+
+  .audit-split > .panel > .panel-body {
+    flex: 0 0 auto;
+    max-height: max(200px, 55vh);
   }
 }
 </style>

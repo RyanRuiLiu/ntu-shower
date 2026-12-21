@@ -154,7 +154,7 @@ async function retry() {
 /* ── 喷头卡片墙 ── */
 .doors {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr));
   gap: var(--sp-3);
 }
 </style>

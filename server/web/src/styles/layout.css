@@ -175,6 +175,10 @@
 }
 
 /* 右栏堆叠随左栏高度伸展，末块承载详情/编辑内容，避免页面下方留下失衡空白。 */
+.workspace-split > * {
+  min-width: 0;
+}
+
 .workspace-split > .stack {
   align-self: stretch;
 }
@@ -197,7 +201,7 @@
 
 @media (max-width: 1200px) {
   .workspace-split {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -214,14 +218,15 @@
   }
 }
 
-/* ── 窄屏：三行网格，每个元素有确定位置 ── */
-@media (max-width: 1150px) {
+/* ── 窄屏：顶栏按块分行，各列不再相互叠压；单行顶栏最小约 1240px ── */
+@media (max-width: 1239px) {
   .bar {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas:
-      'brand context identity'
-      'nav nav nav';
+      'brand identity'
+      'context context'
+      'nav nav';
     align-items: center;
     row-gap: var(--sp-2);
     column-gap: var(--sp-3);
@@ -230,35 +235,33 @@
 
   .brand {
     grid-area: brand;
+    margin-right: 0;
   }
 
   .bar-context {
     grid-area: context;
     margin-left: 0;
+    flex-wrap: wrap;
+    max-width: 100%;
   }
 
   .bar-right {
     grid-area: identity;
     margin-left: 0;
+    min-width: 0;
   }
 
   .bar-nav {
     grid-area: nav;
   }
-
-  .content {
-    padding: var(--sp-4);
-  }
 }
 
-/* 极窄（手机竖屏）：三列放不下，上下文独占一行，禁止互相叠压 */
-@media (max-width: 480px) {
+/* 中等宽度：品牌、设备上下文与身份同行，导航独占一行 */
+@media (min-width: 900px) and (max-width: 1239px) {
   .bar {
-    grid-template-columns: auto auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      'brand identity'
-      'context context'
-      'nav nav';
-    justify-content: space-between;
+      'brand context identity'
+      'nav nav nav';
   }
 }

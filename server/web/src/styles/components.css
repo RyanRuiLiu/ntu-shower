@@ -412,8 +412,10 @@ option {
 
 .panel-tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
+  max-width: 100%;
   margin-left: auto;
 }
 

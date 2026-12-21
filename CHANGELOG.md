@@ -19,6 +19,11 @@
 - **多版本浴室 App 行为文档化**：V1/V2/V3 的 `paused` 释放均由 App 原生分支计费（V3 保留 `accno == certno` 免计费例外），`waiting` 在所有版本均无临时流水；新增 [ADR-0032](docs/adr/0032-bath-db-release.md) 记录 `bath.db` 受控写入边界与失败语义。
 - **契约与 OpenAPI**：同步生成 `SupportedActions.kt`、`ReasonCodes.kt` 与 `protocol/openapi.json`、网页端 `schema.d.ts`；新增问题类型 `door-not-releasable` 与原因码 `session.release_*`。
 
+### Fixed
+
+- **窄屏布局**：顶栏在窄屏按块分行，避免品牌、设备选择与身份状态区相互遮盖或重叠；成员与权限页在窄屏不再横向撑破页面；审计页在手机与矮视口改为页面滚动，表格区保留可用高度。
+- **喷头卡片排版**：卡片最小列宽提升至容纳水控与释放按钮单行显示，按钮行禁止折行；窄卡片下整组按钮折到下一行；卡片头部与明细网格在窄屏自动换行，避免溢出。
+
 ## [0.12.0] - 2026-12-19
 
 ### Added
